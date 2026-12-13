@@ -1,0 +1,2730 @@
+//! One eframe window: menu, transport, book canvas, and the instrument folder.
+
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use web_time::Instant;
+
+use aprint_host::Host;
+use aprint_kernel::{
+    add_merged, check, cut_span, merge_overlaps, midi_label, scale_hole_times, shift_holes_from,
+    transpose_semitones, Constraint, Edit, Hole, HoleId, Issue, IssueKind, Mm, Scale, TimeUs,
+    TrackDef, TrackIndex,
+};
+use aprint_playback::{notes_at, soundbank, AudioPlayer, PresetMap, WavZone};
+use aprint_repository::{filter_by_name, InstalledInstrument, InstrumentSample, Library};
+use eframe::egui;
+
+use crate::display_metrics::{as_count, frame_us_from_cpu, DisplayMetrics, DisplaySample};
+use crate::instrument_editor::InstrumentEditor;
+use crate::view::{
+    edit_changes_holes, fit_height_px_per_mm, follow_origin_x_mm, format_minutes_seconds,
+    fresh_hole_ids, hit_hole, hole_rect_mm, hole_screen_rect, hole_stroke_visible, holes_at_time,
+    paste_delta_us, pitch_class_name, pitch_rgb, ruler_step_us, shift_start, shifted_paste,
+    track_overlaps_view, zoom_about, ViewTransform, FIT_MARGIN_MM,
+};
+
+const RULER_H: f32 = 24.0;
+
+fn playback_zones<'a>(scale: &Scale, samples: &'a [InstrumentSample]) -> Vec<WavZone<'a>> {
+    let map = PresetMap::from_scale(scale);
+    let mut zones = Vec::new();
+    for sample in samples {
+        if !sample.mapped {
+            continue;
+        }
+        let program = if sample.drum {
+            map.drum_program()
+        } else if let Some(program) = map.program(&sample.group) {
+            program
+        } else {
+            continue;
+        };
+        zones.push(WavZone {
+            program,
+            key_lo: sample.key_lo,
+            key_hi: sample.key_hi,
+            root: sample.root,
+            loop_start: sample.loop_start,
+            loop_end: sample.loop_end,
+            drum: sample.drum,
+            bytes: &sample.bytes,
+        });
+    }
+    zones
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Tool {
+    Pan,
+    Create,
+    Select,
+    Space,
+    ScaleTimes,
+    PlayAtTime,
+}
+
+enum InstrumentNote {
+    None,
+    Ready(String),
+    Problem(String),
+}
+
+enum Gesture {
+    None,
+    Pan,
+    Audition,
+    Move {
+        originals: Vec<(HoleId, Hole)>,
+        dx_mm: f64,
+    },
+    Rubber {
+        x0: f64,
+        y0: f64,
+        x1: f64,
+        y1: f64,
+        secondary: bool,
+        shift: bool,
+    },
+}
+
+enum Pending {
+    OpenBook,
+    Save,
+    Save2010,
+    OpenFolder,
+    ImportMidi,
+}
+
+/// What the next canvas pass should do to the view.
+enum PendingView {
+    None,
+    /// Fit the paper height and keep the current time.
+    FitHeight,
+    /// Fit the paper height and show the start of the book.
+    ShowStart,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn run(host: Host, repository: Option<PathBuf>) -> eframe::Result<()> {
+    // One frame queued keeps the book view responsive.
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default().with_inner_size([1280.0, 800.0]),
+        renderer: eframe::Renderer::Wgpu,
+        wgpu_options: wgpu_options(),
+        ..Default::default()
+    };
+    eframe::run_native(
+        "APrint Studio",
+        options,
+        Box::new(move |cc| {
+            crate::theme::install(&cc.egui_ctx);
+            Ok(Box::new(StudioApp::new(host, repository)))
+        }),
+    )
+}
+
+/// Starts the same studio on a page canvas. `runner` must outlive the page.
+#[cfg(target_arch = "wasm32")]
+pub(crate) async fn start(
+    runner: &eframe::WebRunner,
+    canvas: web_sys::HtmlCanvasElement,
+) -> Result<(), wasm_bindgen::JsValue> {
+    let options = eframe::WebOptions {
+        wgpu_options: wgpu_options(),
+        ..Default::default()
+    };
+    runner
+        .start(
+            canvas,
+            options,
+            Box::new(|cc| {
+                log_selected_wgpu(cc);
+                crate::theme::install(&cc.egui_ctx);
+                let mut host = Host::new();
+                aprint_app::load_extensions(&mut host);
+                Ok(Box::new(StudioApp::new(host, None)))
+            }),
+        )
+        .await
+}
+
+fn wgpu_options() -> eframe::egui_wgpu::WgpuConfiguration {
+    let options = eframe::egui_wgpu::WgpuConfiguration {
+        desired_maximum_frame_latency: Some(1),
+        ..Default::default()
+    };
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        options
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        firefox_wgpu_options(options)
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn firefox_wgpu_options(
+    mut options: eframe::egui_wgpu::WgpuConfiguration,
+) -> eframe::egui_wgpu::WgpuConfiguration {
+    if firefox() {
+        if let eframe::egui_wgpu::WgpuSetup::CreateNew(setup) = &mut options.wgpu_setup {
+            // Firefox exposes `navigator.gpu` and then presents a black canvas.
+            // Once WebGPU is detected, wgpu will not fall back, so ask for WebGL2.
+            setup.instance_descriptor.backends = eframe::egui_wgpu::wgpu::Backends::GL;
+        }
+        log::info!("Firefox WebGPU presents a black canvas; using the wgpu WebGL2 backend.");
+    }
+    options
+}
+
+#[cfg(target_arch = "wasm32")]
+fn firefox() -> bool {
+    web_sys::window()
+        .and_then(|window| window.navigator().user_agent().ok())
+        .is_some_and(|agent| agent.contains("Firefox"))
+}
+
+/// Logs the adapter wgpu created. The page script has already logged the
+/// browser's WebGPU and WebGL report, which remains when device creation fails.
+#[cfg(target_arch = "wasm32")]
+fn log_selected_wgpu(cc: &eframe::CreationContext<'_>) {
+    let Some(state) = cc.wgpu_render_state.as_ref() else {
+        log::warn!("wgpu render state is missing");
+        return;
+    };
+    let info = state.adapter.get_info();
+    log::info!(
+        "wgpu selected {}",
+        eframe::egui_wgpu::adapter_info_summary(&info)
+    );
+    log::info!("wgpu surface format: {:?}", state.target_format);
+    log::info!("wgpu adapter features: {:?}", state.adapter.features());
+    log::info!("wgpu adapter limits: {:?}", state.adapter.limits());
+    let downlevel = state.adapter.get_downlevel_capabilities();
+    log::info!(
+        "wgpu downlevel: webgpu_compliant={} shader_model={:?} flags={:?}",
+        downlevel.is_webgpu_compliant(),
+        downlevel.shader_model,
+        downlevel.flags
+    );
+    log::info!("wgpu device features: {:?}", state.device.features());
+    log::info!("wgpu device limits: {:?}", state.device.limits());
+}
+
+struct StudioApp {
+    host: Host,
+    player: AudioPlayer,
+    soundfont: Option<Vec<u8>>,
+    /// Repository instrument currently loaded into `soundfont`.
+    instrument_for: Option<String>,
+    library: Option<Library>,
+    instruments: Vec<InstalledInstrument>,
+    scales: Vec<Scale>,
+    name_filter: String,
+    selected_instrument: Option<String>,
+    selected_scale: Option<String>,
+    working_scale: Option<Scale>,
+    speed: f64,
+    view: ViewTransform,
+    selection: HashSet<HoleId>,
+    clipboard: Vec<Hole>,
+    tool: Tool,
+    gesture: Gesture,
+    /// Playhead in microseconds when playback is stopped. Playback uses the player clock.
+    playhead_us: i64,
+    audition_holes: HashSet<HoleId>,
+    color_by_pitch: bool,
+    color_by_stop: bool,
+    import_open: bool,
+    import_name: String,
+    import_bytes: Option<Vec<u8>>,
+    pending_view: PendingView,
+    playing: bool,
+    scroll_to: Option<HoleId>,
+    semitones: i32,
+    transpose_open: bool,
+    pending: Option<Pending>,
+    instrument_window: Option<InstrumentEditor>,
+    /// Set after a close click while the instrument editor still has unsaved edits.
+    discard_instrument_edits: bool,
+    status: String,
+    #[cfg(target_arch = "wasm32")]
+    files: crate::files::Port,
+    display: DisplayMetrics,
+    /// Previous frame CPU, excluding the vsync wait.
+    frame_us: Option<u32>,
+}
+
+impl StudioApp {
+    fn new(host: Host, repository: Option<PathBuf>) -> Self {
+        let pending_view = if host.active_book().is_some() {
+            PendingView::ShowStart
+        } else {
+            PendingView::None
+        };
+        let mut app = Self {
+            host,
+            player: AudioPlayer::new(),
+            soundfont: None,
+            instrument_for: None,
+            library: None,
+            instruments: Vec::new(),
+            scales: Vec::new(),
+            name_filter: String::new(),
+            selected_instrument: None,
+            selected_scale: None,
+            working_scale: None,
+            speed: 30.0,
+            view: ViewTransform {
+                origin_x_mm: 0.0,
+                origin_y_mm: 0.0,
+                px_per_mm: 4.0,
+            },
+            selection: HashSet::new(),
+            clipboard: Vec::new(),
+            tool: Tool::Create,
+            gesture: Gesture::None,
+            playhead_us: 0,
+            audition_holes: HashSet::new(),
+            color_by_pitch: false,
+            color_by_stop: true,
+            import_open: false,
+            import_name: String::new(),
+            import_bytes: None,
+            pending_view,
+            playing: false,
+            scroll_to: None,
+            semitones: 0,
+            transpose_open: false,
+            pending: None,
+            instrument_window: None,
+            discard_instrument_edits: false,
+            status: if cfg!(target_arch = "wasm32") {
+                "Open a book from the File menu, or drop a .book file.".into()
+            } else {
+                "Open a book or an instrument folder.".into()
+            },
+            #[cfg(target_arch = "wasm32")]
+            files: crate::files::Port::new(),
+            display: DisplayMetrics::default(),
+            frame_us: None,
+        };
+        if let Some(path) = repository {
+            app.open_library(&path);
+        }
+        app
+    }
+
+    fn refresh_title(&self, ctx: &egui::Context) {
+        let marker = if self.host.is_dirty() { "*" } else { "" };
+        let title = if self.host.active_book().is_some() {
+            let name = self
+                .host
+                .active_path()
+                .and_then(Path::file_name)
+                .and_then(|name| name.to_str())
+                .unwrap_or("untitled");
+            format!("APrint Studio — {name}{marker}")
+        } else {
+            format!("APrint Studio{marker}")
+        };
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = ctx;
+            if let Some(document) = web_sys::window().and_then(|window| window.document()) {
+                document.set_title(&title);
+            }
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        ctx.send_viewport_cmd(egui::ViewportCommand::Title(title));
+    }
+
+    fn shortcuts(&mut self, ctx: &egui::Context) {
+        if ctx.wants_keyboard_input() {
+            return;
+        }
+        let action = ctx.input(|input| {
+            let command = input.modifiers.command;
+            let shift = input.modifiers.shift;
+            if command && input.key_pressed(egui::Key::O) {
+                Some(Pending::OpenBook)
+            } else if command && input.key_pressed(egui::Key::S) {
+                Some(Pending::Save)
+            } else if command && input.key_pressed(egui::Key::Z) && shift {
+                self.redo();
+                None
+            } else if command && input.key_pressed(egui::Key::Z) {
+                self.undo();
+                None
+            } else if command && input.key_pressed(egui::Key::Y) {
+                self.redo();
+                None
+            } else if command && input.key_pressed(egui::Key::A) {
+                self.select_all();
+                None
+            } else if command && input.key_pressed(egui::Key::C) {
+                self.copy_selection();
+                None
+            } else if command && input.key_pressed(egui::Key::V) {
+                self.paste();
+                None
+            } else if input.key_pressed(egui::Key::Delete) {
+                self.delete_selection();
+                None
+            } else {
+                None
+            }
+        });
+        if let Some(pending) = action {
+            self.pending = Some(pending);
+        }
+    }
+
+    fn menus(&mut self, ui: &mut egui::Ui) {
+        egui::menu::bar(ui, |ui| {
+            ui.menu_button("File", |ui| {
+                if ui.button("Import MIDI…").clicked() {
+                    self.pending = Some(Pending::ImportMidi);
+                    ui.close_menu();
+                }
+                if ui.button("Open book…").clicked() {
+                    self.pending = Some(Pending::OpenBook);
+                    ui.close_menu();
+                }
+                if ui.button("Save").clicked() {
+                    self.pending = Some(Pending::Save);
+                    ui.close_menu();
+                }
+                if ui.button("Save as 2010…").clicked() {
+                    self.pending = Some(Pending::Save2010);
+                    ui.close_menu();
+                }
+                ui.separator();
+                if ui.button("Open instrument folder…").clicked() {
+                    self.pending = Some(Pending::OpenFolder);
+                    ui.close_menu();
+                }
+                if ui.button("Restore shipped scales").clicked() {
+                    self.restore_shipped();
+                    ui.close_menu();
+                }
+            });
+            ui.menu_button("Edit", |ui| {
+                if ui.button("Undo").clicked() {
+                    self.undo();
+                    ui.close_menu();
+                }
+                if ui.button("Redo").clicked() {
+                    self.redo();
+                    ui.close_menu();
+                }
+                ui.separator();
+                if ui.button("Select all").clicked() {
+                    self.select_all();
+                    ui.close_menu();
+                }
+                if ui.button("Delete selection").clicked() {
+                    self.delete_selection();
+                    ui.close_menu();
+                }
+                if ui.button("Copy").clicked() {
+                    self.copy_selection();
+                    ui.close_menu();
+                }
+                if ui.button("Paste").clicked() {
+                    self.paste();
+                    ui.close_menu();
+                }
+                ui.separator();
+                if ui.button("Merge overlaps").clicked() {
+                    self.merge();
+                    ui.close_menu();
+                }
+                if ui.button("Transpose…").clicked() {
+                    self.transpose_open = true;
+                    ui.close_menu();
+                }
+            });
+            ui.menu_button("Tools", |ui| {
+                if ui.button("Instrument editor…").clicked() {
+                    self.open_instrument_editor();
+                    ui.close_menu();
+                }
+            });
+            ui.menu_button("View", |ui| {
+                if ui.button("Fit").clicked() {
+                    self.pending_view = PendingView::FitHeight;
+                    ui.close_menu();
+                }
+                ui.checkbox(&mut self.color_by_stop, "Color by pipe stop");
+                ui.checkbox(&mut self.color_by_pitch, "Color by pitch");
+            });
+        });
+    }
+
+    fn transport(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            let can_play = self.host.active_book().is_some();
+            if ui
+                .add_enabled(can_play, egui::Button::new("Play"))
+                .clicked()
+            {
+                self.play();
+            }
+            if ui.button("Stop").clicked() {
+                self.halt_audio();
+                self.status = "Stopped".into();
+            }
+            if ui
+                .selectable_label(self.tool == Tool::PlayAtTime, "Play at time")
+                .on_hover_text(tool_hint(Tool::PlayAtTime))
+                .clicked()
+            {
+                self.tool = Tool::PlayAtTime;
+            }
+            ui.monospace(format_minutes_seconds(self.shown_us()));
+            if self.playing {
+                ui.label("playing");
+            }
+            if let Some(title) = self.host.active_book().map(|book| book.title().to_string()) {
+                if !title.is_empty() {
+                    ui.label(title);
+                }
+            }
+        });
+    }
+
+    fn run_pending(&mut self, ctx: &egui::Context) {
+        let Some(pending) = self.pending.take() else {
+            return;
+        };
+        match pending {
+            Pending::OpenBook => self.open_book_dialog(ctx),
+            Pending::Save => self.save(ctx, false),
+            Pending::Save2010 => self.save(ctx, true),
+            Pending::OpenFolder => self.open_folder_dialog(),
+            Pending::ImportMidi => self.import_midi_dialog(ctx),
+        }
+    }
+
+    fn toolbar(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            for (tool, label) in [
+                (Tool::Pan, "Pan"),
+                (Tool::Create, "Create"),
+                (Tool::Select, "Select"),
+                (Tool::Space, "Space"),
+                (Tool::ScaleTimes, "Scale"),
+            ] {
+                if ui
+                    .selectable_label(self.tool == tool, label)
+                    .on_hover_text(tool_hint(tool))
+                    .clicked()
+                {
+                    self.tool = tool;
+                }
+            }
+            ui.separator();
+            if ui.button("Zoom in").clicked() {
+                self.view.px_per_mm = (self.view.px_per_mm * 1.25).min(80.0);
+            }
+            if ui.button("Zoom out").clicked() {
+                self.view.px_per_mm = (self.view.px_per_mm / 1.25).max(0.05);
+            }
+            if ui.button("Fit").clicked() {
+                self.pending_view = PendingView::FitHeight;
+            }
+            ui.separator();
+            if ui.button("Undo").clicked() {
+                self.undo();
+            }
+            if ui.button("Redo").clicked() {
+                self.redo();
+            }
+            if ui.button("Clear selection").clicked() {
+                self.selection.clear();
+            }
+            for (index, title, active) in self.host.open_books() {
+                if ui.selectable_label(active, title).clicked() {
+                    self.cancel_audition();
+                    self.host.set_active(index);
+                    self.selection.clear();
+                    self.gesture = Gesture::None;
+                    self.playhead_us = 0;
+                    self.pending_view = PendingView::ShowStart;
+                    self.announce_book_instrument(String::new());
+                }
+            }
+        });
+    }
+
+    fn open_book_dialog(&mut self, ctx: &egui::Context) {
+        #[cfg(target_arch = "wasm32")]
+        {
+            crate::files::begin_open_book(ctx, self.files.sender());
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = ctx;
+            let Some(path) = rfd::FileDialog::new()
+                .set_title("Open book")
+                .add_filter("Book", &["book"])
+                .pick_file()
+            else {
+                return;
+            };
+            match std::fs::read(&path) {
+                Ok(bytes) => {
+                    let name = path.display().to_string();
+                    self.open_book_bytes(&name, &bytes, Some(path));
+                }
+                Err(err) => self.status = format!("Could not open {}: {err}", path.display()),
+            }
+        }
+    }
+
+    fn open_book_bytes(&mut self, name: &str, bytes: &[u8], path: Option<PathBuf>) {
+        let text = match std::str::from_utf8(bytes) {
+            Ok(text) => text,
+            Err(_) => {
+                self.status = format!("Could not open {name}: the file is not UTF-8");
+                return;
+            }
+        };
+        match aprint_formats::read_book(text) {
+            Ok(book) => {
+                self.halt_audio();
+                self.adopt_book_scale(&book);
+                self.host.open_book(book, path);
+                self.host.mark_saved();
+                self.selection.clear();
+                self.gesture = Gesture::None;
+                self.playhead_us = 0;
+                self.audition_holes.clear();
+                self.pending_view = PendingView::ShowStart;
+                self.announce_book_instrument(format!("Opened {name}."));
+            }
+            Err(err) => self.status = format!("Could not open {name}: {err}"),
+        }
+    }
+
+    fn save(&mut self, ctx: &egui::Context, as_2010: bool) {
+        let xml = {
+            let Some(book) = self.host.active_book() else {
+                self.status = "Open a book first.".into();
+                return;
+            };
+            let encoded = if as_2010 {
+                aprint_formats::write_book_2010(book)
+            } else {
+                aprint_formats::write_book(book)
+            };
+            match encoded {
+                Ok(xml) => xml,
+                Err(err) => {
+                    self.status = format!("Could not encode the book: {err}");
+                    return;
+                }
+            }
+        };
+        #[cfg(target_arch = "wasm32")]
+        {
+            crate::files::begin_save(
+                ctx,
+                self.files.sender(),
+                xml,
+                self.suggested_book_name(),
+                as_2010,
+            );
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = ctx;
+            self.save_to_path(xml, as_2010);
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn save_to_path(&mut self, xml: String, as_2010: bool) {
+        let path = if as_2010 {
+            pick_save_path("Save as 2010")
+        } else if let Some(path) = self.host.active_path() {
+            Some(path.to_path_buf())
+        } else {
+            pick_save_path("Save book")
+        };
+        let Some(path) = path.map(ensure_book_extension) else {
+            return;
+        };
+        match std::fs::write(&path, xml) {
+            Ok(()) => {
+                self.host.set_active_path(Some(path.clone()));
+                self.host.mark_saved();
+                self.status = if as_2010 {
+                    format!("Saved 2010 format to {}", path.display())
+                } else {
+                    format!("Saved {}", path.display())
+                };
+            }
+            Err(err) => self.status = format!("Could not save: {err}"),
+        }
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn suggested_book_name(&self) -> String {
+        let raw = self
+            .host
+            .active_path()
+            .and_then(Path::file_name)
+            .and_then(|name| name.to_str())
+            .unwrap_or("untitled.book");
+        if raw.to_ascii_lowercase().ends_with(".book") {
+            raw.to_string()
+        } else {
+            format!("{raw}.book")
+        }
+    }
+
+    fn open_folder_dialog(&mut self) {
+        #[cfg(target_arch = "wasm32")]
+        {
+            self.status = "The instrument folder is part of the desktop studio.".into();
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let Some(path) = rfd::FileDialog::new()
+                .set_title("Instrument folder")
+                .pick_folder()
+            else {
+                return;
+            };
+            self.open_library(&path);
+        }
+    }
+
+    fn open_library(&mut self, path: &Path) {
+        match Library::open(path) {
+            Ok(library) => {
+                self.library = Some(library);
+                self.reload_library();
+                self.announce_book_instrument(format!(
+                    "Opened {} ({} instruments, {} scales).",
+                    path.display(),
+                    self.instruments.len(),
+                    self.scales.len()
+                ));
+            }
+            Err(err) => self.status = format!("Could not open folder: {err}"),
+        }
+    }
+
+    fn restore_shipped(&mut self) {
+        let Some(library) = self.library.as_ref() else {
+            self.status = "Open an instrument folder first.".into();
+            return;
+        };
+        if let Err(err) = library.restore_shipped() {
+            self.status = format!("Could not restore shipped scales: {err}");
+            return;
+        }
+        self.reload_library();
+        self.status = "Restored shipped scales.".into();
+    }
+
+    fn reload_library(&mut self) {
+        let (scales, instruments) = {
+            let Some(library) = self.library.as_ref() else {
+                return;
+            };
+            (library.scales(), library.instruments())
+        };
+        match scales {
+            Ok(scales) => self.scales = scales,
+            Err(err) => {
+                self.status = format!("Could not list scales: {err}");
+                return;
+            }
+        }
+        match instruments {
+            Ok(instruments) => {
+                self.instruments = instruments;
+                self.instrument_for = None;
+            }
+            Err(err) => self.status = format!("Could not list instruments: {err}"),
+        }
+    }
+
+    fn adopt_book_scale(&mut self, book: &aprint_kernel::Book) {
+        self.speed = book.scale().speed_mm_s();
+        self.working_scale = Some(book.scale().clone());
+        self.selected_scale = None;
+    }
+
+    fn play(&mut self) {
+        if matches!(self.gesture, Gesture::Audition) {
+            self.gesture = Gesture::None;
+            self.audition_holes.clear();
+        }
+        let note = self.ensure_book_instrument();
+        let result = {
+            let Some(book) = self.host.active_book() else {
+                self.status = "Open a book first.".into();
+                return;
+            };
+            self.player.play(book, self.soundfont.as_deref(), TimeUs(0))
+        };
+        match result {
+            Ok(()) => {
+                self.playing = true;
+                self.status = match note {
+                    InstrumentNote::Problem(msg) => format!("Playing. {msg}"),
+                    InstrumentNote::Ready(name) => format!("Playing with {name}."),
+                    InstrumentNote::None => "Playing".into(),
+                };
+            }
+            Err(err) => {
+                self.playing = false;
+                self.status = format!("Could not play: {err}");
+            }
+        }
+    }
+
+    fn halt_audio(&mut self) {
+        if self.playing {
+            self.playhead_us = self.player.position().0.max(0);
+        }
+        if matches!(self.gesture, Gesture::Audition) {
+            self.gesture = Gesture::None;
+            self.audition_holes.clear();
+        }
+        self.player.stop();
+        self.playing = false;
+    }
+
+    fn shown_us(&self) -> i64 {
+        if self.playing {
+            self.player.position().0
+        } else {
+            self.playhead_us
+        }
+    }
+
+    fn cancel_audition(&mut self) {
+        if matches!(self.gesture, Gesture::Audition) {
+            self.end_audition();
+        }
+    }
+
+    fn sync_playback(&mut self, ctx: &egui::Context) {
+        if !self.playing {
+            return;
+        }
+        let end = self
+            .host
+            .active_book()
+            .map(|book| book.length_us().0)
+            .unwrap_or(0);
+        if end <= 0 || self.player.position().0 >= end {
+            self.halt_audio();
+            return;
+        }
+        ctx.request_repaint();
+    }
+
+    fn undo(&mut self) {
+        self.gesture = Gesture::None;
+        match self.host.undo() {
+            Ok(()) => self.status = "Undid the last edit.".into(),
+            Err(err) => self.status = err.to_string(),
+        }
+    }
+
+    fn redo(&mut self) {
+        self.gesture = Gesture::None;
+        match self.host.redo() {
+            Ok(()) => self.status = "Redid the edit.".into(),
+            Err(err) => self.status = err.to_string(),
+        }
+    }
+
+    fn select_all(&mut self) {
+        let Some(book) = self.host.active_book() else {
+            self.status = "Open a book first.".into();
+            return;
+        };
+        self.selection = book.holes().into_iter().map(|(id, _)| id).collect();
+        self.status = format!("Selected {} holes", self.selection.len());
+    }
+
+    fn selected_holes(&self) -> Vec<(HoleId, Hole)> {
+        let Some(book) = self.host.active_book() else {
+            return Vec::new();
+        };
+        book.holes()
+            .into_iter()
+            .filter(|(id, _)| self.selection.contains(id))
+            .collect()
+    }
+
+    fn delete_selection(&mut self) {
+        let holes = self.selected_holes();
+        if holes.is_empty() {
+            self.status = "Nothing selected.".into();
+            return;
+        }
+        if self.apply_edit(Edit::RemoveHoles { holes }, "Deleted the selection.") {
+            self.selection.clear();
+        }
+    }
+
+    fn copy_selection(&mut self) {
+        let holes = self.selected_holes();
+        if holes.is_empty() {
+            self.status = "Nothing selected.".into();
+            return;
+        }
+        self.clipboard = holes.into_iter().map(|(_, hole)| hole).collect();
+        self.status = format!("Copied {} holes.", self.clipboard.len());
+    }
+
+    fn paste(&mut self) {
+        if self.clipboard.is_empty() {
+            self.status = "Clipboard is empty.".into();
+            return;
+        }
+        let delta = paste_delta_us(&self.clipboard, self.player.position());
+        let shifted: Vec<Hole> = self
+            .clipboard
+            .iter()
+            .map(|hole| shifted_paste(hole, delta))
+            .collect();
+        let ids = {
+            let Some(book) = self.host.active_book() else {
+                self.status = "Open a book first.".into();
+                return;
+            };
+            fresh_hole_ids(book.holes().into_iter().map(|(id, _)| id), shifted.len())
+        };
+        let holes: Vec<_> = ids.iter().copied().zip(shifted).collect();
+        if self.apply_edit(Edit::AddHoles { holes }, "Pasted holes.") {
+            self.selection = ids.into_iter().collect();
+        }
+    }
+
+    /// `merge_overlaps` mutates the book and returns the [`Edit`] it applied.
+    /// Revert that edit, then [`Host::apply`] so the undo stack records it once.
+    fn merge(&mut self) {
+        let staged = {
+            let Some(book) = self.host.active_book_mut() else {
+                self.status = "Open a book first.".into();
+                return;
+            };
+            match merge_overlaps(book) {
+                Ok(edit) => match edit.revert(book) {
+                    Ok(()) if edit_changes_holes(&edit) => Ok(Some(edit)),
+                    Ok(()) => Ok(None),
+                    Err(err) => Err(err.to_string()),
+                },
+                Err(err) => Err(err.to_string()),
+            }
+        };
+        match staged {
+            Ok(Some(edit)) => {
+                self.apply_edit(edit, "Merged overlapping holes.");
+            }
+            Ok(None) => self.status = "No overlapping holes.".into(),
+            Err(err) => self.status = format!("Could not merge overlaps: {err}"),
+        }
+    }
+
+    /// `transpose_semitones` mutates the book. The holes that moved are written
+    /// back, then one [`Edit::ReplaceHoles`] is applied so [`Host::undo`] restores them.
+    fn transpose(&mut self, semitones: i32) {
+        if semitones == 0 {
+            self.status = "Transpose by 0 leaves every hole on its track.".into();
+            return;
+        }
+        let staged = {
+            let Some(book) = self.host.active_book_mut() else {
+                self.status = "Open a book first.".into();
+                return;
+            };
+            let before = book.holes();
+            let stuck = transpose_semitones(book, semitones);
+            let after: Vec<(HoleId, Hole)> = book.holes();
+            let mut replaced = Vec::new();
+            for (id, old) in before {
+                if let Some((_, new_hole)) = after.iter().find(|(after_id, _)| *after_id == id) {
+                    if *new_hole != old {
+                        replaced.push((id, old, *new_hole));
+                    }
+                }
+            }
+            let mut restore_error = None;
+            for (id, old, _) in &replaced {
+                if let Err(err) = book.replace_hole(*id, *old) {
+                    restore_error = Some(err.to_string());
+                    break;
+                }
+            }
+            match restore_error {
+                Some(err) => Err(err),
+                None => Ok((replaced, stuck.len())),
+            }
+        };
+        match staged {
+            Ok((replaced, stuck)) => {
+                if replaced.is_empty() {
+                    self.status = format!("{stuck} holes had no destination track.");
+                    return;
+                }
+                let count = replaced.len();
+                if self.apply_edit(
+                    Edit::ReplaceHoles { holes: replaced },
+                    &format!("Transposed {count} holes by {semitones} semitones."),
+                ) && stuck > 0
+                {
+                    self.status = format!(
+                        "Transposed {count} holes by {semitones} semitones. {stuck} stayed."
+                    );
+                }
+            }
+            Err(err) => self.status = format!("Could not transpose: {err}"),
+        }
+    }
+
+    fn apply_edit(&mut self, edit: Edit, success: &str) -> bool {
+        self.gesture = Gesture::None;
+        match self.host.apply(edit) {
+            Ok(()) => {
+                self.status = success.to_string();
+                true
+            }
+            Err(err) => {
+                self.status = format!("Edit failed: {err}");
+                false
+            }
+        }
+    }
+
+    fn announce_book_instrument(&mut self, prefix: String) {
+        match self.ensure_book_instrument() {
+            InstrumentNote::Ready(name) => {
+                self.status = if prefix.is_empty() {
+                    format!("Instrument {name}.")
+                } else {
+                    format!("{prefix} Instrument {name}.")
+                };
+            }
+            InstrumentNote::Problem(msg) => {
+                self.status = if prefix.is_empty() {
+                    msg
+                } else {
+                    format!("{prefix} {msg}")
+                };
+            }
+            InstrumentNote::None => {
+                if !prefix.is_empty() {
+                    self.status = prefix;
+                }
+            }
+        }
+    }
+
+    /// Loads the book's `DesignedInstrumentName` from the open repository.
+    ///
+    /// An empty name leaves the current sound. A missing name leaves it too,
+    /// and says so. The built bank is cached so play-at-time does not rebuild it.
+    fn ensure_book_instrument(&mut self) -> InstrumentNote {
+        let Some(name) = self.preferred_instrument_name() else {
+            return InstrumentNote::None;
+        };
+        if self.instrument_for.as_deref() == Some(name.as_str()) {
+            return InstrumentNote::None;
+        }
+        let Some(installed) = self
+            .instruments
+            .iter()
+            .find(|item| item.instrument.name == name)
+            .cloned()
+        else {
+            return if self.library.is_none() {
+                InstrumentNote::Problem(
+                    "Open an instrument folder to hear the book's instrument.".into(),
+                )
+            } else {
+                InstrumentNote::Problem(format!("No instrument named {name} in the repository."))
+            };
+        };
+        match self.load_instrument_font(&installed) {
+            Ok(font) => {
+                let label = installed.instrument.name.clone();
+                let note = if font.is_some() {
+                    InstrumentNote::Ready(label.clone())
+                } else {
+                    InstrumentNote::Problem(format!("{label} has no playable samples."))
+                };
+                self.soundfont = font;
+                self.instrument_for = Some(label.clone());
+                self.selected_instrument = Some(label);
+                note
+            }
+            Err(err) => InstrumentNote::Problem(err),
+        }
+    }
+
+    fn preferred_instrument_name(&self) -> Option<String> {
+        let name = self.host.active_book()?.meta().instrument_name.trim();
+        if name.is_empty() {
+            None
+        } else {
+            Some(name.to_string())
+        }
+    }
+
+    fn load_instrument_font(
+        &self,
+        installed: &InstalledInstrument,
+    ) -> Result<Option<Vec<u8>>, String> {
+        let Some(library) = self.library.as_ref() else {
+            return Err("Open an instrument folder first.".into());
+        };
+        match library.read_soundfont(installed) {
+            Ok(Some(bytes)) => return Ok(Some(bytes)),
+            Ok(None) => {}
+            Err(err) => return Err(format!("Could not read the soundfont: {err}")),
+        }
+        let samples = library
+            .read_samples(installed)
+            .map_err(|err| format!("Could not read samples: {err}"))?;
+        if samples.is_empty() {
+            return Ok(None);
+        }
+        match soundbank(
+            &installed.instrument.name,
+            &playback_zones(&installed.instrument.scale, &samples),
+        ) {
+            Ok(bytes) => Ok(Some(bytes)),
+            Err(_) => Ok(None),
+        }
+    }
+
+    fn choose_instrument(&mut self, name: &str) {
+        let Some(installed) = self
+            .instruments
+            .iter()
+            .find(|item| item.instrument.name == name)
+            .cloned()
+        else {
+            return;
+        };
+        let font_note = match self.load_instrument_font(&installed) {
+            Ok(font) => {
+                let note = if font.is_some() {
+                    String::new()
+                } else {
+                    " (no playable samples)".into()
+                };
+                self.soundfont = font;
+                self.instrument_for = Some(installed.instrument.name.clone());
+                note
+            }
+            Err(err) => {
+                self.soundfont = None;
+                self.instrument_for = None;
+                format!(" ({err})")
+            }
+        };
+        let label = installed.instrument.name.clone();
+        self.speed = installed.instrument.scale.speed_mm_s();
+        self.working_scale = Some(installed.instrument.scale.clone());
+        self.selected_instrument = Some(label.clone());
+        self.selected_scale = None;
+        self.host.set_instrument(Some(installed.instrument));
+        self.status = format!("Instrument {label}{font_note}");
+    }
+
+    fn choose_scale(&mut self, name: &str) {
+        let Some(scale) = self
+            .scales
+            .iter()
+            .find(|scale| scale.name() == name)
+            .cloned()
+        else {
+            return;
+        };
+        self.speed = scale.speed_mm_s();
+        self.working_scale = Some(scale);
+        self.selected_scale = Some(name.to_string());
+        self.selected_instrument = None;
+    }
+
+    fn show_book_scale(&mut self) {
+        let scale = {
+            let Some(book) = self.host.active_book() else {
+                self.status = "Open a book first.".into();
+                return;
+            };
+            book.scale().clone()
+        };
+        self.speed = scale.speed_mm_s();
+        self.status = format!("Showing the book scale {}.", scale.name());
+        self.working_scale = Some(scale);
+        self.selected_scale = None;
+    }
+
+    fn save_working_scale(&mut self) {
+        let Some(scale) = self.working_scale.clone() else {
+            self.status = "Select a scale or an instrument.".into();
+            return;
+        };
+        let rebuilt = match scale_with_speed(&scale, self.speed) {
+            Ok(scale) => scale,
+            Err(err) => {
+                self.status = format!("Could not build the scale: {err}");
+                return;
+            }
+        };
+        let written = {
+            let Some(library) = self.library.as_ref() else {
+                self.status = "Open an instrument folder to save a scale.".into();
+                return;
+            };
+            library.write_scale(&rebuilt)
+        };
+        match written {
+            Ok(path) => {
+                self.working_scale = Some(rebuilt);
+                self.status = format!("Saved scale {}", path.display());
+                self.reload_library();
+            }
+            Err(err) => self.status = format!("Could not save the scale: {err}"),
+        }
+    }
+
+    fn open_instrument_editor(&mut self) {
+        self.discard_instrument_edits = false;
+        if let Some(path) = self.selected_bundle_path() {
+            match InstrumentEditor::open(&path) {
+                Ok(editor) => {
+                    self.status = format!("Editing {}", path.display());
+                    self.instrument_window = Some(editor);
+                }
+                Err(err) => self.status = format!("Could not open the instrument: {err}"),
+            }
+            return;
+        }
+        let mut editor = InstrumentEditor::blank();
+        if let Some(name) = self.selected_instrument.clone() {
+            editor.set_name(name);
+        } else if let Some(scale) = self.working_scale.as_ref() {
+            editor.set_name(scale.name());
+        }
+        if let Some(scale) = self.working_scale.clone() {
+            editor.set_scale(scale);
+            self.status = "Opened a new bundle from the scale on screen.".into();
+        } else {
+            self.status = "Opened a new instrument.".into();
+        }
+        self.instrument_window = Some(editor);
+    }
+
+    fn selected_bundle_path(&self) -> Option<PathBuf> {
+        let name = self.selected_instrument.as_ref()?;
+        self.instruments
+            .iter()
+            .find(|item| item.instrument.name == *name)?
+            .bundle_path
+            .clone()
+    }
+
+    fn instrument_editor_window(&mut self, ctx: &egui::Context) {
+        let Some(editor) = self.instrument_window.as_mut() else {
+            return;
+        };
+        let mut open = true;
+        let title = editor.title();
+        egui::Window::new(title)
+            .id(egui::Id::new("aprint-instrument-editor"))
+            .open(&mut open)
+            .default_size([980.0, 680.0])
+            .resizable(true)
+            .show(ctx, |ui| {
+                editor.ui(ui);
+            });
+        let saved = self
+            .instrument_window
+            .as_mut()
+            .and_then(|editor| editor.take_saved());
+        if let Some(path) = saved {
+            self.discard_instrument_edits = false;
+            self.reload_library();
+            self.status = format!("Saved {}", path.display());
+        }
+        if !open {
+            let dirty = self
+                .instrument_window
+                .as_ref()
+                .is_some_and(|editor| editor.is_dirty());
+            if dirty && !self.discard_instrument_edits {
+                self.discard_instrument_edits = true;
+                self.status =
+                    "The instrument has unsaved edits. Close the window again to discard them."
+                        .into();
+            } else {
+                self.instrument_window = None;
+                self.discard_instrument_edits = false;
+            }
+        }
+    }
+
+    fn side_panel(&mut self, ui: &mut egui::Ui) {
+        egui::ScrollArea::vertical()
+            .auto_shrink([false; 2])
+            .show(ui, |ui| {
+                self.issues_ui(ui);
+                ui.separator();
+                self.extensions_ui(ui);
+                ui.separator();
+                self.library_ui(ui);
+                ui.separator();
+                self.scale_ui(ui);
+                if self.color_by_pitch {
+                    ui.separator();
+                    self.pitch_legend(ui);
+                }
+            });
+    }
+
+    fn issues_ui(&mut self, ui: &mut egui::Ui) {
+        let issues = self.host.active_book().map(check).unwrap_or_default();
+        egui::CollapsingHeader::new(format!("Issues ({})", issues.len()))
+            .default_open(true)
+            .show(ui, |ui| {
+                if issues.is_empty() {
+                    ui.label("No issues.");
+                    return;
+                }
+                for issue in &issues {
+                    if ui.button(issue_text(issue)).clicked() {
+                        self.scroll_to = issue.holes.first().copied();
+                        self.selection = issue.holes.iter().copied().collect();
+                    }
+                }
+            });
+    }
+
+    fn extensions_ui(&self, ui: &mut egui::Ui) {
+        let ids = self.host.extension_ids();
+        let commands = self.host.book_commands();
+        egui::CollapsingHeader::new("Extensions")
+            .default_open(true)
+            .show(ui, |ui| {
+                if ids.is_empty() {
+                    ui.label("(none)");
+                } else {
+                    for id in ids {
+                        ui.label(id);
+                    }
+                }
+                for command in commands {
+                    ui.label(format!("{} ({})", command.label, command.id));
+                }
+            });
+    }
+
+    fn library_ui(&mut self, ui: &mut egui::Ui) {
+        egui::CollapsingHeader::new("Instruments")
+            .default_open(true)
+            .show(ui, |ui| {
+                ui.label("Filter");
+                ui.text_edit_singleline(&mut self.name_filter);
+                let filter = self.name_filter.clone();
+                let instrument_names: Vec<String> = filter_by_name(
+                    &self.instruments,
+                    |item| item.instrument.name.as_str(),
+                    &filter,
+                )
+                .into_iter()
+                .map(|item| item.instrument.name.clone())
+                .collect();
+                let scale_names: Vec<String> =
+                    filter_by_name(&self.scales, |scale| scale.name(), &filter)
+                        .into_iter()
+                        .map(|scale| scale.name().to_string())
+                        .collect();
+                let mut instrument_click = None;
+                let mut scale_click = None;
+                ui.label("Instruments");
+                if instrument_names.is_empty() {
+                    ui.label("No instruments.");
+                }
+                if ui.button("Edit instrument…").clicked() {
+                    self.open_instrument_editor();
+                }
+                for name in &instrument_names {
+                    let selected = self.selected_instrument.as_deref() == Some(name.as_str());
+                    if ui.selectable_label(selected, name).clicked() {
+                        instrument_click = Some(name.clone());
+                    }
+                }
+                ui.label("Scales");
+                if scale_names.is_empty() {
+                    ui.label("No scales.");
+                }
+                for name in &scale_names {
+                    let selected = self.selected_scale.as_deref() == Some(name.as_str());
+                    if ui.selectable_label(selected, name).clicked() {
+                        scale_click = Some(name.clone());
+                    }
+                }
+                if let Some(name) = instrument_click {
+                    self.choose_instrument(&name);
+                }
+                if let Some(name) = scale_click {
+                    self.choose_scale(&name);
+                }
+            });
+        let processes = self
+            .library
+            .as_ref()
+            .and_then(|library| library.processes().ok())
+            .unwrap_or_default();
+        egui::CollapsingHeader::new("Scripts and transformations").show(ui, |ui| {
+            if processes.is_empty() {
+                ui.label("None in this repository.");
+            }
+            for path in processes {
+                let name = path
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .unwrap_or("script");
+                ui.label(name);
+            }
+        });
+    }
+
+    fn scale_ui(&mut self, ui: &mut egui::Ui) {
+        egui::CollapsingHeader::new("Scale")
+            .default_open(true)
+            .show(ui, |ui| {
+                if ui.button("Show book scale").clicked() {
+                    self.show_book_scale();
+                }
+                ui.horizontal(|ui| {
+                    ui.label("Speed");
+                    ui.add(
+                        egui::DragValue::new(&mut self.speed)
+                            .speed(0.1)
+                            .range(0.01..=2_000.0)
+                            .suffix(" mm/s"),
+                    );
+                    if ui.button("Save scale").clicked() {
+                        self.save_working_scale();
+                    }
+                });
+                let Some(scale) = self.working_scale.clone() else {
+                    ui.label("Select an instrument or a scale.");
+                    return;
+                };
+                ui.label(scale.name());
+                ui.monospace(format!("{:>4}  {:<16}  midi", "tr", "kind"));
+                for (index, track) in scale.tracks().iter().enumerate() {
+                    ui.monospace(format!(
+                        "{:>4}  {:<16}  {}",
+                        index,
+                        track_kind(track),
+                        track_midi_label(track)
+                    ));
+                }
+                ui.label("Pipe stops");
+                if scale.pipe_stops().is_empty() {
+                    ui.label("none");
+                }
+                for group in scale.pipe_stops() {
+                    let stops: Vec<&str> =
+                        group.stops.iter().map(|stop| stop.name.as_str()).collect();
+                    ui.label(format!("{}: {}", group.name, stops.join(", ")));
+                }
+                ui.label("Constraints");
+                if scale.constraints().is_empty() {
+                    ui.label("none");
+                }
+                for constraint in scale.constraints() {
+                    ui.label(constraint_label(constraint));
+                }
+            });
+    }
+
+    fn pitch_legend(&self, ui: &mut egui::Ui) {
+        ui.label("Color by pitch");
+        ui.horizontal_wrapped(|ui| {
+            for pitch in 0..12u8 {
+                let (red, green, blue) = pitch_rgb(pitch);
+                let (rect, _) =
+                    ui.allocate_exact_size(egui::vec2(12.0, 12.0), egui::Sense::hover());
+                ui.painter()
+                    .rect_filled(rect, 2.0, egui::Color32::from_rgb(red, green, blue));
+                ui.label(pitch_class_name(pitch));
+            }
+        });
+        ui.label("Colors are a display overlay and stay out of the file.");
+    }
+
+    fn transpose_window(&mut self, ctx: &egui::Context) {
+        if !self.transpose_open {
+            return;
+        }
+        let mut open = true;
+        egui::Window::new("Transpose")
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(false)
+            .show(ctx, |ui| {
+                ui.label("Semitones");
+                ui.add(egui::DragValue::new(&mut self.semitones).range(-96..=96));
+                ui.horizontal(|ui| {
+                    if ui.button("Apply").clicked() {
+                        let semitones = self.semitones;
+                        self.transpose(semitones);
+                        self.transpose_open = false;
+                    }
+                    if ui.button("Cancel").clicked() {
+                        self.transpose_open = false;
+                    }
+                });
+            });
+        if !open {
+            self.transpose_open = false;
+        }
+    }
+
+    fn import_window(&mut self, ctx: &egui::Context) {
+        if !self.import_open {
+            return;
+        }
+        let mut open = true;
+        egui::Window::new("Import MIDI")
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(false)
+            .show(ctx, |ui| {
+                ui.label("Transposition in semitones");
+                ui.add(egui::DragValue::new(&mut self.semitones).range(-24..=24));
+                if ui.button("Import").clicked() {
+                    self.run_midi_import();
+                    self.import_open = false;
+                }
+            });
+        if !open {
+            self.import_open = false;
+        }
+    }
+
+    fn run_midi_import(&mut self) {
+        let Some(data) = self.import_bytes.clone() else {
+            self.status = "Choose a MIDI file.".into();
+            return;
+        };
+        let name = if self.import_name.is_empty() {
+            "MIDI".to_string()
+        } else {
+            self.import_name.clone()
+        };
+        let scale = self
+            .host
+            .active_book()
+            .map(|book| book.scale().clone())
+            .or_else(|| self.working_scale.clone())
+            .or_else(|| self.scales.first().cloned());
+        let Some(scale) = scale else {
+            self.status = "Open a book or a scale before importing MIDI.".into();
+            return;
+        };
+        match aprint_formats::import_midi(&data, &scale, self.semitones) {
+            Ok(imported) => {
+                let unmatched = imported.unmatched.len();
+                self.halt_audio();
+                self.host.open_book(imported.book, None);
+                self.selection.clear();
+                self.playhead_us = 0;
+                self.audition_holes.clear();
+                self.pending_view = PendingView::ShowStart;
+                self.announce_book_instrument(format!(
+                    "Imported {name}. {unmatched} notes had no track."
+                ));
+            }
+            Err(err) => self.status = format!("Could not import MIDI: {err}"),
+        }
+    }
+
+    fn canvas(&mut self, ui: &mut egui::Ui) {
+        let (response, painter) =
+            ui.allocate_painter(ui.available_size(), egui::Sense::click_and_drag());
+        let rect = response.rect;
+        painter.rect_filled(rect, 0.0, egui::Color32::from_rgb(214, 210, 202));
+        if self.host.active_book().is_none() {
+            let started = Instant::now();
+            painter.text(
+                rect.center(),
+                egui::Align2::CENTER_CENTER,
+                "Open a book from the File menu.",
+                egui::FontId::proportional(16.0),
+                egui::Color32::DARK_GRAY,
+            );
+            self.finish_display(0, 0, 1, started);
+            self.paint_hud(&painter, rect);
+            return;
+        }
+        let book_origin = rect.min + egui::vec2(0.0, RULER_H);
+        let book_size = egui::vec2(rect.width(), (rect.height() - RULER_H).max(1.0));
+        match self.pending_view {
+            PendingView::None => {}
+            PendingView::FitHeight => {
+                self.apply_fit(f64::from(book_size.y));
+                self.pending_view = PendingView::None;
+            }
+            PendingView::ShowStart => {
+                self.apply_fit(f64::from(book_size.y));
+                self.view.origin_x_mm = -FIT_MARGIN_MM;
+                self.pending_view = PendingView::None;
+            }
+        }
+        if self.playing {
+            self.follow_playhead(f64::from(book_size.x));
+        }
+        if let Some(id) = self.scroll_to.take() {
+            self.scroll_hole_into_view(id, f64::from(book_size.y));
+        }
+        self.handle_pointer(ui, &response, book_origin);
+        let started = Instant::now();
+        let mut load = self.paint_book(&painter, book_origin, book_size);
+        load.shapes = load.shapes.saturating_add(self.draw_ruler(&painter, rect));
+        load.shapes =
+            load.shapes
+                .saturating_add(self.draw_playhead(&painter, book_origin, book_size));
+        self.finish_display(load.holes_in_book, load.holes_drawn, load.shapes, started);
+        self.paint_hud(&painter, rect);
+    }
+
+    fn finish_display(
+        &mut self,
+        holes_in_book: u32,
+        holes_drawn: u32,
+        shapes: u32,
+        started: Instant,
+    ) {
+        let paint_us = u32::try_from(started.elapsed().as_micros()).unwrap_or(u32::MAX);
+        self.display.record(DisplaySample {
+            holes_in_book,
+            holes_drawn,
+            shapes,
+            paint_us,
+            frame_us: self.frame_us,
+        });
+    }
+
+    fn paint_hud(&self, painter: &egui::Painter, rect: egui::Rect) {
+        let line = self.display.line();
+        if line.is_empty() {
+            return;
+        }
+        let color = if self.display.over_budget() {
+            egui::Color32::from_rgb(255, 196, 120)
+        } else {
+            egui::Color32::from_rgb(236, 236, 232)
+        };
+        let galley = painter.layout_no_wrap(line.to_owned(), egui::FontId::monospace(12.0), color);
+        let pad = 6.0;
+        let size = galley.size() + egui::vec2(pad * 2.0, pad * 2.0);
+        let hud = egui::Rect::from_min_size(
+            egui::pos2(rect.max.x - size.x - 8.0, rect.max.y - size.y - 8.0),
+            size,
+        );
+        painter.rect_filled(
+            hud,
+            4.0,
+            egui::Color32::from_rgba_unmultiplied(28, 28, 28, 220),
+        );
+        painter.galley(hud.min + egui::vec2(pad, pad), galley, color);
+    }
+
+    fn apply_fit(&mut self, height_px: f64) {
+        let width_mm = {
+            let Some(book) = self.host.active_book() else {
+                return;
+            };
+            book.scale().width().0
+        };
+        self.view.px_per_mm = fit_height_px_per_mm(height_px, width_mm, FIT_MARGIN_MM);
+        self.view.origin_y_mm = -FIT_MARGIN_MM;
+    }
+
+    fn follow_playhead(&mut self, book_w_px: f64) {
+        let (x_mm, length_mm) = {
+            let Some(book) = self.host.active_book() else {
+                return;
+            };
+            let scale = book.scale();
+            (
+                scale.time_to_mm(TimeUs(self.shown_us())).0,
+                scale.time_to_mm(book.length_us()).0,
+            )
+        };
+        self.view.origin_x_mm = follow_origin_x_mm(x_mm, length_mm, book_w_px, self.view.px_per_mm);
+    }
+
+    fn scroll_hole_into_view(&mut self, id: HoleId, book_h: f64) {
+        let Some(book) = self.host.active_book() else {
+            return;
+        };
+        let Some(hole) = book.hole(id).copied() else {
+            return;
+        };
+        let rect = hole_rect_mm(book.scale(), &hole);
+        self.view.origin_x_mm = rect.x_mm - 48.0 / self.view.px_per_mm;
+        self.view.origin_y_mm = rect.y_mm + rect.h_mm * 0.5 - (book_h * 0.5) / self.view.px_per_mm;
+    }
+
+    fn handle_pointer(
+        &mut self,
+        ui: &egui::Ui,
+        response: &egui::Response,
+        book_origin: egui::Pos2,
+    ) {
+        if response.hovered() {
+            let scroll = ui.input(|input| input.raw_scroll_delta.y);
+            if scroll.abs() > 0.0 {
+                if let Some(pos) = response.hover_pos() {
+                    let local = pos - book_origin;
+                    let factor = (f64::from(scroll) * 0.001).exp();
+                    zoom_about(
+                        &mut self.view,
+                        f64::from(local.x),
+                        f64::from(local.y),
+                        factor,
+                    );
+                }
+            }
+        }
+        let middle = ui.input(|input| input.pointer.button_down(egui::PointerButton::Middle));
+        if self.tool == Tool::PlayAtTime && !middle {
+            self.pointer_audition(ui, response, book_origin);
+            return;
+        }
+        if response.drag_started() {
+            let shift = ui.input(|input| input.modifiers.shift);
+            let secondary =
+                ui.input(|input| input.pointer.button_down(egui::PointerButton::Secondary));
+            self.begin_drag(
+                response.interact_pointer_pos(),
+                book_origin,
+                shift,
+                secondary,
+            );
+        }
+        if response.dragged() {
+            let delta = response.drag_delta();
+            if let Some(pos) = response.interact_pointer_pos() {
+                if let Some((x_mm, y_mm)) = self.book_mm(Some(pos), book_origin) {
+                    if let Gesture::Rubber { x1, y1, .. } = &mut self.gesture {
+                        *x1 = x_mm;
+                        *y1 = y_mm;
+                    }
+                }
+            }
+            match &mut self.gesture {
+                Gesture::Pan => {
+                    let px = self.view.px_per_mm.max(1e-6);
+                    self.view.origin_x_mm -= f64::from(delta.x) / px;
+                    self.view.origin_y_mm -= f64::from(delta.y) / px;
+                }
+                Gesture::Move { dx_mm, .. } => {
+                    *dx_mm += f64::from(delta.x) / self.view.px_per_mm.max(1e-6);
+                }
+                Gesture::Audition => {
+                    if let Some(x_mm) = self.x_mm_at(response.interact_pointer_pos(), book_origin) {
+                        self.update_audition(x_mm);
+                    }
+                }
+                Gesture::Rubber { .. } | Gesture::None => {}
+            }
+        }
+        if response.drag_stopped() && matches!(self.gesture, Gesture::Move { .. }) {
+            self.commit_move();
+        } else if response.drag_stopped() && matches!(self.gesture, Gesture::Rubber { .. }) {
+            self.commit_rubber();
+        } else if response.drag_stopped() && matches!(self.gesture, Gesture::Audition) {
+            self.end_audition();
+        } else if response.drag_stopped() {
+            self.gesture = Gesture::None;
+        }
+        if response.clicked() {
+            let shift = ui.input(|input| input.modifiers.shift);
+            self.handle_click(response.interact_pointer_pos(), book_origin, shift);
+        }
+    }
+
+    fn begin_drag(
+        &mut self,
+        pos: Option<egui::Pos2>,
+        origin: egui::Pos2,
+        shift: bool,
+        secondary: bool,
+    ) {
+        let Some((x_mm, y_mm)) = self.book_mm(pos, origin) else {
+            self.gesture = Gesture::Pan;
+            return;
+        };
+        if matches!(
+            self.tool,
+            Tool::Create | Tool::Select | Tool::Space | Tool::ScaleTimes
+        ) {
+            self.gesture = Gesture::Rubber {
+                x0: x_mm,
+                y0: y_mm,
+                x1: x_mm,
+                y1: y_mm,
+                secondary,
+                shift,
+            };
+            return;
+        }
+        if let Some(id) = self.hit(x_mm, y_mm) {
+            if shift {
+                self.gesture = Gesture::Pan;
+                return;
+            }
+            if !self.selection.contains(&id) {
+                self.selection.clear();
+                self.selection.insert(id);
+            }
+            let originals = self.selected_holes();
+            self.gesture = Gesture::Move {
+                originals,
+                dx_mm: 0.0,
+            };
+        } else {
+            if !shift {
+                self.selection.clear();
+            }
+            self.gesture = Gesture::Pan;
+        }
+    }
+
+    fn handle_click(&mut self, pos: Option<egui::Pos2>, origin: egui::Pos2, shift: bool) {
+        let Some((x_mm, y_mm)) = self.book_mm(pos, origin) else {
+            return;
+        };
+        match self.hit(x_mm, y_mm) {
+            Some(id) if shift => {
+                if !self.selection.insert(id) {
+                    self.selection.remove(&id);
+                }
+            }
+            Some(id) => {
+                self.selection.clear();
+                self.selection.insert(id);
+            }
+            None if !shift => self.selection.clear(),
+            None => {}
+        }
+    }
+
+    fn book_mm(&self, pos: Option<egui::Pos2>, origin: egui::Pos2) -> Option<(f64, f64)> {
+        let pos = pos?;
+        let local = pos - origin;
+        if local.y < 0.0 {
+            return None;
+        }
+        Some(
+            self.view
+                .screen_to_mm(f64::from(local.x), f64::from(local.y)),
+        )
+    }
+
+    fn hit(&self, x_mm: f64, y_mm: f64) -> Option<HoleId> {
+        let book = self.host.active_book()?;
+        let holes = book.holes();
+        hit_hole(book.scale(), &holes, x_mm, y_mm)
+    }
+
+    fn commit_move(&mut self) {
+        let Gesture::Move { originals, dx_mm } =
+            std::mem::replace(&mut self.gesture, Gesture::None)
+        else {
+            return;
+        };
+        let delta_us = {
+            let Some(book) = self.host.active_book() else {
+                return;
+            };
+            book.scale().mm_to_time(Mm(dx_mm)).0
+        };
+        let mut replaced = Vec::new();
+        for (id, old) in originals {
+            let new_hole = shift_start(&old, delta_us);
+            if new_hole != old {
+                replaced.push((id, old, new_hole));
+            }
+        }
+        if replaced.is_empty() {
+            return;
+        }
+        self.apply_edit(Edit::ReplaceHoles { holes: replaced }, "Moved holes.");
+    }
+
+    fn commit_rubber(&mut self) {
+        let Gesture::Rubber {
+            x0,
+            y0,
+            x1,
+            y1,
+            secondary,
+            shift,
+        } = std::mem::replace(&mut self.gesture, Gesture::None)
+        else {
+            return;
+        };
+        let pixel_span =
+            ((x1 - x0).abs() * self.view.px_per_mm).max((y1 - y0).abs() * self.view.px_per_mm);
+        match self.tool {
+            Tool::Create => self.commit_create(x0, y0, x1, pixel_span, secondary),
+            Tool::Select => self.commit_select(x0, y0, x1, y1, shift),
+            Tool::Space => self.commit_space(x0, x1),
+            Tool::ScaleTimes => self.commit_scale(x0, x1),
+            Tool::Pan | Tool::PlayAtTime => {}
+        }
+    }
+
+    fn pointer_audition(&mut self, ui: &egui::Ui, response: &egui::Response, origin: egui::Pos2) {
+        let (pressed, down) = ui.input(|input| {
+            (
+                input.pointer.primary_pressed(),
+                input.pointer.primary_down(),
+            )
+        });
+        if pressed && response.hovered() {
+            self.try_begin_audition(Self::pointer_pos(ui, response), origin);
+        }
+        if matches!(self.gesture, Gesture::Audition) && down {
+            if let Some(x_mm) = self.x_mm_at(Self::pointer_pos(ui, response), origin) {
+                self.update_audition(x_mm);
+            }
+        }
+        if matches!(self.gesture, Gesture::Audition) && !down {
+            if let Some(x_mm) = self.x_mm_at(Self::pointer_pos(ui, response), origin) {
+                self.update_audition(x_mm);
+            }
+            self.end_audition();
+        }
+    }
+
+    fn try_begin_audition(&mut self, pos: Option<egui::Pos2>, origin: egui::Pos2) {
+        if self.playing {
+            self.status = "Stop playback to play at a time.".into();
+            return;
+        }
+        let Some((x_mm, y_mm)) = self.book_mm(pos, origin) else {
+            return;
+        };
+        let on_track = self
+            .host
+            .active_book()
+            .and_then(|book| track_at(book.scale(), y_mm))
+            .is_some();
+        if !on_track {
+            return;
+        }
+        if let InstrumentNote::Problem(msg) = self.ensure_book_instrument() {
+            self.status = msg;
+        }
+        self.gesture = Gesture::Audition;
+        self.update_audition(x_mm);
+    }
+
+    fn update_audition(&mut self, x_mm: f64) {
+        let prepared = {
+            let Some(book) = self.host.active_book() else {
+                return;
+            };
+            let time = TimeUs(book.scale().mm_to_time(Mm(x_mm)).0.max(0));
+            let holes = holes_at_time(book, time);
+            let notes = notes_at(book, time);
+            (time, holes, notes)
+        };
+        self.playhead_us = prepared.0 .0;
+        self.audition_holes.clear();
+        self.audition_holes.extend(prepared.1);
+        if let Err(err) = self.player.audition(&prepared.2, self.soundfont.as_deref()) {
+            self.status = format!("Could not play at time: {err}");
+            self.gesture = Gesture::None;
+            self.audition_holes.clear();
+        }
+    }
+
+    fn end_audition(&mut self) {
+        if !matches!(self.gesture, Gesture::Audition) {
+            return;
+        }
+        self.gesture = Gesture::None;
+        self.audition_holes.clear();
+        if !self.playing {
+            self.player.stop();
+        }
+    }
+
+    fn pointer_pos(ui: &egui::Ui, response: &egui::Response) -> Option<egui::Pos2> {
+        ui.input(|input| input.pointer.interact_pos())
+            .or(response.hover_pos())
+    }
+
+    fn x_mm_at(&self, pos: Option<egui::Pos2>, origin: egui::Pos2) -> Option<f64> {
+        let pos = pos?;
+        let local = pos - origin;
+        let (x_mm, _) = self
+            .view
+            .screen_to_mm(f64::from(local.x), f64::from(local.y.max(0.0)));
+        Some(x_mm)
+    }
+
+    fn commit_create(&mut self, x0: f64, y0: f64, x1: f64, pixel_span: f64, cut: bool) {
+        if pixel_span < 2.0 {
+            self.status = "Drag at least two pixels.".into();
+            return;
+        }
+        let Some(scale) = self.host.active_book().map(|book| book.scale().clone()) else {
+            self.status = "Open a book first.".into();
+            return;
+        };
+        let Some(track) = track_at(&scale, y0) else {
+            self.status = "Drag on a track.".into();
+            return;
+        };
+        let start_mm = x0.min(x1);
+        let end_mm = x0.max(x1);
+        let start = scale.mm_to_time(Mm(start_mm));
+        let end = scale.mm_to_time(Mm(end_mm));
+        let length = TimeUs(end.0.saturating_sub(start.0).max(1));
+        if cut {
+            self.commit_book_edit("Cut the span.", "Nothing to cut.", |book| {
+                cut_span(book, track, start, length).map_err(|err| err.to_string())
+            });
+        } else {
+            self.commit_book_edit("Added a hole.", "No hole was added.", |book| {
+                add_merged(book, Hole::new(track, start, length)).map_err(|err| err.to_string())
+            });
+        }
+    }
+
+    fn commit_select(&mut self, x0: f64, y0: f64, x1: f64, y1: f64, shift: bool) {
+        let Some(book) = self.host.active_book() else {
+            return;
+        };
+        let scale = book.scale();
+        let left = x0.min(x1);
+        let right = x0.max(x1);
+        let top = y0.min(y1);
+        let bottom = y0.max(y1);
+        let mut picked = Vec::new();
+        for (id, hole) in book.holes() {
+            let rect = hole_rect_mm(scale, &hole);
+            let hx1 = rect.x_mm;
+            let hx2 = rect.x_mm + rect.w_mm;
+            let hy1 = rect.y_mm;
+            let hy2 = rect.y_mm + rect.h_mm;
+            let overlaps = hx1 <= right && hx2 >= left && hy1 <= bottom && hy2 >= top;
+            if overlaps {
+                picked.push(id);
+            }
+        }
+        drop(book);
+        if !shift {
+            self.selection.clear();
+        }
+        self.selection.extend(picked);
+        self.status = format!("Selected {} holes.", self.selection.len());
+    }
+
+    fn commit_space(&mut self, x0: f64, x1: f64) {
+        let Some(book) = self.host.active_book() else {
+            self.status = "Open a book first.".into();
+            return;
+        };
+        let from = book.scale().mm_to_time(Mm(x0));
+        let delta_us = book.scale().mm_to_time(Mm(x1)).0 - from.0;
+        drop(book);
+        self.commit_book_edit("Shifted the book.", "No hole moved.", |book| {
+            shift_holes_from(book, from, delta_us).map_err(|err| err.to_string())
+        });
+    }
+
+    fn commit_scale(&mut self, x0: f64, x1: f64) {
+        let factor = if x0.abs() < 1e-6 {
+            1.0
+        } else {
+            (x1 / x0).abs()
+        };
+        self.commit_book_edit("Scaled hole times.", "Times were unchanged.", |book| {
+            scale_hole_times(book, factor).map_err(|err| err.to_string())
+        });
+    }
+
+    fn commit_book_edit(
+        &mut self,
+        success: &str,
+        empty: &str,
+        op: impl FnOnce(&mut aprint_kernel::Book) -> Result<Edit, String>,
+    ) {
+        let staged = {
+            let Some(book) = self.host.active_book_mut() else {
+                self.status = "Open a book first.".into();
+                return;
+            };
+            match op(book) {
+                Ok(edit) => match edit.revert(book) {
+                    Ok(()) if edit_changes_holes(&edit) => Ok(Some(edit)),
+                    Ok(()) => Ok(None),
+                    Err(err) => Err(err.to_string()),
+                },
+                Err(err) => Err(err),
+            }
+        };
+        match staged {
+            Ok(Some(edit)) => {
+                self.apply_edit(edit, success);
+            }
+            Ok(None) => self.status = empty.into(),
+            Err(err) => self.status = err,
+        }
+    }
+
+    fn import_midi_dialog(&mut self, ctx: &egui::Context) {
+        #[cfg(target_arch = "wasm32")]
+        {
+            crate::files::begin_import_midi(ctx, self.files.sender());
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = ctx;
+            let Some(path) = rfd::FileDialog::new()
+                .set_title("Import MIDI")
+                .add_filter("MIDI", &["mid", "midi", "kar"])
+                .pick_file()
+            else {
+                return;
+            };
+            match std::fs::read(&path) {
+                Ok(bytes) => {
+                    self.import_name = path.display().to_string();
+                    self.import_bytes = Some(bytes);
+                    self.import_open = true;
+                }
+                Err(err) => self.status = format!("Could not read {}: {err}", path.display()),
+            }
+        }
+    }
+
+    fn paint_book(
+        &self,
+        painter: &egui::Painter,
+        origin: egui::Pos2,
+        size: egui::Vec2,
+    ) -> PaintLoad {
+        let book_rect = egui::Rect::from_min_size(origin, size);
+        let painter = painter.with_clip_rect(book_rect);
+        let Some(book) = self.host.active_book() else {
+            return PaintLoad::default();
+        };
+        let scale = book.scale();
+        let mut shapes = 0u32;
+        let mut length_mm = scale.time_to_mm(book.length_us()).0;
+        if length_mm < 1.0 {
+            length_mm = 100.0;
+        }
+        let width_mm = scale.width().0;
+        stroke_rect(
+            &painter,
+            screen_rect(&self.view, origin, 0.0, 0.0, length_mm, width_mm),
+            egui::Color32::from_rgb(250, 244, 230),
+            egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(120, 110, 90)),
+        );
+        shapes = shapes.saturating_add(2);
+        let (x0, y0) = self.view.screen_to_mm(0.0, 0.0);
+        let (x1, y1) = self.view.screen_to_mm(f64::from(size.x), f64::from(size.y));
+        for (index, track) in scale.tracks().iter().enumerate() {
+            if !track_overlaps_view(scale, index, y0, y1) {
+                continue;
+            }
+            let Ok(index) = u16::try_from(index) else {
+                continue;
+            };
+            let axis = scale.track_axis(TrackIndex(index)).0;
+            let band = scale.intertrack().0;
+            let rect = screen_rect(&self.view, origin, 0.0, axis - band / 2.0, length_mm, band);
+            painter.rect_filled(rect, 0.0, track_band_color(track));
+            shapes = shapes.saturating_add(1);
+        }
+        let dx = match self.gesture {
+            Gesture::Move { dx_mm, .. } => dx_mm,
+            _ => 0.0,
+        };
+        let pad = dx.abs();
+        let ids = visible_ids(book, x0 - pad, x1 + pad, y0, y1);
+        let holes_drawn = as_count(ids.len());
+        let mut mesh = egui::Mesh::default();
+        mesh.vertices.reserve(ids.len().saturating_mul(4));
+        mesh.indices.reserve(ids.len().saturating_mul(6));
+        let mut stroked = 0u32;
+        for id in ids {
+            let Some(hole) = book.hole(id).copied() else {
+                continue;
+            };
+            let (x, y, w, h) = hole_screen_rect(scale, &hole, self.view);
+            let selected = if matches!(self.gesture, Gesture::Audition) {
+                self.audition_holes.contains(&id)
+            } else {
+                self.selection.contains(&id)
+            };
+            let dx_px = if selected {
+                dx * self.view.px_per_mm
+            } else {
+                0.0
+            };
+            let screen = egui::Rect::from_min_size(
+                origin + egui::vec2((x + dx_px) as f32, y as f32),
+                egui::vec2(w as f32, h as f32),
+            );
+            let base = hole_fill(self.color_by_pitch, self.color_by_stop, scale, &hole);
+            let stroke_it = hole_stroke_visible(w, h);
+            let fill = if selected && !stroke_it {
+                egui::Color32::from_rgb(160, 90, 10)
+            } else {
+                base
+            };
+            mesh.add_colored_rect(pixel_cover(screen), fill);
+            if stroke_it {
+                let stroke = if selected {
+                    egui::Stroke::new(2.0_f32, egui::Color32::from_rgb(160, 90, 10))
+                } else {
+                    egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(40, 40, 40))
+                };
+                painter.rect_stroke(screen, 0.0, stroke, egui::StrokeKind::Inside);
+                stroked = stroked.saturating_add(1);
+            }
+        }
+        if !mesh.is_empty() {
+            painter.add(egui::Shape::mesh(mesh));
+            shapes = shapes.saturating_add(1);
+        }
+        shapes = shapes.saturating_add(stroked);
+        if let Gesture::Rubber { x0, y0, x1, y1, .. } = self.gesture {
+            let rect = screen_rect(
+                &self.view,
+                origin,
+                x0.min(x1),
+                y0.min(y1),
+                (x1 - x0).abs(),
+                (y1 - y0).abs(),
+            );
+            painter.rect_stroke(
+                rect,
+                0.0,
+                egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(20, 80, 160)),
+                egui::StrokeKind::Inside,
+            );
+            shapes = shapes.saturating_add(1);
+        }
+        PaintLoad {
+            holes_in_book: as_count(book.hole_count()),
+            holes_drawn,
+            shapes,
+        }
+    }
+
+    fn draw_ruler(&self, painter: &egui::Painter, rect: egui::Rect) -> u32 {
+        let Some(book) = self.host.active_book() else {
+            return 0;
+        };
+        let scale = book.scale();
+        let ruler =
+            egui::Rect::from_min_max(rect.min, egui::pos2(rect.max.x, rect.min.y + RULER_H));
+        painter.rect_filled(ruler, 0.0, egui::Color32::from_rgb(245, 243, 238));
+        let mut shapes = 1u32;
+        let book_origin = rect.min + egui::vec2(0.0, RULER_H);
+        let (left_mm, _) = self.view.screen_to_mm(0.0, 0.0);
+        let (right_mm, _) = self.view.screen_to_mm(f64::from(rect.width()), 0.0);
+        let step = ruler_step_us(self.view.px_per_mm, scale.speed_mm_s()).max(1);
+        let t_left = scale.mm_to_time(Mm(left_mm.min(right_mm))).0;
+        let t_right = scale.mm_to_time(Mm(left_mm.max(right_mm))).0;
+        let mut t = t_left.div_euclid(step) * step;
+        let font = egui::FontId::proportional(11.0);
+        let color = egui::Color32::from_rgb(40, 40, 40);
+        while t <= t_right {
+            let mm = scale.time_to_mm(TimeUs(t)).0;
+            let (x, _) = self.view.mm_to_screen(mm, 0.0);
+            let x = book_origin.x + x as f32;
+            if x >= ruler.min.x - 40.0 && x <= ruler.max.x {
+                painter.line_segment(
+                    [egui::pos2(x, ruler.max.y - 8.0), egui::pos2(x, ruler.max.y)],
+                    egui::Stroke::new(1.0_f32, color),
+                );
+                painter.text(
+                    egui::pos2(x + 2.0, ruler.min.y + 2.0),
+                    egui::Align2::LEFT_TOP,
+                    format_minutes_seconds(t),
+                    font.clone(),
+                    color,
+                );
+                shapes = shapes.saturating_add(2);
+            }
+            let next = t.saturating_add(step);
+            if next <= t {
+                break;
+            }
+            t = next;
+        }
+        shapes
+    }
+
+    fn draw_playhead(&self, painter: &egui::Painter, origin: egui::Pos2, size: egui::Vec2) -> u32 {
+        let Some(book) = self.host.active_book() else {
+            return 0;
+        };
+        let book_rect = egui::Rect::from_min_size(origin, size);
+        let painter = painter.with_clip_rect(book_rect);
+        let x_mm = book.scale().time_to_mm(TimeUs(self.shown_us())).0;
+        let (x, _) = self.view.mm_to_screen(x_mm, 0.0);
+        let x = origin.x + x as f32;
+        painter.line_segment(
+            [egui::pos2(x, origin.y), egui::pos2(x, origin.y + size.y)],
+            egui::Stroke::new(1.5_f32, egui::Color32::from_rgb(190, 40, 40)),
+        );
+        1
+    }
+}
+
+impl eframe::App for StudioApp {
+    fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        self.frame_us = frame_us_from_cpu(frame.info().cpu_usage);
+        self.poll_files();
+        self.accept_drops(ctx);
+        self.refresh_title(ctx);
+        self.shortcuts(ctx);
+        egui::TopBottomPanel::top("menu").show(ctx, |ui| self.menus(ui));
+        egui::TopBottomPanel::top("tools").show(ctx, |ui| self.toolbar(ui));
+        egui::TopBottomPanel::top("transport").show(ctx, |ui| self.transport(ui));
+        egui::TopBottomPanel::bottom("status").show(ctx, |ui| {
+            ui.label(&self.status);
+        });
+        egui::SidePanel::right("side")
+            .resizable(true)
+            .min_width(260.0)
+            .default_width(320.0)
+            .show(ctx, |ui| self.side_panel(ui));
+        egui::CentralPanel::default().show(ctx, |ui| self.canvas(ui));
+        self.transpose_window(ctx);
+        self.import_window(ctx);
+        self.instrument_editor_window(ctx);
+        self.run_pending(ctx);
+        self.poll_files();
+        self.sync_playback(ctx);
+    }
+}
+
+impl StudioApp {
+    fn poll_files(&mut self) {
+        #[cfg(target_arch = "wasm32")]
+        while let Some(msg) = self.files.try_recv() {
+            match msg {
+                crate::files::Msg::Book { name, bytes } => {
+                    let label = if name.is_empty() {
+                        "book".to_string()
+                    } else {
+                        name.clone()
+                    };
+                    let path = if name.is_empty() {
+                        None
+                    } else {
+                        Some(PathBuf::from(name))
+                    };
+                    self.open_book_bytes(&label, &bytes, path);
+                }
+                crate::files::Msg::Midi { name, bytes } => {
+                    self.import_name = if name.is_empty() { "MIDI".into() } else { name };
+                    self.import_bytes = Some(bytes);
+                    self.import_open = true;
+                }
+                crate::files::Msg::Saved { name, as_2010 } => {
+                    if !name.is_empty() {
+                        self.host.set_active_path(Some(PathBuf::from(&name)));
+                    }
+                    self.host.mark_saved();
+                    self.status = if as_2010 {
+                        format!("Saved 2010 format to {name}")
+                    } else {
+                        format!("Saved {name}")
+                    };
+                }
+                crate::files::Msg::Failed(message) => self.status = message,
+            }
+        }
+    }
+
+    fn accept_drops(&mut self, ctx: &egui::Context) {
+        let dropped = ctx.input(|input| input.raw.dropped_files.clone());
+        for file in dropped {
+            if let Some(bytes) = file.bytes.as_deref() {
+                let name = if file.name.is_empty() {
+                    "book".to_string()
+                } else {
+                    file.name.clone()
+                };
+                let path = file
+                    .path
+                    .clone()
+                    .or_else(|| Some(PathBuf::from(name.clone())));
+                self.open_book_bytes(&name, bytes, path);
+                continue;
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            if let Some(path) = file.path.clone() {
+                match std::fs::read(&path) {
+                    Ok(bytes) => {
+                        let name = path.display().to_string();
+                        self.open_book_bytes(&name, &bytes, Some(path));
+                    }
+                    Err(err) => {
+                        self.status = format!("Could not open {}: {err}", path.display());
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn pick_save_path(title: &str) -> Option<PathBuf> {
+    rfd::FileDialog::new()
+        .set_title(title)
+        .add_filter("Book", &["book"])
+        .set_file_name("untitled.book")
+        .save_file()
+}
+
+/// Books are XML on disk, with the `.book` extension used by APrint Studio.
+#[cfg(not(target_arch = "wasm32"))]
+fn ensure_book_extension(path: PathBuf) -> PathBuf {
+    match path.extension().and_then(|ext| ext.to_str()) {
+        Some(ext) if ext.eq_ignore_ascii_case("book") => path,
+        _ => {
+            let mut name = path.into_os_string();
+            name.push(".book");
+            PathBuf::from(name)
+        }
+    }
+}
+
+fn scale_with_speed(scale: &Scale, speed_mm_s: f64) -> Result<Scale, aprint_kernel::ScaleError> {
+    scale.to_builder().speed_mm_s(speed_mm_s).build()
+}
+
+fn track_kind(track: &TrackDef) -> &'static str {
+    match track {
+        TrackDef::Silent => "silent",
+        TrackDef::Note { .. } => "note",
+        TrackDef::Percussion { .. } => "percussion",
+        TrackDef::RegisterStart { .. } => "register start",
+        TrackDef::RegisterReset { .. } => "register reset",
+    }
+}
+
+fn track_midi_label(track: &TrackDef) -> String {
+    match track {
+        TrackDef::Note { midi, .. } | TrackDef::Percussion { midi, .. } => {
+            midi_label(i32::from(*midi))
+        }
+        TrackDef::Silent | TrackDef::RegisterStart { .. } | TrackDef::RegisterReset { .. } => {
+            "—".into()
+        }
+    }
+}
+
+fn constraint_label(constraint: &Constraint) -> String {
+    match constraint {
+        Constraint::MinimumHoleLength(mm) => format!("minimum hole length {mm}"),
+        Constraint::MinimumInterHoleLength(mm) => format!("minimum gap {mm}"),
+    }
+}
+
+fn issue_text(issue: &Issue) -> String {
+    let kind = match issue.kind {
+        IssueKind::HoleTooSmall => "Hole too short",
+        IssueKind::InterleaveTooShort => "Gap too short",
+        IssueKind::OverlappingHole => "Overlap",
+    };
+    let ids: Vec<String> = issue.holes.iter().map(ToString::to_string).collect();
+    format!("{kind}: {}", ids.join(", "))
+}
+
+fn track_band_color(track: &TrackDef) -> egui::Color32 {
+    match track {
+        TrackDef::Note {
+            pipe_stop_group: Some(name),
+            ..
+        } if !name.is_empty() => pipe_color(name),
+        TrackDef::Note { .. } => egui::Color32::from_rgb(232, 224, 208),
+        TrackDef::Percussion { .. } => egui::Color32::from_rgb(224, 214, 202),
+        TrackDef::RegisterStart { .. } | TrackDef::RegisterReset { .. } => {
+            egui::Color32::from_rgb(214, 222, 230)
+        }
+        TrackDef::Silent => egui::Color32::from_rgb(236, 232, 224),
+    }
+}
+
+fn pipe_color(name: &str) -> egui::Color32 {
+    let mut hash = 2_166_136_261u32;
+    for byte in name.bytes() {
+        hash ^= u32::from(byte);
+        hash = hash.wrapping_mul(16_777_619);
+    }
+    let (red, green, blue) = hsv_to_rgb((hash % 360) as f32, 0.28, 0.92);
+    egui::Color32::from_rgb(red, green, blue)
+}
+
+fn hsv_to_rgb(hue: f32, saturation: f32, value: f32) -> (u8, u8, u8) {
+    let chroma = value * saturation;
+    let sector = (hue / 60.0) % 6.0;
+    let x = chroma * (1.0 - (sector % 2.0 - 1.0).abs());
+    let (red, green, blue) = match sector as i32 {
+        0 => (chroma, x, 0.0),
+        1 => (x, chroma, 0.0),
+        2 => (0.0, chroma, x),
+        3 => (0.0, x, chroma),
+        4 => (x, 0.0, chroma),
+        _ => (chroma, 0.0, x),
+    };
+    let match_value = value - chroma;
+    (
+        ((red + match_value) * 255.0) as u8,
+        ((green + match_value) * 255.0) as u8,
+        ((blue + match_value) * 255.0) as u8,
+    )
+}
+
+fn hole_fill(
+    color_by_pitch: bool,
+    color_by_stop: bool,
+    scale: &Scale,
+    hole: &Hole,
+) -> egui::Color32 {
+    if let Some(TrackDef::Note {
+        midi,
+        pipe_stop_group,
+    }) = scale.tracks().get(hole.track.0 as usize)
+    {
+        if color_by_pitch {
+            let (red, green, blue) = pitch_rgb(*midi);
+            return egui::Color32::from_rgb(red, green, blue);
+        }
+        if color_by_stop {
+            if let Some(group) = pipe_stop_group {
+                return stop_color(group);
+            }
+        }
+    }
+    egui::Color32::from_rgb(28, 28, 28)
+}
+
+fn stop_color(name: &str) -> egui::Color32 {
+    let mut hash = 0u32;
+    for byte in name.bytes() {
+        hash = hash.wrapping_mul(167).wrapping_add(u32::from(byte));
+    }
+    let hue = (hash % 360) as f32;
+    let (red, green, blue) = hsl_to_rgb(hue, 0.45, 0.45);
+    egui::Color32::from_rgb(red, green, blue)
+}
+
+fn hsl_to_rgb(hue: f32, saturation: f32, lightness: f32) -> (u8, u8, u8) {
+    let chroma = (1.0 - (2.0 * lightness - 1.0).abs()) * saturation;
+    let section = hue / 60.0;
+    let x = chroma * (1.0 - (section % 2.0 - 1.0).abs());
+    let (r1, g1, b1) = match section as i32 {
+        0 => (chroma, x, 0.0),
+        1 => (x, chroma, 0.0),
+        2 => (0.0, chroma, x),
+        3 => (0.0, x, chroma),
+        4 => (x, 0.0, chroma),
+        _ => (chroma, 0.0, x),
+    };
+    let match_value = lightness - chroma / 2.0;
+    (
+        ((r1 + match_value) * 255.0) as u8,
+        ((g1 + match_value) * 255.0) as u8,
+        ((b1 + match_value) * 255.0) as u8,
+    )
+}
+
+fn track_at(scale: &Scale, y_mm: f64) -> Option<TrackIndex> {
+    let step = scale.intertrack().0;
+    if step <= 0.0 {
+        return None;
+    }
+    let index = ((y_mm - scale.first_track_axis().0) / step).round();
+    if index < 0.0 {
+        return None;
+    }
+    let index = index as usize;
+    if index >= scale.tracks().len() {
+        return None;
+    }
+    u16::try_from(index).ok().map(TrackIndex)
+}
+
+fn tool_hint(tool: Tool) -> &'static str {
+    match tool {
+        Tool::Pan => "Drag empty space to move the view. Drag a hole to move it.",
+        Tool::Create => "Drag along a track to add a hole. The other button cuts that span.",
+        Tool::Select => "Drag a rectangle around the holes to select.",
+        Tool::Space => "Drag to insert or close a gap. Holes at or after the press move.",
+        Tool::ScaleTimes => "Drag to stretch every hole's start and length.",
+        Tool::PlayAtTime => {
+            "Drag along the book to hear the holes open at that time. Release to stop."
+        }
+    }
+}
+
+fn visible_ids(
+    book: &aprint_kernel::Book,
+    x0_mm: f64,
+    x1_mm: f64,
+    y0_mm: f64,
+    y1_mm: f64,
+) -> Vec<HoleId> {
+    let scale = book.scale();
+    let left = x0_mm.min(x1_mm);
+    let right = x0_mm.max(x1_mm);
+    let t0 = scale.mm_to_time(Mm(left));
+    let t1 = scale.mm_to_time(Mm(right));
+    let span = TimeUs(t1.0.saturating_sub(t0.0).max(0));
+    let mut ids = Vec::new();
+    for index in 0..scale.tracks().len() {
+        if !track_overlaps_view(scale, index, y0_mm, y1_mm) {
+            continue;
+        }
+        let Ok(index) = u16::try_from(index) else {
+            continue;
+        };
+        ids.extend(book.holes_intersecting(TrackIndex(index), t0, span));
+    }
+    ids
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+struct PaintLoad {
+    holes_in_book: u32,
+    holes_drawn: u32,
+    shapes: u32,
+}
+
+fn screen_rect(
+    view: &ViewTransform,
+    origin: egui::Pos2,
+    x_mm: f64,
+    y_mm: f64,
+    w_mm: f64,
+    h_mm: f64,
+) -> egui::Rect {
+    let (x, y) = view.mm_to_screen(x_mm, y_mm);
+    let (x2, y2) = view.mm_to_screen(x_mm + w_mm, y_mm + h_mm);
+    egui::Rect::from_min_max(
+        origin + egui::vec2(x as f32, y as f32),
+        origin + egui::vec2(x2 as f32, y2 as f32),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ensure_book_extension, StudioApp};
+    use aprint_host::Host;
+    use aprint_kernel::{Book, Mm, ScaleBuilder, TrackDef};
+    use std::path::PathBuf;
+
+    fn book_xml(instrument: &str) -> String {
+        let scale = ScaleBuilder::new("preferred")
+            .width(Mm(40.0))
+            .first_track_axis(Mm(10.0))
+            .track_width(Mm(2.0))
+            .intertrack(Mm(4.0))
+            .speed_mm_s(10.0)
+            .tracks(vec![TrackDef::Note {
+                midi: 72,
+                pipe_stop_group: None,
+            }])
+            .build()
+            .expect("scale");
+        let mut book = Book::new(scale, "tune");
+        book.meta_mut().instrument_name = instrument.to_string();
+        aprint_formats::write_book(&book).expect("xml")
+    }
+
+    #[test]
+    fn preferred_instrument_name_loads_the_repository_bundle() {
+        let root = aprint_repository::repository_data_dir();
+        let mut app = StudioApp::new(Host::new(), Some(root));
+        let xml = book_xml("Ariston 24 touches");
+        app.open_book_bytes("tune.book", xml.as_bytes(), None);
+        assert_eq!(app.instrument_for.as_deref(), Some("Ariston 24 touches"));
+        assert!(app
+            .soundfont
+            .as_ref()
+            .is_some_and(|bytes| bytes.starts_with(b"RIFF")));
+        assert!(app.status.contains("Ariston 24 touches"));
+
+        let missing = book_xml("No Such Organ");
+        app.open_book_bytes("other.book", missing.as_bytes(), None);
+        assert_eq!(app.instrument_for.as_deref(), Some("Ariston 24 touches"));
+        assert!(app.soundfont.is_some());
+        assert!(app.status.contains("No instrument named No Such Organ"));
+
+        let unnamed = book_xml("");
+        app.open_book_bytes("plain.book", unnamed.as_bytes(), None);
+        assert!(app.soundfont.is_some());
+        assert!(app.status.starts_with("Opened plain.book"));
+    }
+
+    #[test]
+    fn save_path_uses_the_book_extension() {
+        assert_eq!(
+            ensure_book_extension(PathBuf::from("tune")),
+            PathBuf::from("tune.book")
+        );
+        assert_eq!(
+            ensure_book_extension(PathBuf::from("tune.xml")),
+            PathBuf::from("tune.xml.book")
+        );
+        assert_eq!(
+            ensure_book_extension(PathBuf::from("tune.BOOK")),
+            PathBuf::from("tune.BOOK")
+        );
+    }
+}
+
+/// Sub-pixel holes still cover a pixel, without a separate stroke shape.
+fn pixel_cover(rect: egui::Rect) -> egui::Rect {
+    let width = rect.width().max(1.0);
+    let height = rect.height().max(1.0);
+    egui::Rect::from_center_size(rect.center(), egui::vec2(width, height))
+}
+
+fn stroke_rect(
+    painter: &egui::Painter,
+    rect: egui::Rect,
+    fill: egui::Color32,
+    stroke: egui::Stroke,
+) {
+    painter.rect_filled(rect, 0.0, fill);
+    painter.rect_stroke(rect, 0.0, stroke, egui::StrokeKind::Inside);
+}

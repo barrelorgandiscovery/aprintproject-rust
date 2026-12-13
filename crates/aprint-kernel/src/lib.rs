@@ -1,0 +1,29 @@
+//! Domain types for a book: scale, holes, events, checkers, and edits.
+//!
+//! Nothing in this crate reads or writes a file. Callers pass paths at the edge.
+
+#![forbid(unsafe_code)]
+
+mod check;
+
+pub mod book;
+pub mod command;
+pub mod geom;
+pub mod instrument;
+pub mod midi;
+pub mod scale;
+pub mod units;
+
+pub use book::{Book, BookError, BookMeta, Event, EventId, Hole, HoleId};
+pub use check::{check, Issue, IssueKind};
+pub use command::{
+    add_merged, cut_span, merge_overlaps, scale_hole_times, shift_holes_from, transpose_semitones,
+    Edit,
+};
+pub use instrument::Instrument;
+pub use midi::{midi_code, midi_label, MidiCode, MidiNameError};
+pub use scale::{Constraint, PipeStop, PipeStopGroup, Scale, ScaleBuilder, ScaleError, TrackDef};
+pub use units::{Mm, TimeUs, TrackIndex};
+
+#[cfg(test)]
+mod tests;

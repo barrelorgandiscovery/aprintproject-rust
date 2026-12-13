@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<virtualBook xmlns="http://barrelorgandiscovery.org/virtualbook/2012"
+              xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+              title="Book 2012">
+  <scale name="Scale2012">
+    <infos>
+      <contact></contact>
+      <state></state>
+      <description></description>
+    </infos>
+    <definition>
+      <speed>40</speed>
+      <width>100</width>
+      <firsttrackdistance>5</firsttrackdistance>
+      <intertrackdistance>3</intertrackdistance>
+      <defaulttrackheight>2</defaulttrackheight>
+      <tracks>
+        <track xsi:type="TrackNoteDef">
+          <no>0</no>
+          <note>C5</note>
+        </track>
+      </tracks>
+      <tracknb>1</tracknb>
+    </definition>
+  </scale>
+  <holes>
+    <hole timestamp="0" length="1000000" track="0"/>
+  </holes>
+  <frontimage>AAAA</frontimage>
+</virtualBook>

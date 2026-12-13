@@ -1,0 +1,44 @@
+[package]
+name = "aprint-studio"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "egui book canvas for APrint Studio"
+
+[dependencies]
+aprint-kernel.workspace = true
+aprint-host.workspace = true
+aprint-formats.workspace = true
+aprint-playback.workspace = true
+aprint-repository.workspace = true
+aprint-app.workspace = true
+anyhow.workspace = true
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
+web-time = "1.1"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+clap = { version = "4.6.10", features = ["derive"] }
+eframe = { version = "0.31", default-features = false, features = ["default_fonts", "wgpu", "x11"] }
+rfd = { version = "0.18", default-features = false, features = ["xdg-portal"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+eframe = { version = "0.31", default-features = false, features = ["default_fonts", "wgpu"] }
+rfd = { version = "0.18", default-features = false }
+console_error_panic_hook = "0.1"
+log = "0.4"
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = ["Document", "HtmlCanvasElement", "Navigator", "Window"] }
+# Firefox reports a WebGPU adapter and then presents a black canvas.
+# wgpu will not fall back once WebGPU is detected, so this build also includes its WebGL2 backend.
+wgpu = { version = "24.0.0", default-features = false, features = ["webgl"] }
+
+[lib]
+name = "aprint_studio"
+path = "src/lib.rs"
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "aprint-studio"
+path = "src/main.rs"

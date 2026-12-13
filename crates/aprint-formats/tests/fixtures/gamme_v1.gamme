@@ -1,0 +1,10 @@
+# synthetic version 1 scale
+version=1
+width=100
+name=V1
+intertrack=3
+firsttrackoffset=5
+perforationwidth=2
+speed=40
+tracknumber=1
+0=D5

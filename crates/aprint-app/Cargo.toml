@@ -1,0 +1,15 @@
+[package]
+name = "aprint-app"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Compile-time extension hook for APrint"
+
+[dependencies]
+aprint-host.workspace = true
+
+[features]
+default = []
+# Extension crates are added here when implemented, and also added to `default`.
+# script = ["dep:aprint-script"]

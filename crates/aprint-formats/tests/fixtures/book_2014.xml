@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<virtualBook xmlns="http://barrelorgandiscovery.org/virtualbook/2014"
+              xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+              title="Book 2014">
+  <metadata>
+    <Author>Ada</Author>
+  </metadata>
+  <frontimage>BBBB</frontimage>
+  <scale name="Scale2014">
+    <infos>
+      <contact>ada@example.com</contact>
+      <state>COMPLETED</state>
+      <description>a 2014 book</description>
+    </infos>
+    <definition>
+      <speed>40</speed>
+      <width>120</width>
+      <firsttrackdistance>6</firsttrackdistance>
+      <intertrackdistance>3</intertrackdistance>
+      <defaulttrackheight>2</defaulttrackheight>
+      <tracks>
+        <track xsi:type="TrackNoteDef">
+          <no>0</no>
+          <note>C5</note>
+        </track>
+        <track xsi:type="TrackDrum">
+          <no>1</no>
+          <mididef>ACOUSTIC_BASS_DRUM</mididef>
+        </track>
+      </tracks>
+      <tracknb>2</tracknb>
+    </definition>
+  </scale>
+  <holes>
+    <hole timestamp="1000" length="5000" track="0"/>
+  </holes>
+  <annotations xsi:type="TempoAnnotation" timestamp="0" beatlength="500000"/>
+  <annotations xsi:type="SignatureAnnotation" timestamp="0" numerator="4" denominator="4"/>
+</virtualBook>

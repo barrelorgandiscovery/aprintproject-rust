@@ -1,0 +1,14 @@
+# Gamme File demo
+version=6
+width=120.0
+name=demo
+intertrack=4.0
+firsttrackoffset=6.0
+perforationwidth=2.5
+speed=60.0
+tracknumber=1
+infos=Shipped demo scale
+preferredviewedinverted=false
+minimumholelength=2.0
+minimuminterholelength=3.0
+0=C4

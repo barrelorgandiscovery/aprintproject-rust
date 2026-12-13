@@ -1,0 +1,550 @@
+//! Repository folder.
+//!
+//! Layout:
+//! - `*.instrumentbundle` files in the folder (one zip per instrument)
+//! - `scales/*.gamme` and `*.gamme` files directly in the folder
+//! - `instruments/<name>/scale.gamme` plus an optional `bank.sf2`
+//! - `scripts/` for import scripts
+//! - `transformations/` for scale-to-scale processes
+//!
+//! [`repository_data_dir`] is the project folder of bundles copied from an
+//! existing studio, used by tests.
+
+mod bundle;
+mod document;
+mod error;
+
+use aprint_kernel::{Instrument, Scale};
+use std::collections::HashSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+pub use bundle::InstrumentSample;
+pub use document::{
+    editor_sound_groups, read_instrument_document, sound_group_keys, write_instrument_document,
+    InstrumentDocument, InstrumentScript, ScriptKind,
+};
+pub use error::RepoError;
+
+const DEMO_GAMME: &str = include_str!("../assets/demo.gamme");
+
+/// An instrument read from the repository.
+///
+/// `bundle_path` is set when the instrument came from a `.instrumentbundle`.
+/// `soundfont_path` is set when a directory instrument has `bank.sf2`.
+#[derive(Debug, Clone)]
+pub struct InstalledInstrument {
+    pub instrument: Instrument,
+    pub soundfont_path: Option<PathBuf>,
+    pub bundle_path: Option<PathBuf>,
+}
+
+/// `data/repository` in this project: a flat folder of existing `.instrumentbundle` files.
+pub fn repository_data_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data/repository")
+}
+
+/// The personal folder.
+pub struct Library {
+    root: PathBuf,
+}
+
+impl Library {
+    /// Opens `root`, creating it when it is missing.
+    pub fn open(root: impl Into<PathBuf>) -> Result<Self, RepoError> {
+        let root = root.into();
+        if root.exists() && !root.is_dir() {
+            return Err(RepoError::Message(format!(
+                "{} is not a directory",
+                root.display()
+            )));
+        }
+        fs::create_dir_all(&root)?;
+        if !contains_instrument_bundle(&root)? {
+            for name in ["scales", "instruments", "scripts", "transformations"] {
+                fs::create_dir_all(root.join(name))?;
+            }
+        }
+        Ok(Self { root })
+    }
+
+    /// Opens an existing folder and does not create directories.
+    pub fn read(root: impl Into<PathBuf>) -> Result<Self, RepoError> {
+        let root = root.into();
+        if !root.is_dir() {
+            return Err(RepoError::Message(format!(
+                "{} is not a directory",
+                root.display()
+            )));
+        }
+        Ok(Self { root })
+    }
+
+    /// Files stored as scripts or transformations, in path order.
+    pub fn processes(&self) -> Result<Vec<PathBuf>, RepoError> {
+        let mut found = Vec::new();
+        for name in ["scripts", "transformations"] {
+            collect_files(&self.root.join(name), &mut found)?;
+        }
+        found.sort();
+        Ok(found)
+    }
+
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// Scales from `scales/*.gamme` and from `*.gamme` files in the folder root.
+    ///
+    /// A path that shows up twice (for example a symlink) is listed once.
+    /// Instrument scales are not included.
+    pub fn scales(&self) -> Result<Vec<Scale>, RepoError> {
+        let mut paths = Vec::new();
+        collect_gamme_files(&self.root, &mut paths)?;
+        let scales_dir = self.root.join("scales");
+        if scales_dir.is_dir() {
+            collect_gamme_files(&scales_dir, &mut paths)?;
+        }
+        let mut seen = HashSet::new();
+        let mut unique = Vec::new();
+        for path in paths {
+            let key = path.canonicalize().unwrap_or_else(|_| path.clone());
+            if seen.insert(key) {
+                unique.push(path);
+            }
+        }
+        unique.sort();
+        let mut scales = Vec::with_capacity(unique.len());
+        for path in unique {
+            scales.push(read_scale_file(&path)?);
+        }
+        Ok(scales)
+    }
+
+    /// Instruments from `*.instrumentbundle` in the folder and from
+    /// `instruments/<directory>/`.
+    ///
+    /// A bundle's name and description come from `instrument.properties`.
+    /// Its scale is the `.scale` entry. A directory instrument's name is the
+    /// directory name, and `soundfont_id` is that name when `bank.sf2` is present.
+    pub fn instruments(&self) -> Result<Vec<InstalledInstrument>, RepoError> {
+        let mut found = Vec::new();
+        collect_directory_instruments(&self.root, &mut found)?;
+        bundle::collect_bundles(&self.root, &mut found)?;
+        found.sort_by(|left, right| {
+            left.instrument
+                .name
+                .cmp(&right.instrument.name)
+                .then_with(|| instrument_sort_key(left).cmp(&instrument_sort_key(right)))
+        });
+        Ok(found)
+    }
+
+    /// Reads `bank.sf2` for an instrument. `Ok(None)` when the instrument has no font.
+    pub fn read_soundfont(
+        &self,
+        instrument: &InstalledInstrument,
+    ) -> Result<Option<Vec<u8>>, RepoError> {
+        let Some(path) = instrument.soundfont_path.as_ref() else {
+            return Ok(None);
+        };
+        let root = self.root.canonicalize()?;
+        let full = path.canonicalize().map_err(|err| {
+            RepoError::Message(format!("reading soundfont {}: {err}", path.display()))
+        })?;
+        if !full.starts_with(&root) {
+            return Err(RepoError::Message(format!(
+                "soundfont {} is outside the library",
+                path.display()
+            )));
+        }
+        Ok(Some(fs::read(&full)?))
+    }
+
+    /// WAV and drum samples inside the instrument's `.instrumentbundle`.
+    ///
+    /// A directory instrument, or a bundle with no samples, yields an empty list.
+    /// The book’s preferred instrument is this bundle’s `name`, stored as
+    /// `DesignedInstrumentName`.
+    pub fn read_samples(
+        &self,
+        instrument: &InstalledInstrument,
+    ) -> Result<Vec<InstrumentSample>, RepoError> {
+        let Some(path) = instrument.bundle_path.as_ref() else {
+            return Ok(Vec::new());
+        };
+        let root = self.root.canonicalize()?;
+        let full = path.canonicalize().map_err(|err| {
+            RepoError::Message(format!("reading bundle {}: {err}", path.display()))
+        })?;
+        if !full.starts_with(&root) {
+            return Err(RepoError::Message(format!(
+                "bundle {} is outside the library",
+                path.display()
+            )));
+        }
+        bundle::read_bundle_samples(&full)
+    }
+
+    /// Writes `scales/<name>.gamme` with [`aprint_formats::write_gamme`].
+    pub fn write_scale(&self, scale: &Scale) -> Result<PathBuf, RepoError> {
+        let text = aprint_formats::write_gamme(scale)
+            .map_err(|err| RepoError::Message(err.to_string()))?;
+        let dir = self.root.join("scales");
+        fs::create_dir_all(&dir)?;
+        let path = dir.join(scale_file_name(scale.name())?);
+        fs::write(&path, text)?;
+        Ok(path)
+    }
+
+    /// Copies the shipped demo scale to `scales/demo.gamme`.
+    pub fn restore_shipped(&self) -> Result<(), RepoError> {
+        let dir = self.root.join("scales");
+        fs::create_dir_all(&dir)?;
+        fs::write(dir.join("demo.gamme"), DEMO_GAMME)?;
+        Ok(())
+    }
+}
+
+/// Keeps items whose name contains `query`.
+///
+/// The match is case-insensitive. An empty query returns every item.
+pub fn filter_by_name<'a, T>(
+    items: &'a [T],
+    name_of: impl Fn(&T) -> &str,
+    query: &str,
+) -> Vec<&'a T> {
+    let query = query.trim();
+    if query.is_empty() {
+        return items.iter().collect();
+    }
+    let query = query.to_lowercase();
+    items
+        .iter()
+        .filter(|item| name_of(item).to_lowercase().contains(&query))
+        .collect()
+}
+
+fn contains_instrument_bundle(dir: &Path) -> Result<bool, RepoError> {
+    for entry in fs::read_dir(dir)? {
+        let path = entry?.path();
+        if path.is_file() && bundle::is_instrument_bundle(&path) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+fn collect_directory_instruments(
+    root: &Path,
+    found: &mut Vec<InstalledInstrument>,
+) -> Result<(), RepoError> {
+    let dir = root.join("instruments");
+    if !dir.exists() {
+        return Ok(());
+    }
+    if !dir.is_dir() {
+        return Err(RepoError::Message(format!(
+            "{} is not a directory",
+            dir.display()
+        )));
+    }
+    for entry in fs::read_dir(&dir)? {
+        let entry = entry?;
+        if !entry.file_type()?.is_dir() {
+            continue;
+        }
+        let scale_path = entry.path().join("scale.gamme");
+        if !scale_path.is_file() {
+            continue;
+        }
+        let scale = read_scale_file(&scale_path)?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let soundfont = entry.path().join("bank.sf2");
+        let has_font = soundfont.is_file();
+        found.push(InstalledInstrument {
+            instrument: Instrument {
+                name: name.clone(),
+                scale,
+                soundfont_id: has_font.then_some(name),
+                description: None,
+            },
+            soundfont_path: has_font.then_some(soundfont),
+            bundle_path: None,
+        });
+    }
+    Ok(())
+}
+
+fn instrument_sort_key(item: &InstalledInstrument) -> String {
+    item.bundle_path
+        .as_ref()
+        .or(item.soundfont_path.as_ref())
+        .map(|path| path.display().to_string())
+        .unwrap_or_default()
+}
+
+fn collect_gamme_files(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), RepoError> {
+    if !dir.exists() {
+        return Ok(());
+    }
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        if path.is_file() && is_gamme(&path) {
+            out.push(path);
+        }
+    }
+    Ok(())
+}
+
+fn collect_files(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), RepoError> {
+    if !dir.exists() {
+        return Ok(());
+    }
+    for entry in fs::read_dir(dir)? {
+        let path = entry?.path();
+        if path.is_file() {
+            out.push(path);
+        }
+    }
+    Ok(())
+}
+
+fn is_gamme(path: &Path) -> bool {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("gamme"))
+}
+
+fn read_scale_file(path: &Path) -> Result<Scale, RepoError> {
+    let text = fs::read_to_string(path)
+        .map_err(|err| RepoError::Message(format!("reading {}: {err}", path.display())))?;
+    aprint_formats::read_gamme(&text).map_err(|err| RepoError::Message(err.to_string()))
+}
+
+fn scale_file_name(name: &str) -> Result<String, RepoError> {
+    let name = name.trim();
+    if name.is_empty()
+        || name == "."
+        || name == ".."
+        || name.contains('/')
+        || name.contains('\\')
+        || name.contains('\0')
+    {
+        return Err(RepoError::Message(format!("invalid scale name: {name}")));
+    }
+    Ok(format!("{name}.gamme"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use aprint_kernel::{Mm, ScaleBuilder, TrackDef};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn temp_root() -> PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("clock")
+            .as_nanos();
+        std::env::temp_dir().join(format!("aprint-repository-{}-{nanos}", std::process::id()))
+    }
+
+    fn sample_scale(name: &str) -> Scale {
+        ScaleBuilder::new(name)
+            .width(Mm(100.0))
+            .first_track_axis(Mm(5.0))
+            .track_width(Mm(2.0))
+            .intertrack(Mm(3.5))
+            .speed_mm_s(55.0)
+            .tracks(vec![TrackDef::Note {
+                midi: 60,
+                pipe_stop_group: None,
+            }])
+            .build()
+            .expect("scale")
+    }
+
+    struct TempDir(PathBuf);
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn write_read_filter_restore_and_instruments() {
+        let temp = TempDir(temp_root());
+        let library = Library::open(&temp.0).expect("open");
+        assert_eq!(library.root(), temp.0.as_path());
+
+        let written = library
+            .write_scale(&sample_scale("Flute Demo"))
+            .expect("write");
+        assert_eq!(
+            written,
+            library.root().join("scales").join("Flute Demo.gamme")
+        );
+
+        let other = aprint_formats::write_gamme(&sample_scale("Other")).expect("other");
+        fs::write(library.root().join("Other.gamme"), other).expect("root gamme");
+        std::os::unix::fs::symlink(&written, library.root().join("alias.gamme")).expect("symlink");
+
+        let organ_dir = library.root().join("instruments").join("Organ");
+        fs::create_dir_all(&organ_dir).expect("organ dir");
+        let organ_scale = aprint_formats::write_gamme(&sample_scale("inside")).expect("organ");
+        fs::write(organ_dir.join("scale.gamme"), organ_scale).expect("organ scale");
+        fs::write(organ_dir.join("bank.sf2"), b"SF2-bytes").expect("sf2");
+
+        let silent_dir = library.root().join("instruments").join("NoFont");
+        fs::create_dir_all(&silent_dir).expect("nofont dir");
+        let silent_scale = aprint_formats::write_gamme(&sample_scale("nofont-scale")).expect("nf");
+        fs::write(silent_dir.join("scale.gamme"), silent_scale).expect("nf scale");
+        fs::create_dir_all(library.root().join("instruments").join("empty")).expect("empty");
+
+        let scales = library.scales().expect("scales");
+        let names: Vec<&str> = scales.iter().map(|scale| scale.name()).collect();
+        assert_eq!(
+            names.iter().filter(|name| **name == "Flute Demo").count(),
+            1
+        );
+        assert!(names.contains(&"Other"));
+        assert!(!names.contains(&"inside"));
+
+        let flutes = filter_by_name(&scales, Scale::name, "FLUTE");
+        assert_eq!(flutes.len(), 1);
+        assert_eq!(flutes[0].name(), "Flute Demo");
+        assert!(filter_by_name(&scales, Scale::name, "missing").is_empty());
+        assert_eq!(
+            filter_by_name(&scales, Scale::name, "  ").len(),
+            scales.len()
+        );
+
+        let instruments = library.instruments().expect("instruments");
+        assert_eq!(instruments.len(), 2);
+        let organ = filter_by_name(&instruments, |item| &item.instrument.name, "org");
+        assert_eq!(organ.len(), 1);
+        assert_eq!(organ[0].instrument.name, "Organ");
+        assert_eq!(organ[0].instrument.soundfont_id.as_deref(), Some("Organ"));
+        assert_eq!(organ[0].instrument.description, None);
+        assert_eq!(organ[0].bundle_path, None);
+        let bytes = library
+            .read_soundfont(organ[0])
+            .expect("sf2")
+            .expect("bytes");
+        assert_eq!(bytes, b"SF2-bytes");
+
+        let no_font = instruments
+            .iter()
+            .find(|item| item.instrument.name == "NoFont")
+            .expect("nofont");
+        assert_eq!(no_font.instrument.soundfont_id, None);
+        assert_eq!(library.read_soundfont(no_font).expect("none"), None);
+
+        fs::write(library.root().join("scripts").join("import.txt"), b"script").expect("script");
+        let processes = library.processes().expect("processes");
+        assert!(processes.iter().any(|path| path.ends_with("import.txt")));
+
+        library.restore_shipped().expect("restore");
+        let demo_path = library.root().join("scales").join("demo.gamme");
+        assert_eq!(fs::read_to_string(&demo_path).expect("demo"), DEMO_GAMME);
+        let restored = library.scales().expect("scales again");
+        assert!(restored.iter().any(|scale| scale.name() == "demo"));
+
+        let file = temp.0.join("not-a-dir");
+        fs::write(&file, b"x").expect("file");
+        assert!(Library::open(&file).is_err());
+        assert!(Library::read(&file).is_err());
+    }
+
+    #[test]
+    fn repository_data_instruments_load() {
+        let root = repository_data_dir();
+        let library = Library::read(&root).expect("data repository");
+        assert!(!root.join("scales").exists());
+        assert!(!root.join("instruments").exists());
+
+        let instruments = library.instruments().expect("instruments");
+        let names: Vec<&str> = instruments
+            .iter()
+            .map(|item| item.instrument.name.as_str())
+            .collect();
+        assert_eq!(
+            names,
+            vec![
+                "20 john smith",
+                "52 Limonaire Fournier",
+                "84 Limonaire Jazzbandophone",
+                "Ariston 24 touches",
+                "Componium 30 notes",
+                "Test Instrument 2026-01-01 10:11:12",
+                "instrumnent test joseph",
+            ]
+        );
+
+        let ariston = instruments
+            .iter()
+            .find(|item| item.instrument.name == "Ariston 24 touches")
+            .expect("ariston");
+        assert_eq!(ariston.instrument.scale.name(), "Gamme par défaut");
+        assert_eq!(ariston.instrument.soundfont_id, None);
+        let description = ariston.instrument.description.as_deref().expect("desc");
+        assert!(description.to_lowercase().contains("ariston"));
+        let bundle = ariston.bundle_path.as_ref().expect("bundle");
+        assert!(bundle.is_file());
+        assert!(bundle_has_wav(bundle));
+        let samples = library.read_samples(ariston).expect("samples");
+        assert_eq!(samples.len(), 1);
+        assert_eq!(samples[0].name, "Do Anche thibouville");
+        assert_eq!(samples[0].group, "DEFAULT");
+        assert_eq!((samples[0].key_lo, samples[0].key_hi), (41, 81));
+        assert_eq!(samples[0].root, 72);
+        assert!(samples[0].mapped);
+        assert!(!samples[0].drum);
+        assert!(samples[0].bytes.starts_with(b"RIFF"));
+
+        let jazz = instruments
+            .iter()
+            .find(|item| item.instrument.name == "84 Limonaire Jazzbandophone")
+            .expect("jazz");
+        let groups: Vec<&str> = jazz
+            .instrument
+            .scale
+            .pipe_stops()
+            .iter()
+            .map(|group| group.name.as_str())
+            .collect();
+        assert_eq!(groups, vec!["CHANT", "CONTRECHAMP", "BASSE"]);
+        assert!(bundle_has_wav(
+            jazz.bundle_path.as_ref().expect("jazz bundle")
+        ));
+
+        let joseph = instruments
+            .iter()
+            .find(|item| item.instrument.name == "instrumnent test joseph")
+            .expect("joseph");
+        assert!(joseph.instrument.description.is_some());
+        assert!(!bundle_has_wav(
+            joseph.bundle_path.as_ref().expect("joseph bundle")
+        ));
+
+        let filtered = filter_by_name(&instruments, |item| &item.instrument.name, "componium");
+        assert_eq!(filtered.len(), 1);
+        assert!(filtered[0].instrument.scale.tracks().len() > 1);
+    }
+
+    fn bundle_has_wav(path: &Path) -> bool {
+        let file = fs::File::open(path).expect("open bundle");
+        let mut archive = zip::ZipArchive::new(file).expect("zip");
+        (0..archive.len()).any(|index| {
+            archive
+                .by_index(index)
+                .expect("entry")
+                .name()
+                .to_ascii_lowercase()
+                .ends_with(".wav")
+        })
+    }
+}

@@ -1,0 +1,35 @@
+[package]
+name = "aprint-playback"
+description = "FluidSynth playback and fallback audio for APrint books"
+edition = "2021"
+version = "0.1.0"
+license = "MIT"
+publish = false
+
+[dependencies]
+aprint-kernel = { path = "../aprint-kernel" }
+aprint-host = { path = "../aprint-host" }
+fluidsynth-rs = "0.1"
+hound = "3.5.1"
+thiserror = "2"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+cpal = "0.18.2"
+
+[dev-dependencies]
+aprint-repository = { path = "../aprint-repository" }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "0.2"
+web-sys = { version = "0.3", features = [
+    "AudioBuffer",
+    "AudioBufferSourceNode",
+    "AudioContext",
+    "AudioDestinationNode",
+    "AudioNode",
+    "AudioParam",
+    "BaseAudioContext",
+    "GainNode",
+    "OscillatorNode",
+    "OscillatorType",
+] }

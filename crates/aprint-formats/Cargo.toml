@@ -1,0 +1,16 @@
+[package]
+name = "aprint-formats"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+aprint-kernel = { path = "../aprint-kernel" }
+thiserror = { workspace = true }
+quick-xml = "0.37"
+midly = "0.5"
+
+[dev-dependencies]
+aprint-kernel = { path = "../aprint-kernel" }
+midly = "0.5"

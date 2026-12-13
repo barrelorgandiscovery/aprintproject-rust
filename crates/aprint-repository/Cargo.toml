@@ -1,0 +1,13 @@
+[package]
+name = "aprint-repository"
+description = "Personal folder of APrint scales and instruments"
+edition = "2021"
+version = "0.1.0"
+license = "MIT"
+publish = false
+
+[dependencies]
+aprint-kernel = { path = "../aprint-kernel" }
+aprint-formats = { path = "../aprint-formats" }
+thiserror = "2"
+zip = { version = "2", default-features = false, features = ["deflate"] }

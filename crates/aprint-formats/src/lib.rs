@@ -1,0 +1,25 @@
+//! Readers and writers for `.gamme` scales, virtual-book XML, and MIDI files.
+//!
+//! Scale files are accepted from version 0 through 6. Writing always emits
+//! version 6. Book XML is dispatched on the namespace (2010, 2012, 2014, 2016).
+//! The normal save writes 2016; [`write_book_2010`] writes the old namespace.
+
+#![forbid(unsafe_code)]
+
+mod bookxml;
+mod error;
+mod gamme;
+mod midi;
+mod scale_build;
+
+pub use bookxml::{read_book, write_book, write_book_2010};
+pub use error::FormatError;
+pub use gamme::{read_gamme, write_gamme};
+pub use midi::{export_midi, import_midi, MidiImport, UnmatchedNote};
+
+pub use aprint_kernel::{Book, Scale, TimeUs};
+
+pub(crate) use aprint_kernel::{
+    midi_code, midi_label, BookMeta, Constraint, Event, Hole, Mm, PipeStop, PipeStopGroup,
+    ScaleBuilder, TrackDef, TrackIndex,
+};

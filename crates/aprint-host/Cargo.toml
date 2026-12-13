@@ -1,0 +1,9 @@
+[package]
+name = "aprint-host"
+version = "0.1.0"
+edition = "2021"
+description = "Open books, undo, and the extension registry for APrint"
+
+[dependencies]
+aprint-kernel = { path = "../aprint-kernel" }
+thiserror = "2.0.21"

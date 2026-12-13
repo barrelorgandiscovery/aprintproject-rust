@@ -1,0 +1,11 @@
+# synthetic version 0 scale
+version=0
+width=100 ; millimetres
+name=V0
+intertrack=3
+firsttrackoffset=5
+perforationwidth=2
+speed=40
+tracknumber=1
+
+0=C5

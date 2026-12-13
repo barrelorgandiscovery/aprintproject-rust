@@ -1,0 +1,11 @@
+# synthetic version 2 scale
+version=2
+width=100
+name=V2
+intertrack=3
+firsttrackoffset=5
+perforationwidth=2
+speed=40
+tracknumber=1
+infos=version two
+0=C5

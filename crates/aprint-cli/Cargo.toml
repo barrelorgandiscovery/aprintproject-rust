@@ -1,0 +1,27 @@
+[package]
+name = "aprint-cli"
+version = "0.1.0"
+edition = "2021"
+description = "Check, play, and export APrint books"
+autobins = false
+
+[lib]
+name = "aprint_cli"
+path = "src/lib.rs"
+
+[[bin]]
+name = "aprint"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1.0.105"
+aprint-formats = { path = "../aprint-formats" }
+aprint-host = { path = "../aprint-host" }
+aprint-kernel = { path = "../aprint-kernel" }
+aprint-playback = { path = "../aprint-playback" }
+aprint-repository = { path = "../aprint-repository" }
+clap = { version = "4.6.10", features = ["derive"] }
+
+[dev-dependencies]
+aprint-formats = { path = "../aprint-formats" }
+aprint-kernel = { path = "../aprint-kernel" }
