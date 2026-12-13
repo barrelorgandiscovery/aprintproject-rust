@@ -8,7 +8,7 @@ The interface is English, French, Dutch, and German. A book is a `.book` XML fil
 
 Copyright (C) 2026 Patrice Freydiere. Licensed under the GNU GPL v3.0 or later. See [License](#license).
 
-## This version
+## This version (in progress)
 
 ![Carousel of this version: the book on its scale, the organ in its bundle, the keyboard of recordings, and a graph of MIDI, book, and script](docs/images/features.gif)
 
