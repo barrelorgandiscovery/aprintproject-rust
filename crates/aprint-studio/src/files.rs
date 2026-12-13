@@ -17,6 +17,7 @@ use eframe::egui;
 pub enum Msg {
     /// Book bytes the interface thread still has to parse. The browser has
     /// already read the file off the frame.
+    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
     BookBytes {
         name: String,
         bytes: Vec<u8>,
@@ -27,7 +28,7 @@ pub enum Msg {
     #[cfg(not(target_arch = "wasm32"))]
     BookReady {
         name: String,
-        book: aprint_kernel::Book,
+        book: Box<aprint_kernel::Book>,
         path: Option<PathBuf>,
         chooser: bool,
     },
@@ -37,6 +38,7 @@ pub enum Msg {
         chooser: bool,
     },
     /// The browser finished writing the book.
+    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
     Saved {
         name: String,
         path: Option<PathBuf>,
@@ -399,7 +401,7 @@ fn load_book(path: PathBuf, chooser: bool) -> Msg {
     match aprint_formats::read_book(text) {
         Ok(book) => Msg::BookReady {
             name,
-            book,
+            book: Box::new(book),
             path: Some(path),
             chooser,
         },

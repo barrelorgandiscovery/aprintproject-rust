@@ -1226,7 +1226,10 @@ impl StudioApp {
         {
             let _ = frame;
             let xml = {
-                let book = self.host.active_book().expect("book");
+                let Some(book) = self.host.active_book() else {
+                    self.status = crate::i18n::t().open_book_first.into();
+                    return;
+                };
                 let encoded = if as_2010 {
                     aprint_formats::write_book_2010(book)
                 } else {
@@ -3718,7 +3721,7 @@ impl StudioApp {
                 #[cfg(not(target_arch = "wasm32"))]
                 crate::files::Msg::BookReady {
                     name, book, path, ..
-                } => self.adopt_opened_book(&name, book, path),
+                } => self.adopt_opened_book(&name, *book, path),
                 crate::files::Msg::Midi { name, bytes, .. } => {
                     self.import_name = if name.is_empty() { "MIDI".into() } else { name };
                     self.import_bytes = Some(bytes);

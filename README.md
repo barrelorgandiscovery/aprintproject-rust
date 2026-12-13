@@ -1,6 +1,9 @@
 # APrint Studio
 
-Desktop studio for barrel-organ books.
+Desktop studio for barrel-organ books. This is a new implementation in modern language and toolchains.
+This project is currently in alpha stage. Don't use it in production yet.
+
+
 
 ## Launch
 

@@ -1,7 +1,8 @@
 //! Video to a normalized book image.
 //!
-//! Handles and the current frame are drawn on the UI thread. Warping, the
-//! averaged preview, and the file write run on one worker. A newer change
+//! Handles and the current frame are drawn on the UI thread. Play walks the
+//! kept frames so the film can be watched while the window stays put. Warping,
+//! the averaged preview, and the file write run on one worker. A newer change
 //! cancels a preview that has not finished.
 
 use std::path::{Path, PathBuf};
@@ -29,8 +30,13 @@ use crate::view::ViewTransform;
 const WINDOW_INK: egui::Color32 = egui::Color32::from_rgb(20, 80, 160);
 const HANDLE_INK: egui::Color32 = egui::Color32::from_rgb(112, 48, 28);
 const DESK: egui::Color32 = egui::Color32::from_rgb(214, 210, 202);
-const PAPER: egui::Color32 = egui::Color32::from_rgb(250, 244, 230);
 const TRACK_INK: egui::Color32 = egui::Color32::from_rgb(40, 40, 40);
+/// Same red as the book playhead.
+const PLAYHEAD_INK: egui::Color32 = egui::Color32::from_rgb(190, 40, 40);
+/// Height of the book strip when the column has no spare room.
+const STRIP_H: f32 = 168.0;
+/// How long one kept frame stays on screen while the film is playing.
+const PLAY_HOLD: Duration = Duration::from_millis(160);
 
 /// What the studio opens after a book image is written.
 pub struct CaptureResult {
@@ -170,7 +176,17 @@ pub struct CaptureApp {
     want_live: bool,
     /// The short averaged span is waiting for that same worker.
     want_span: bool,
+    /// The next kept frame, without rebuilding the strip.
+    want_film: bool,
     preview_busy: bool,
+    /// The busy worker is averaging a span, which a scrub should abandon.
+    span_in_flight: bool,
+    /// The kept frames advance on their own so the carton can be watched.
+    playing: bool,
+    /// When the frame now on screen may give way to the next one.
+    play_after: Option<Instant>,
+    /// Width / height of the strip pane, so the averaged span fills it.
+    strip_aspect: f32,
     worker: Worker,
     result: Option<CaptureResult>,
 }
@@ -206,7 +222,12 @@ impl CaptureApp {
             settle: None,
             want_live: false,
             want_span: false,
+            want_film: false,
             preview_busy: false,
+            span_in_flight: false,
+            playing: false,
+            play_after: None,
+            strip_aspect: 4.0,
             worker: Worker::spawn(),
             result: None,
         }
@@ -236,15 +257,21 @@ impl CaptureApp {
     pub fn show(&mut self, ui: &mut egui::Ui) {
         self.poll(ui.ctx());
         self.upload(ui.ctx());
-        if self.settle.is_some_and(|at| Instant::now() >= at) && self.drag == Drag::None {
+        self.advance_play();
+        if !self.playing
+            && self.settle.is_some_and(|at| Instant::now() >= at)
+            && self.drag == Drag::None
+        {
             self.settle = None;
             self.send_span();
         }
-        if self.settle.is_some()
+        if self.playing
+            || self.settle.is_some()
             || self.writing
             || self.preview_busy
             || self.want_live
             || self.want_span
+            || self.want_film
         {
             ui.ctx().request_repaint_after(Duration::from_millis(16));
         }
@@ -257,7 +284,7 @@ impl CaptureApp {
                 ui.label(i18n::t().capture_film_hint);
                 self.film_view(ui);
                 self.playhead(ui);
-                ui.add_space(f32::from(theme::SPACE_SM));
+                ui.add_space(f32::from(theme::SPACE_LG));
                 self.preview_view(ui);
             });
             ui.add_space(f32::from(theme::SPACE_LG));
@@ -274,15 +301,13 @@ impl CaptureApp {
     }
 
     fn film_view(&mut self, ui: &mut egui::Ui) {
-        // The strip under the playhead is a check, not the place the handles are set.
-        let strip = 128.0;
-        let playhead = 28.0;
-        let reserved = strip + playhead + f32::from(theme::SPACE_SM);
-        let height = (ui.available_height() - reserved).max(320.0);
+        // Play, the scrubber, and the strip stay on screen. The film takes the rest.
+        let height = (ui.available_height() - Self::below_the_film()).max(200.0);
         let (response, painter) = ui.allocate_painter(
             egui::vec2(ui.available_width(), height),
             egui::Sense::click_and_drag(),
         );
+        response.clone().on_hover_text(i18n::t().capture_film_hover);
         painter.rect_filled(response.rect, 0.0, DESK);
         if self.source_tex.is_none() {
             painter.text(
@@ -330,6 +355,9 @@ impl CaptureApp {
             }
         }
         if response.drag_started() {
+            if self.playing {
+                self.stop_play();
+            }
             let pos = response
                 .interact_pointer_pos()
                 .unwrap_or(response.rect.center());
@@ -389,6 +417,9 @@ impl CaptureApp {
             .is_some_and(|window| window.set_handles(origin, travel, width).is_ok())
         {
             self.want_live = true;
+            if self.span_in_flight {
+                self.interrupt_preview();
+            }
         }
     }
 
@@ -449,41 +480,97 @@ impl CaptureApp {
     }
 
     fn playhead(&mut self, ui: &mut egui::Ui) {
+        let text = i18n::t();
         let usable = self.usable();
         if usable == 0 {
             return;
         }
-        let mut index = self.frame_index.min(usable - 1);
+        let index_now = self.frame_index.min(usable - 1);
         ui.horizontal(|ui| {
+            let play = editor_ui::enabled_command(
+                ui,
+                !self.writing && !self.playing,
+                crate::icons::PLAY,
+                text.play,
+            )
+            .on_hover_text(if self.playing {
+                text.capture_playing
+            } else {
+                text.capture_play_hint
+            });
+            if play.clicked() {
+                self.start_play();
+            }
+            let stop = editor_ui::enabled_command(
+                ui,
+                self.playing && !self.writing,
+                crate::icons::STOP,
+                text.stop,
+            )
+            .on_hover_text(text.capture_stop_hint);
+            if stop.clicked() {
+                self.stop_play();
+            }
+            let rewind = editor_ui::enabled_command(
+                ui,
+                !self.writing && (self.playing || index_now > 0),
+                crate::icons::REWIND,
+                text.rewind,
+            )
+            .on_hover_text(text.capture_rewind_hint);
+            if rewind.clicked() {
+                self.rewind_film();
+            }
             ui.label(i18n::fill(
-                i18n::t().capture_frame,
+                text.capture_frame,
                 &[
-                    ("n", &(index + 1).to_string()),
+                    ("n", &(index_now + 1).to_string()),
                     ("total", &usable.to_string()),
                 ],
             ));
-            let response =
-                ui.add(egui::Slider::new(&mut index, 0..=(usable - 1)).show_value(false));
-            if response.changed() {
-                self.frame_index = index;
-                self.preview_one();
-                self.settle = Some(Instant::now() + Duration::from_millis(150));
-            }
         });
+        let mut index = index_now;
+        let response = ui
+            .scope(|ui| {
+                ui.spacing_mut().slider_width = ui.available_width().max(120.0);
+                ui.add(
+                    egui::Slider::new(&mut index, 0..=(usable - 1))
+                        .show_value(false)
+                        .trailing_fill(true),
+                )
+            })
+            .inner;
+        if response.changed() {
+            self.playing = false;
+            self.play_after = None;
+            self.frame_index = index;
+            self.want_span = false;
+            self.want_live = false;
+            self.show_film();
+            self.settle = Some(Instant::now() + Duration::from_millis(150));
+        }
     }
 
     fn preview_view(&mut self, ui: &mut egui::Ui) {
-        let height = (ui.available_height() - 8.0).max(80.0);
+        let text = i18n::t();
+        ui.strong(text.capture_strip);
+        editor_ui::hint_line(ui, text.capture_strip_hint);
+        let height = ui.available_height().max(STRIP_H);
         let (response, painter) = ui.allocate_painter(
             egui::vec2(ui.available_width(), height),
             egui::Sense::hover(),
         );
-        painter.rect_filled(response.rect, 0.0, PAPER);
+        let aspect = (response.rect.width() / response.rect.height().max(1.0)).clamp(1.5, 6.0);
+        if (aspect - self.strip_aspect).abs() > 0.35 && !self.playing {
+            self.strip_aspect = aspect;
+            self.settle = Some(Instant::now() + Duration::from_millis(150));
+        }
+        painter.rect_filled(response.rect, 0.0, DESK);
         let Some(texture) = &self.preview_tex else {
             painter.text(
                 response.rect.center(),
                 egui::Align2::CENTER_CENTER,
-                i18n::t().capture_preview_empty,
+                text.capture_preview_empty,
                 egui::FontId::proportional(14.0),
                 TRACK_INK,
             );
@@ -492,16 +579,24 @@ impl CaptureApp {
         let Some(preview) = &self.preview else {
             return;
         };
-        let scale_h = response.rect.height() / preview.height.max(1) as f32;
-        let draw = egui::Rect::from_min_size(
-            response.rect.min,
-            egui::vec2(preview.width as f32 * scale_h, response.rect.height()),
+        let image_w = preview.width.max(1) as f32;
+        let image_h = preview.height.max(1) as f32;
+        let fit = (response.rect.width() / image_w).min(response.rect.height() / image_h);
+        let draw = egui::Rect::from_center_size(
+            response.rect.center(),
+            egui::vec2(image_w * fit, image_h * fit),
         );
         painter.image(
             texture.id(),
             draw,
             egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
             egui::Color32::WHITE,
+        );
+        painter.rect_stroke(
+            draw,
+            0.0,
+            egui::Stroke::new(1.0, TRACK_INK),
+            egui::StrokeKind::Inside,
         );
         if let Some((_, scale)) = self.selected_scale() {
             let width = scale.width().0;
@@ -518,6 +613,13 @@ impl CaptureApp {
                     );
                 }
             }
+        }
+        if let Some(place) = self.strip_mark(preview.width) {
+            let x = draw.left() + place * draw.width();
+            painter.line_segment(
+                [egui::pos2(x, draw.top()), egui::pos2(x, draw.bottom())],
+                egui::Stroke::new(2.0, PLAYHEAD_INK),
+            );
         }
     }
 
@@ -732,6 +834,9 @@ impl CaptureApp {
         };
         let cancel = Arc::new(AtomicBool::new(false));
         self.cancel = Some(Arc::clone(&cancel));
+        self.playing = false;
+        self.play_after = None;
+        self.interrupt_preview();
         self.writing = true;
         self.progress = Some((0, 1));
         self.error.clear();
@@ -755,6 +860,13 @@ impl CaptureApp {
     }
 
     fn launch_video(&mut self, path: PathBuf) {
+        self.playing = false;
+        self.play_after = None;
+        self.settle = None;
+        self.want_live = false;
+        self.want_span = false;
+        self.want_film = false;
+        self.interrupt_preview();
         self.video_path = Some(path.clone());
         self.sample_count = 0;
         self.frame_size = None;
@@ -832,9 +944,131 @@ impl CaptureApp {
     }
 
     fn preview_one(&mut self) {
-        if self.window.is_some() && self.video_path.is_some() {
-            self.want_live = true;
+        self.playing = false;
+        self.play_after = None;
+        self.show_frame();
+    }
+
+    fn show_frame(&mut self) {
+        if self.window.is_none() || self.video_path.is_none() {
+            return;
         }
+        self.want_live = true;
+        self.abandon_span();
+    }
+
+    /// The picture only. The strip stays until the playhead settles.
+    fn show_film(&mut self) {
+        if self.window.is_none() || self.video_path.is_none() {
+            return;
+        }
+        self.want_film = true;
+        self.abandon_span();
+    }
+
+    fn abandon_span(&mut self) {
+        // A single frame is left to finish, so a drag still shows pictures.
+        // A span is abandoned: it would block the film until every frame in it decoded.
+        if self.span_in_flight {
+            self.interrupt_preview();
+        }
+    }
+
+    /// Bumps the worker generation so a stitch still running is abandoned.
+    fn interrupt_preview(&mut self) {
+        if self.preview_busy {
+            let _ = self.worker.bump();
+        }
+    }
+
+    fn start_play(&mut self) {
+        let usable = self.usable();
+        if usable == 0 || self.writing {
+            return;
+        }
+        if self.frame_index + 1 >= usable {
+            self.frame_index = 0;
+        }
+        self.playing = true;
+        self.want_span = false;
+        self.settle = None;
+        if self.source_index == Some(self.frame_index) && !self.preview_busy {
+            self.play_after = Some(Instant::now() + PLAY_HOLD);
+        } else {
+            self.play_after = None;
+            self.show_film();
+        }
+    }
+
+    fn stop_play(&mut self) {
+        if !self.playing {
+            return;
+        }
+        self.playing = false;
+        self.play_after = None;
+        self.settle = Some(Instant::now() + Duration::from_millis(150));
+    }
+
+    fn rewind_film(&mut self) {
+        self.playing = false;
+        self.play_after = None;
+        self.frame_index = 0;
+        self.want_span = false;
+        self.want_live = false;
+        self.show_film();
+        self.settle = Some(Instant::now() + Duration::from_millis(150));
+    }
+
+    /// Moves to the next kept frame once the one on screen has been held.
+    fn advance_play(&mut self) {
+        if !self.playing || self.writing || self.drag != Drag::None {
+            return;
+        }
+        let usable = self.usable();
+        if usable == 0 {
+            self.playing = false;
+            return;
+        }
+        if self.preview_busy || self.source_index != Some(self.frame_index) {
+            return;
+        }
+        if !self.play_after.is_some_and(|at| Instant::now() >= at) {
+            return;
+        }
+        if self.frame_index + 1 >= usable {
+            self.playing = false;
+            self.play_after = None;
+            self.settle = Some(Instant::now() + Duration::from_millis(150));
+            return;
+        }
+        self.frame_index += 1;
+        self.want_span = false;
+        self.want_live = false;
+        self.play_after = None;
+        self.show_film();
+    }
+
+    /// Play, the scrubber, the strip title, and the strip picture.
+    fn below_the_film() -> f32 {
+        let sm = f32::from(theme::SPACE_SM);
+        let lg = f32::from(theme::SPACE_LG);
+        let transport = 28.0 + sm + 24.0;
+        let strip = 22.0 + sm + 36.0 + sm + STRIP_H;
+        transport + lg + strip
+    }
+
+    /// Where the current frame sits in the strip, as a fraction of its width.
+    fn strip_mark(&self, image_width: u32) -> Option<f32> {
+        let window = self.window.as_ref()?;
+        let scale = self.display_scale();
+        let (slice_w, _) = slice_size(window, scale).ok()?;
+        let overlap = window.overlap_px() * scale;
+        let mid = f64::from(self.frame_index) * overlap + f64::from(slice_w) * 0.5;
+        let local = mid - self.preview_x0;
+        if image_width == 0 || local < 0.0 || local > f64::from(image_width) {
+            return None;
+        }
+        Some((local / f64::from(image_width)) as f32)
     }
 
     fn send_span(&mut self) {
@@ -866,34 +1100,49 @@ impl CaptureApp {
         if self.video_path.is_none() {
             return;
         }
-        let (span, take_span) = if self.want_span {
-            let Ok((slice_w, _)) = slice_size(&window, scale) else {
+        let (span, take_span, film_only) = if self.want_span && !self.playing {
+            let Ok((slice_w, slice_h)) = slice_size(&window, scale) else {
                 return;
             };
             let overlap = window.overlap_px() * scale;
-            let first = self.frame_index.saturating_sub(2);
-            let last = self.frame_index.saturating_add(2);
+            let usable = window.usable_frames(self.sample_count);
+            let (first, last) = preview_range(
+                self.frame_index,
+                usable,
+                slice_w,
+                slice_h,
+                overlap,
+                self.strip_aspect,
+            );
             let x0 = f64::from(first) * overlap;
             let end = f64::from(last) * overlap + f64::from(slice_w);
             let width = (end - x0).round().max(1.0) as u32;
-            (Some((x0, width)), true)
-        } else if self.want_live {
-            (None, false)
+            (Some((x0, width)), true, false)
+        } else if self.want_live && !self.playing {
+            (None, false, false)
+        } else if self.want_film {
+            (None, false, true)
         } else {
             return;
         };
         if take_span {
             self.want_span = false;
+            self.want_live = false;
+            self.want_film = false;
+        } else if film_only {
+            self.want_film = false;
         } else {
             self.want_live = false;
         }
         self.preview_busy = true;
+        self.span_in_flight = take_span;
         let generation = self.worker.bump();
         let _ = self.worker.tx.send(Request::Look {
             generation,
             index: self.frame_index,
             window,
             span,
+            film_only,
             pixel_scale: scale,
         });
     }
@@ -921,6 +1170,15 @@ impl CaptureApp {
                 }
                 Reply::Idle => {
                     self.preview_busy = false;
+                    self.span_in_flight = false;
+                    if self.playing
+                        && self.source_index != Some(self.frame_index)
+                        && !self.want_live
+                        && !self.want_film
+                    {
+                        self.playing = false;
+                        self.play_after = None;
+                    }
                     ctx.request_repaint();
                 }
                 Reply::Picture {
@@ -930,11 +1188,11 @@ impl CaptureApp {
                     preview,
                 } => {
                     self.preview_busy = false;
+                    self.span_in_flight = false;
                     if generation != 0 && generation != self.worker.latest() {
                         ctx.request_repaint();
                         continue;
                     }
-                    self.frame_index = index;
                     if self.source_index != Some(index) {
                         self.source = Some(source);
                         self.source_dirty = true;
@@ -945,6 +1203,12 @@ impl CaptureApp {
                         self.preview_x0 = x0;
                         self.preview_dirty = true;
                     }
+                    if index != self.frame_index {
+                        // The scrubber moved while this frame was decoding.
+                        self.want_film = true;
+                    } else if self.playing {
+                        self.play_after = Some(Instant::now() + PLAY_HOLD);
+                    }
                     ctx.request_repaint();
                 }
                 Reply::Failed(message) => {
@@ -954,6 +1218,10 @@ impl CaptureApp {
                         i18n::t().capture_video_failed
                     };
                     self.writing = false;
+                    self.playing = false;
+                    self.play_after = None;
+                    self.preview_busy = false;
+                    self.span_in_flight = false;
                     self.cancel = None;
                     self.error = i18n::fill(template, &[("err", &message)]);
                 }
@@ -1239,6 +1507,8 @@ enum Request {
         index: u32,
         window: CaptureWindow,
         span: Option<(f64, u32)>,
+        /// Decode the frame and leave the strip unchanged.
+        film_only: bool,
         pixel_scale: f64,
     },
     Write {
@@ -1354,6 +1624,7 @@ fn worker_loop(rx: Receiver<Request>, tx: Sender<Reply>, latest: Arc<AtomicU64>)
                 index,
                 window,
                 span,
+                film_only,
                 pixel_scale,
             } => {
                 if generation != latest.load(Ordering::Relaxed) {
@@ -1387,7 +1658,7 @@ fn worker_loop(rx: Receiver<Request>, tx: Sender<Reply>, latest: Arc<AtomicU64>)
                     height: frame.height,
                     rgba: frame.rgba,
                 };
-                let preview = if generation != latest.load(Ordering::Relaxed) {
+                let preview = if film_only || generation != latest.load(Ordering::Relaxed) {
                     None
                 } else {
                     preview_of(
@@ -1451,6 +1722,39 @@ fn worker_loop(rx: Receiver<Request>, tx: Sender<Reply>, latest: Arc<AtomicU64>)
             }
         }
     }
+}
+
+/// Stepped frames that fill the strip around `index`.
+///
+/// `slice_w`, `slice_h`, and `overlap` are output pixels. `aspect` is the
+/// pane width divided by its height. The range stays inside the film and
+/// stops at 24 frames on each side of `index`.
+fn preview_range(
+    index: u32,
+    usable: u32,
+    slice_w: u32,
+    slice_h: u32,
+    overlap: f64,
+    aspect: f32,
+) -> (u32, u32) {
+    if usable == 0 {
+        return (0, 0);
+    }
+    let index = index.min(usable - 1);
+    let advance = if overlap.is_finite() && overlap > 1.0 {
+        overlap
+    } else {
+        1.0
+    };
+    let aspect = aspect.clamp(1.5, 6.0);
+    let target_w = f64::from(slice_h.max(1)) * f64::from(aspect);
+    let extra = (target_w - f64::from(slice_w)).max(0.0);
+    let across = (extra / advance).ceil() as u32;
+    let half = (across / 2).clamp(2, 24);
+    (
+        index.saturating_sub(half),
+        index.saturating_add(half).min(usable - 1),
+    )
 }
 
 struct PreviewQuery<'a> {
@@ -1621,5 +1925,34 @@ impl Drop for CaptureApp {
         if let Some(cancel) = &self.cancel {
             cancel.store(true, Ordering::Relaxed);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::preview_range;
+
+    #[test]
+    fn preview_range_stays_on_the_frame_and_inside_the_film() {
+        let (first, last) = preview_range(141, 366, 44, 220, 9.0, 5.0);
+        assert!(first < 141 && last > 141);
+        assert!(last < 366);
+        assert!(last - first <= 48);
+    }
+
+    #[test]
+    fn preview_range_keeps_a_short_film_whole() {
+        assert_eq!(preview_range(1, 3, 40, 200, 10.0, 4.0), (0, 2));
+        assert_eq!(preview_range(0, 0, 40, 200, 10.0, 4.0), (0, 0));
+    }
+
+    #[test]
+    fn preview_range_widens_when_each_frame_adds_little_carton() {
+        let narrow = preview_range(80, 400, 40, 200, 8.0, 5.0);
+        let wide_step = preview_range(80, 400, 40, 200, 180.0, 5.0);
+        let narrow_span = narrow.1 - narrow.0;
+        let wide_span = wide_step.1 - wide_step.0;
+        assert!(narrow_span > wide_span);
+        assert!(narrow.0 >= 80 - 24 && narrow.1 <= 80 + 24);
     }
 }
