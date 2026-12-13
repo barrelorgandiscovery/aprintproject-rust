@@ -35,7 +35,7 @@ Runtime is computed. It is not a field of `Kind` and it is not in the file. The 
 | Terminal | `name`, `data`, `entry`, `text` | the name, or Terminal | the type, and the stored text when there is some | one port, out when `entry` is set, otherwise in |
 | Script | `source` | `label()` from the script, or Script Box | the compile error, and nothing when the script compiles | whatever `ports()` returns |
 
-An empty scale still draws the box. It has the book pin and no track pins. Applying a scale appends the track pins. Existing wires keep their pin index, so appending tracks does not retarget them. A wire whose index no longer exists is dropped (`prune_pins`). The stable identity of a pin is the port name, not the index.
+An empty scale still draws the box. It has the book pin and no track pins. Applying a scale appends the track pins. Existing wires keep their pin index, so appending tracks does not retarget them. A wire whose index no longer exists is dropped (`prune_pins`). The stable identity of a pin is the port name, not the index. Beside that name, the pin shows its type in the editor language. A link is allowed when the input type accepts the output type. The same type always accepts itself. An input marked Book or holes also accepts a book or a list of holes.
 
 A script that does not compile has no pins. The box stays. The error is the line inside it. Check does not report that box unless some real sink is downstream of it. An unscheduled box is not an error.
 

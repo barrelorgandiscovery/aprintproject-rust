@@ -9,13 +9,14 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use anyhow::{anyhow, bail, Context, Result};
-use aprint_kernel::{Book, Hole, Scale};
+use aprint_kernel::{replace_all_holes, Book, Edit, Hole, HoleId, Scale, TimeUs};
 use aprint_recognize::{
-    carton_index, contributions_root, fill_unmarked_tracks, hole_bounds, holes_on_strip,
-    label_counts, load_book_file, load_scale, load_strip, paint_disk, paint_line, preset_paths,
-    read_mask, resolve_under, score_holes, stamp_truth_holes, test_cartons, uniform_scale,
-    us_per_px, PixelModel, Recognition, Score, StripImage, TrainConfig, Trainer, LABEL_HOLE,
-    LABEL_NONE, LABEL_PAPER,
+    carton_index, contributions_root, fill_unmarked_tracks, hole_at_pixel, hole_bounds,
+    holes_on_strip, label_counts, load_book_file, load_scale, load_strip, paint_disk, paint_line,
+    preset_paths, read_mask, read_scale_path, resolve_under, save_book, scales_in_folder,
+    score_holes, set_view_inverted, stamp_truth_holes, test_cartons, track_at_row, uniform_scale,
+    us_per_px, PixelModel, Recognition, Score, StoredScale, StripImage, TrainConfig, Trainer,
+    LABEL_HOLE, LABEL_NONE, LABEL_PAPER,
 };
 use clap::Parser;
 use eframe::egui;
@@ -70,15 +71,18 @@ struct Args {
     /// Flip the scale's inverted-view flag on.
     #[arg(long)]
     invert: bool,
-    /// How many tiles to load. Four reaches the start of Les pantins.
-    #[arg(long, default_value_t = 4)]
-    tiles: usize,
+    /// Load only the first N tiles. Omit it to load the whole book image.
+    #[arg(long)]
+    tiles: Option<usize>,
     /// Book XML whose holes are the truth for the score.
     #[arg(long)]
     truth: Option<PathBuf>,
     /// Open a known carton. `numerisations` is Les pantins from the 2021-04 set.
     #[arg(long)]
     preset: Option<String>,
+    /// Folder of `.instrumentbundle` and `.gamme` files. The scale list is filled from it.
+    #[arg(long)]
+    repository: Option<PathBuf>,
 }
 
 fn main() -> ExitCode {
@@ -93,7 +97,7 @@ fn main() -> ExitCode {
 
 fn run() -> Result<()> {
     let args = Args::parse();
-    if args.tiles == 0 {
+    if args.tiles == Some(0) {
         bail!("--tiles must be at least 1");
     }
     let session = open_session(&args)?;
@@ -127,9 +131,13 @@ struct Session {
     truth: Vec<Hole>,
     image_name: String,
     contributions: PathBuf,
-    tiles: usize,
+    /// `None` loads every tile. A number keeps that many from the start.
+    tiles: Option<usize>,
     carton: Option<usize>,
     invert: bool,
+    /// The person chose a gamme. Switching carton keeps this scale.
+    scale_pinned: bool,
+    repository: Vec<StoredScale>,
 }
 
 fn open_session(args: &Args) -> Result<Session> {
@@ -155,7 +163,7 @@ fn open_session(args: &Args) -> Result<Session> {
     let image =
         image.ok_or_else(|| anyhow!("pass a picture path, --image, or --preset numerisations"))?;
     let image_path = resolve_under(contributions.as_deref(), &image);
-    let strip = load_strip(&image_path, Some(args.tiles))
+    let strip = load_strip(&image_path, args.tiles)
         .with_context(|| format!("loading {}", image_path.display()))?;
     let truth_book = match &truth {
         Some(path) => {
@@ -183,7 +191,23 @@ fn open_session(args: &Args) -> Result<Session> {
         contributions,
         tiles: args.tiles,
         invert: args.invert,
+        scale_pinned: args.gamme.is_some(),
+        repository: repository_scales(args.repository.as_deref()),
     })
+}
+
+fn repository_scales(path: Option<&Path>) -> Vec<StoredScale> {
+    let path = path
+        .map(Path::to_path_buf)
+        .or_else(|| {
+            let here = PathBuf::from("data/repository");
+            here.is_dir().then_some(here)
+        })
+        .or_else(|| {
+            let beside = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data/repository");
+            beside.is_dir().then_some(beside)
+        });
+    path.map(|path| scales_in_folder(&path)).unwrap_or_default()
 }
 
 fn open_scale(args: &Args, contributions: Option<&Path>, truth: Option<&Book>) -> Result<Scale> {
@@ -215,6 +239,19 @@ enum Brush {
     Hole,
     Paper,
     Erase,
+}
+
+enum HoleGesture {
+    Move {
+        id: HoleId,
+        origin: Hole,
+        grab_x: i32,
+    },
+    Create {
+        x0: i32,
+        y0: i32,
+        x1: i32,
+    },
 }
 
 enum Phase {
@@ -266,9 +303,18 @@ struct TrainerApp {
     trainer: Option<Trainer>,
     model: Option<PixelModel>,
     contributions: PathBuf,
-    tiles: usize,
+    /// `None` loads every tile. A number keeps that many from the start.
+    tiles: Option<usize>,
     carton: Option<usize>,
     invert: bool,
+    scale_pinned: bool,
+    scale_choice: Option<usize>,
+    repository: Vec<StoredScale>,
+    book: Book,
+    undo: Vec<Edit>,
+    selected: Option<HoleId>,
+    edit_holes: bool,
+    gesture: Option<HoleGesture>,
     pending_carton: Option<usize>,
     set_scores: Vec<SetRow>,
     prediction: Option<Vec<u8>>,
@@ -297,12 +343,14 @@ impl TrainerApp {
         )
         .len();
         let tiles = session.strip.tiles;
+        let image_name = session.image_name.clone();
+        let book = Book::new(session.scale.clone(), &image_name);
         Self {
             strip: session.strip,
             scale: session.scale,
             truth: session.truth,
             truth_here,
-            image_name: session.image_name,
+            image_name,
             labels,
             hole_px: 0,
             paper_px: 0,
@@ -320,6 +368,14 @@ impl TrainerApp {
             tiles: session.tiles,
             carton: session.carton,
             invert: session.invert,
+            scale_pinned: session.scale_pinned,
+            scale_choice: None,
+            repository: session.repository,
+            book,
+            undo: Vec::new(),
+            selected: None,
+            edit_holes: false,
+            gesture: None,
             pending_carton: None,
             set_scores: Vec::new(),
             prediction: None,
@@ -339,6 +395,49 @@ impl TrainerApp {
 
     fn idle(&self) -> bool {
         matches!(self.phase, Phase::Idle)
+    }
+
+    fn browse_keys(&mut self, ctx: &egui::Context) {
+        if ctx.egui_wants_keyboard_input() {
+            return;
+        }
+        let tiles = self.tile_count();
+        let (left, right) = ctx.input(|input| {
+            (
+                input.key_pressed(egui::Key::ArrowLeft),
+                input.key_pressed(egui::Key::ArrowRight),
+            )
+        });
+        let next = if right {
+            self.tile.saturating_add(1).min(tiles.saturating_sub(1))
+        } else if left {
+            self.tile.saturating_sub(1)
+        } else {
+            return;
+        };
+        if next != self.tile {
+            self.tile = next;
+            self.last_paint = None;
+            self.dirty = true;
+        }
+    }
+
+    fn book_keys(&mut self, ctx: &egui::Context) {
+        if !self.idle() || ctx.egui_wants_keyboard_input() {
+            return;
+        }
+        let (undo, delete) = ctx.input(|input| {
+            (
+                input.modifiers.command && input.key_pressed(egui::Key::Z),
+                input.key_pressed(egui::Key::Delete) || input.key_pressed(egui::Key::Backspace),
+            )
+        });
+        if undo {
+            self.undo_book();
+        }
+        if delete && self.edit_holes {
+            self.delete_selected();
+        }
     }
 
     fn tile_count(&self) -> usize {
@@ -506,6 +605,11 @@ impl TrainerApp {
         let name = carton.name;
         match self.load_catalog(index) {
             Ok((strip, scale, truth)) => {
+                let scale = if self.scale_pinned {
+                    self.scale.clone()
+                } else {
+                    scale
+                };
                 let (display_lo, display_hi) = display_range(&strip.gray);
                 let truth_here =
                     holes_on_strip(&truth, us_per_px(&strip, &scale), strip.width).len();
@@ -513,6 +617,7 @@ impl TrainerApp {
                 self.recount();
                 self.strip = strip;
                 self.scale = scale;
+                self.fresh_book();
                 self.truth = truth;
                 self.truth_here = truth_here;
                 self.image_name = name.to_string();
@@ -582,13 +687,143 @@ impl TrainerApp {
             .ok_or_else(|| anyhow!("That carton is not in the set."))?;
         let image = resolve_under(Some(&self.contributions), Path::new(carton.image));
         let truth_path = resolve_under(Some(&self.contributions), Path::new(carton.truth));
-        let strip = load_strip(&image, Some(self.tiles))
+        let strip = load_strip(&image, self.tiles)
             .with_context(|| format!("loading {}", image.display()))?;
         let book = load_book_file(&truth_path)
             .with_context(|| format!("loading {}", truth_path.display()))?;
         let scale = apply_invert(book.scale().clone(), self.invert)?;
         let truth = book.holes().into_iter().map(|(_, hole)| hole).collect();
         Ok((strip, scale, truth))
+    }
+
+    fn fresh_book(&mut self) {
+        self.book = Book::new(self.scale.clone(), &self.image_name);
+        self.undo.clear();
+        self.selected = None;
+        self.gesture = None;
+    }
+
+    fn place_kept(&mut self, kept: &[Hole]) {
+        self.selected = None;
+        self.gesture = None;
+        let Ok(edit) = replace_all_holes(&self.book, kept) else {
+            return;
+        };
+        if edit.apply(&mut self.book).is_ok() {
+            self.push_undo(edit);
+        }
+    }
+
+    fn push_undo(&mut self, edit: Edit) {
+        self.undo.push(edit);
+        if self.undo.len() > 40 {
+            self.undo.remove(0);
+        }
+    }
+
+    fn undo_book(&mut self) {
+        let Some(edit) = self.undo.pop() else {
+            return;
+        };
+        if let Err(err) = edit.revert(&mut self.book) {
+            self.error = Some(format!("{err}"));
+            return;
+        }
+        self.selected = None;
+        self.gesture = None;
+        self.status = format!("{} holes in the book.", self.book.hole_count());
+    }
+
+    fn adopt_scale(&mut self, scale: Scale) {
+        self.scale = scale;
+        self.fresh_book();
+        self.truth_here = holes_on_strip(
+            &self.truth,
+            us_per_px(&self.strip, &self.scale),
+            self.strip.width,
+        )
+        .len();
+        if self.prediction.is_some() && self.idle() {
+            self.apply_reader(false);
+        }
+        let view = if self.scale.preferred_viewed_inverted() {
+            "inverted"
+        } else {
+            "upright"
+        };
+        self.status = format!(
+            "Scale {} · {} tracks · {view} view.",
+            self.scale.name(),
+            self.scale.tracks().len()
+        );
+    }
+
+    fn open_scale_file(&mut self) {
+        let Some(path) = rfd::FileDialog::new()
+            .set_title("Open scale")
+            .add_filter("Scale", &["gamme", "instrumentbundle"])
+            .pick_file()
+        else {
+            return;
+        };
+        match read_scale_path(&path) {
+            Ok(scale) => {
+                self.scale_pinned = true;
+                self.scale_choice = None;
+                self.adopt_scale(scale);
+            }
+            Err(err) => {
+                self.error = Some(format!("{err}"));
+                self.status = "The scale could not be opened.".into();
+            }
+        }
+    }
+
+    fn save_book_file(&mut self) {
+        let Some(path) = rfd::FileDialog::new()
+            .set_title("Save book")
+            .set_file_name(format!("{}.book", self.image_name))
+            .add_filter("Book", &["book"])
+            .save_file()
+        else {
+            return;
+        };
+        let holes: Vec<Hole> = self
+            .book
+            .holes()
+            .into_iter()
+            .map(|(_, hole)| hole)
+            .collect();
+        match save_book(&path, self.book.scale(), &self.image_name, &holes) {
+            Ok(()) => {
+                self.error = None;
+                self.status = format!("Saved {} holes to {}.", holes.len(), path.display());
+            }
+            Err(err) => {
+                self.error = Some(format!("{err}"));
+                self.status = "The book could not be saved.".into();
+            }
+        }
+    }
+
+    fn delete_selected(&mut self) {
+        let Some(id) = self.selected else {
+            return;
+        };
+        let Some(hole) = self.book.hole(id).copied() else {
+            self.selected = None;
+            return;
+        };
+        let edit = Edit::RemoveHoles {
+            holes: vec![(id, hole)],
+        };
+        if let Err(err) = edit.apply(&mut self.book) {
+            self.error = Some(format!("{err}"));
+            return;
+        }
+        self.push_undo(edit);
+        self.selected = None;
+        self.status = format!("Removed one hole. {} remain.", self.book.hole_count());
     }
 
     fn reread(&mut self) {
@@ -620,6 +855,7 @@ impl TrainerApp {
                     self.status = format!("Read {kept} holes. F1 {:.2}.", score.f1);
                     self.score = Some(score);
                 }
+                self.place_kept(&recognition.kept);
                 self.recognition = Some(recognition);
                 if fresh {
                     self.stale = false;
@@ -706,9 +942,13 @@ impl TrainerApp {
     fn side(&mut self, ui: &mut egui::Ui) {
         self.picture_section(ui);
         ui.add_space(SPACE_LG);
+        self.scale_section(ui);
+        ui.add_space(SPACE_LG);
         self.label_section(ui);
         ui.add_space(SPACE_LG);
         self.train_section(ui);
+        ui.add_space(SPACE_LG);
+        self.book_section(ui);
         ui.add_space(SPACE_LG);
         self.result_section(ui);
     }
@@ -763,6 +1003,23 @@ impl TrainerApp {
                     ui.label("No truth book was loaded.");
                 }
                 let tile = self.tile;
+                if tiles > 1 {
+                    ui.label("Tile");
+                    let mut shown = tile as i32 + 1;
+                    ui.add(
+                        egui::Slider::new(&mut shown, 1..=tiles as i32)
+                            .max_decimals(0)
+                            .trailing_fill(true),
+                    );
+                    let next = (shown as usize)
+                        .saturating_sub(1)
+                        .min(tiles.saturating_sub(1));
+                    if next != self.tile {
+                        self.tile = next;
+                        self.last_paint = None;
+                        self.dirty = true;
+                    }
+                }
                 ui.horizontal(|ui| {
                     let prev = ui
                         .add_enabled(tile > 0, egui::Button::new("Previous tile"))
@@ -856,6 +1113,134 @@ impl TrainerApp {
                 if clear.clicked() {
                     self.clear_labels();
                 }
+            },
+        );
+    }
+
+    fn scale_section(&mut self, ui: &mut egui::Ui) {
+        let idle = self.idle();
+        let inverted = self.scale.preferred_viewed_inverted();
+        let name = self.scale.name().to_string();
+        let tracks = self.scale.tracks().len();
+        let has_list = !self.repository.is_empty();
+        section(
+            ui,
+            "Scale",
+            "The gamme places the tracks. An inverted gamme draws track 0 on the other edge.",
+            |ui| {
+                if has_list {
+                    ui.label("Instrument");
+                    let selected = self
+                        .scale_choice
+                        .and_then(|index| self.repository.get(index).map(|item| item.label.clone()))
+                        .unwrap_or_else(|| "From the carton book".to_string());
+                    if idle {
+                        let mut unpin = false;
+                        let mut pick = None;
+                        egui::ComboBox::from_id_salt("scale")
+                            .selected_text(selected)
+                            .width(ui.available_width())
+                            .show_ui(ui, |ui| {
+                                if ui
+                                    .selectable_label(!self.scale_pinned, "From the carton book")
+                                    .clicked()
+                                    && self.scale_pinned
+                                {
+                                    unpin = true;
+                                }
+                                for (index, item) in self.repository.iter().enumerate() {
+                                    if ui
+                                        .selectable_label(
+                                            self.scale_choice == Some(index),
+                                            &item.label,
+                                        )
+                                        .clicked()
+                                        && self.scale_choice != Some(index)
+                                    {
+                                        pick = Some(index);
+                                    }
+                                }
+                            });
+                        if unpin {
+                            self.scale_pinned = false;
+                            self.scale_choice = None;
+                            if let Some(index) = self.carton {
+                                self.pending_carton = Some(index);
+                            }
+                        }
+                        if let Some(index) = pick {
+                            if let Some(scale) =
+                                self.repository.get(index).map(|item| item.scale.clone())
+                            {
+                                self.scale_choice = Some(index);
+                                self.scale_pinned = true;
+                                self.adopt_scale(scale);
+                            }
+                        }
+                    } else {
+                        ui.add_enabled(false, egui::Button::new(selected))
+                            .on_disabled_hover_text("Wait until the current job finishes.");
+                    }
+                }
+                let open = ui
+                    .add_enabled(idle, egui::Button::new("Open gamme…"))
+                    .on_disabled_hover_text("Wait until the current job finishes.");
+                if open.clicked() {
+                    self.open_scale_file();
+                }
+                ui.label(format!("{name} · {tracks} tracks"));
+                let mut flipped = inverted;
+                let check = ui
+                    .add_enabled(idle, egui::Checkbox::new(&mut flipped, "Inverted view"))
+                    .on_disabled_hover_text("Wait until the current job finishes.");
+                if check.changed() && flipped != inverted {
+                    match set_view_inverted(self.scale.clone(), flipped) {
+                        Ok(scale) => self.adopt_scale(scale),
+                        Err(err) => self.error = Some(format!("{err}")),
+                    }
+                }
+            },
+        );
+    }
+
+    fn book_section(&mut self, ui: &mut egui::Ui) {
+        let idle = self.idle();
+        let editing = self.edit_holes;
+        let holes = self.book.hole_count();
+        let can_undo = idle && !self.undo.is_empty();
+        section(
+            ui,
+            "Book",
+            "Gold holes sit on the carton. Drag a hole to move it, or drag empty paper to add one.",
+            |ui| {
+                let edit = ui
+                    .add_enabled(idle, egui::Button::new("Edit holes").selected(editing))
+                    .on_disabled_hover_text("Wait until the current job finishes.");
+                if edit.clicked() {
+                    self.edit_holes = !self.edit_holes;
+                    self.gesture = None;
+                    self.last_paint = None;
+                }
+                ui.label(format!("{holes} holes in the book"));
+                ui.add_space(SPACE_MD);
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = SPACE_SM;
+                    let save = primary_button(ui, idle, "Save book")
+                        .on_disabled_hover_text("Wait until the current job finishes.");
+                    if save.clicked() {
+                        self.save_book_file();
+                    }
+                    let undo = ui
+                        .add_enabled(can_undo, egui::Button::new("Undo"))
+                        .on_disabled_hover_text(if !idle {
+                            "Wait until the current job finishes."
+                        } else {
+                            "Nothing to undo."
+                        });
+                    if undo.clicked() {
+                        self.undo_book();
+                    }
+                });
             },
         );
     }
@@ -1040,6 +1425,219 @@ impl TrainerApp {
             egui::Stroke::new(1.0, STROKE),
             egui::StrokeKind::Inside,
         );
+        self.paint_book_holes(ui.painter(), rect, origin, tile_w, height);
+    }
+
+    fn edit_pointer(
+        &mut self,
+        response: &egui::Response,
+        rect: egui::Rect,
+        origin: u32,
+        tile_w: u32,
+        height: u32,
+    ) {
+        if response.drag_started() {
+            if let Some(pos) = response.interact_pointer_pos() {
+                if let Some((x, y)) = pixel_at(rect, pos, origin, tile_w, height) {
+                    self.begin_gesture(x, y);
+                }
+            }
+        }
+        if response.dragged() {
+            if let Some(pos) = response.interact_pointer_pos() {
+                if let Some((x, y)) = pixel_at(rect, pos, origin, tile_w, height) {
+                    self.drag_gesture(x, y);
+                }
+            }
+        }
+        if response.drag_stopped() {
+            self.finish_gesture();
+        }
+    }
+
+    fn begin_gesture(&mut self, x: i32, y: i32) {
+        let holes = self.book.holes();
+        let us = us_per_px(&self.strip, &self.scale);
+        let hit = hole_at_pixel(
+            &self.scale,
+            &holes,
+            x.max(0) as u32,
+            y.max(0) as u32,
+            self.strip.width,
+            self.strip.height,
+            us,
+        );
+        if let Some(id) = hit {
+            if let Some(origin) = self.book.hole(id).copied() {
+                self.selected = Some(id);
+                self.gesture = Some(HoleGesture::Move {
+                    id,
+                    origin,
+                    grab_x: x,
+                });
+                return;
+            }
+        }
+        self.selected = None;
+        self.gesture = Some(HoleGesture::Create {
+            x0: x,
+            y0: y,
+            x1: x,
+        });
+    }
+
+    fn drag_gesture(&mut self, x: i32, y: i32) {
+        let us = us_per_px(&self.strip, &self.scale);
+        if !(us.is_finite() && us > 0.0) {
+            return;
+        }
+        match self.gesture {
+            Some(HoleGesture::Move { id, origin, grab_x }) => {
+                let start_px = (origin.start.0 as f64 / us) + f64::from(x - grab_x);
+                let start_px = if start_px.is_finite() {
+                    start_px.max(0.0)
+                } else {
+                    0.0
+                };
+                let track = track_at_row(&self.scale, y.max(0) as u32, self.strip.height)
+                    .unwrap_or(origin.track);
+                let hole = Hole::new(track, TimeUs((start_px * us) as i64), origin.length);
+                let _ = self.book.replace_hole(id, hole);
+            }
+            Some(HoleGesture::Create { x0, y0, .. }) => {
+                self.gesture = Some(HoleGesture::Create { x0, y0, x1: x });
+            }
+            None => {}
+        }
+    }
+
+    fn finish_gesture(&mut self) {
+        match self.gesture.take() {
+            Some(HoleGesture::Move { id, origin, .. }) => {
+                let Some(current) = self.book.hole(id).copied() else {
+                    return;
+                };
+                if current != origin {
+                    self.push_undo(Edit::ReplaceHoles {
+                        holes: vec![(id, origin, current)],
+                    });
+                    self.status = format!("Moved a hole. {} in the book.", self.book.hole_count());
+                }
+            }
+            Some(HoleGesture::Create { x0, y0, x1, .. }) => self.commit_new_hole(x0, y0, x1),
+            None => {}
+        }
+    }
+
+    fn commit_new_hole(&mut self, x0: i32, y0: i32, x1: i32) {
+        let Some(track) = track_at_row(&self.scale, y0.max(0) as u32, self.strip.height) else {
+            self.status = "That row is not on a track.".into();
+            return;
+        };
+        let left = x0.min(x1).max(0) as u32;
+        let right = (x0.max(x1).max(0) as u32).min(self.strip.width);
+        if right <= left {
+            return;
+        }
+        let us = us_per_px(&self.strip, &self.scale);
+        if !(us.is_finite() && us > 0.0) {
+            return;
+        }
+        let hole = Hole::new(
+            track,
+            TimeUs((f64::from(left) * us) as i64),
+            TimeUs((f64::from(right - left) * us) as i64),
+        );
+        match self.book.add_hole(hole) {
+            Ok(id) => {
+                self.push_undo(Edit::AddHoles {
+                    holes: vec![(id, hole)],
+                });
+                self.selected = Some(id);
+                self.status = format!("Added a hole. {} in the book.", self.book.hole_count());
+            }
+            Err(err) => self.error = Some(format!("{err}")),
+        }
+    }
+
+    fn paint_book_holes(
+        &self,
+        painter: &egui::Painter,
+        rect: egui::Rect,
+        origin: u32,
+        tile_w: u32,
+        height: u32,
+    ) {
+        let us = us_per_px(&self.strip, &self.scale);
+        for (id, hole) in self.book.holes() {
+            self.stroke_hole(
+                painter,
+                rect,
+                origin,
+                tile_w,
+                height,
+                &hole,
+                us,
+                self.selected == Some(id),
+            );
+        }
+        if let Some(HoleGesture::Create { x0, y0, x1, .. }) = self.gesture {
+            if let Some(track) = track_at_row(&self.scale, y0.max(0) as u32, height) {
+                let left = x0.min(x1).max(0) as u32;
+                let right = x0.max(x1).max(0) as u32;
+                if right > left {
+                    let hole = Hole::new(
+                        track,
+                        TimeUs((f64::from(left) * us) as i64),
+                        TimeUs((f64::from(right - left) * us) as i64),
+                    );
+                    self.stroke_hole(painter, rect, origin, tile_w, height, &hole, us, true);
+                }
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn stroke_hole(
+        &self,
+        painter: &egui::Painter,
+        rect: egui::Rect,
+        origin: u32,
+        tile_w: u32,
+        height: u32,
+        hole: &Hole,
+        us: f64,
+        selected: bool,
+    ) {
+        let Some((x0, x1, y0, y1)) =
+            hole_bounds(hole, &self.scale, self.strip.width, self.strip.height, us)
+        else {
+            return;
+        };
+        let tile_end = origin.saturating_add(tile_w).saturating_sub(1);
+        let left = x0.max(origin);
+        let right = x1.min(tile_end);
+        if right < left || tile_w == 0 || height == 0 {
+            return;
+        }
+        let map_x = |x: u32| rect.min.x + (x as f32 - origin as f32) / tile_w as f32 * rect.width();
+        let map_y = |y: u32| rect.min.y + y as f32 / height as f32 * rect.height();
+        let hole_rect = egui::Rect::from_min_max(
+            egui::pos2(map_x(left), map_y(y0)),
+            egui::pos2(map_x(right.saturating_add(1)), map_y(y1.saturating_add(1))),
+        );
+        painter.rect_filled(
+            hole_rect,
+            0.0,
+            egui::Color32::from_rgba_unmultiplied(210, 150, 20, 70),
+        );
+        let width = if selected { 2.5 } else { 1.5 };
+        painter.rect_stroke(
+            hole_rect,
+            0.0,
+            egui::Stroke::new(width, READ_INK),
+            egui::StrokeKind::Inside,
+        );
     }
 
     fn paint_from(
@@ -1052,6 +1650,10 @@ impl TrainerApp {
     ) {
         if !self.idle() {
             self.last_paint = None;
+            return;
+        }
+        if self.edit_holes {
+            self.edit_pointer(response, rect, origin, tile_w, height);
             return;
         }
         let painting = response.dragged() || response.clicked();
@@ -1143,18 +1745,6 @@ impl TrainerApp {
                 rgba.extend_from_slice(&[r, g, b, 255]);
             }
         }
-        if let Some(recognition) = &self.recognition {
-            let us = us_per_px(&self.strip, &self.scale);
-            let mark = READ_INK.to_array();
-            for hole in &recognition.kept {
-                let Some((x0, x1, y0, y1)) =
-                    hole_bounds(hole, &self.scale, self.strip.width, self.strip.height, us)
-                else {
-                    continue;
-                };
-                stroke_box(&mut rgba, origin, tile_w, height, x0, x1, y0, y1, mark);
-            }
-        }
         egui::ColorImage::from_rgba_unmultiplied([tile_w as usize, height as usize], &rgba)
     }
 
@@ -1169,6 +1759,8 @@ impl eframe::App for TrainerApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.tick(&ctx);
+        self.browse_keys(&ctx);
+        self.book_keys(&ctx);
         egui::Panel::left("trainer")
             .resizable(false)
             .exact_size(320.0)
@@ -1218,45 +1810,6 @@ fn display_range(gray: &[u8]) -> (f32, f32) {
         (0.0, 255.0)
     } else {
         (lo, hi)
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn stroke_box(
-    rgba: &mut [u8],
-    origin: u32,
-    tile_w: u32,
-    height: u32,
-    x0: u32,
-    x1: u32,
-    y0: u32,
-    y1: u32,
-    mark: [u8; 4],
-) {
-    let left = x0.max(origin);
-    let right = x1.min(origin + tile_w.saturating_sub(1));
-    if right < left || y1 < y0 || height == 0 {
-        return;
-    }
-    let y0 = y0.min(height - 1);
-    let y1 = y1.min(height - 1);
-    let put = |rgba: &mut [u8], x: u32, y: u32| {
-        let local = (x - origin) as usize;
-        let index = (y as usize * tile_w as usize + local) * 4;
-        if index + 3 < rgba.len() {
-            rgba[index] = mark[0];
-            rgba[index + 1] = mark[1];
-            rgba[index + 2] = mark[2];
-            rgba[index + 3] = 255;
-        }
-    };
-    for x in left..=right {
-        put(rgba, x, y0);
-        put(rgba, x, y1);
-    }
-    for y in y0..=y1 {
-        put(rgba, left, y);
-        put(rgba, right, y);
     }
 }
 

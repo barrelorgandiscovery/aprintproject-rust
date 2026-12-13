@@ -111,6 +111,14 @@ impl PipelineHost for Bridge {
     fn open_book(&mut self, book: Book, instrument: &str) -> Result<OpenOutcome, String> {
         self.lock().open_book(book, instrument)
     }
+
+    fn repository(&self) -> Option<std::path::PathBuf> {
+        self.lock().repository()
+    }
+
+    fn set_repository(&mut self, root: Option<std::path::PathBuf>) -> Result<(), String> {
+        self.lock().set_repository(root)
+    }
 }
 
 impl Bridge {

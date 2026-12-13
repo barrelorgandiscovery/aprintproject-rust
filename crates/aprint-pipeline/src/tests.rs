@@ -1,7 +1,7 @@
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
-use aprint_kernel::{Book, Mm, Scale, TimeUs, TrackDef, TrackIndex};
+use aprint_kernel::{Book, Hole, Mm, Scale, TimeUs, TrackDef, TrackIndex};
 
 use crate::host::{OpenOutcome, PipelineHost};
 use crate::model::{connect, BlockName, DataType, Kind, LinkError};
@@ -685,6 +685,71 @@ fn a_script_that_does_not_compile_is_not_configured() {
     let _ = script;
     let issues = check(&graph, &host);
     assert!(issues.is_empty(), "{issues:?}");
+}
+
+#[test]
+fn a_folder_host_uses_the_repository_it_is_given() {
+    let host = share(FolderHost::default());
+    assert!(host.with(|host| host.repository()).is_none());
+    assert!(host.with(|host| host.scale_names()).is_empty());
+    let dir = std::env::temp_dir().join(format!("aprint-repo-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("dir");
+    host.with(|host| host.set_repository(Some(dir.clone())))
+        .expect("folder");
+    assert_eq!(host.with(|host| host.repository()), Some(dir.clone()));
+    let file = dir.join("not-a-folder.txt");
+    std::fs::write(&file, b"x").expect("file");
+    assert!(host.with(|host| host.set_repository(Some(file))).is_err());
+    assert_eq!(host.with(|host| host.repository()), Some(dir.clone()));
+    host.with(|host| host.set_repository(None)).expect("clear");
+    assert!(host.with(|host| host.repository()).is_none());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_book_terminal_loads_the_file() {
+    let (fake, host) = fake(OpenOutcome::Shown);
+    let mut source = Book::new(scale("duo", &[60, 62]), "tune");
+    source
+        .add_hole(Hole::new(TrackIndex(0), TimeUs(0), TimeUs(1_000)))
+        .expect("hole");
+    let xml = aprint_formats::write_book(&source).expect("xml");
+    let path = std::env::temp_dir().join(format!("aprint-terminal-{}.book", std::process::id()));
+    std::fs::write(&path, xml).expect("write");
+
+    let mut graph = Graph::default();
+    let entry = graph.add_node(
+        Kind::Terminal {
+            name: "Score".into(),
+            data: DataType::Book,
+            entry: true,
+            text: path.display().to_string(),
+        },
+        0.0,
+        0.0,
+    );
+    let open = graph.add_node(
+        Kind::OpenBook {
+            instrument: "Organ".into(),
+        },
+        80.0,
+        0.0,
+    );
+    connect(&mut graph, entry, "value", open, "book", &host).expect("link");
+    let report = run(&graph, &host, &AtomicBool::new(false));
+    let _ = std::fs::remove_file(&path);
+    assert!(
+        !report
+            .lines
+            .iter()
+            .any(|line| matches!(line, Line::Failed { .. })),
+        "{:?}",
+        report.lines
+    );
+    let opened = opened(&fake);
+    assert_eq!(opened.len(), 1);
+    assert_eq!(opened[0].0.hole_count(), 1);
+    assert_eq!(opened[0].1, "Organ");
 }
 
 fn midi_bytes() -> Vec<u8> {

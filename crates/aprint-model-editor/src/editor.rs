@@ -119,6 +119,8 @@ pub struct ModelEditor {
     report_rx: Option<Receiver<aprint_pipeline::Report>>,
     cancel: Arc<AtomicBool>,
     status: String,
+    repository_path: String,
+    repository_seeded: bool,
     path: Option<PathBuf>,
     language: Language,
     config: Option<NodeId>,
@@ -150,6 +152,8 @@ impl ModelEditor {
             report_rx: None,
             cancel: Arc::new(AtomicBool::new(false)),
             status: String::new(),
+            repository_path: String::new(),
+            repository_seeded: false,
             path: None,
             language: Language::English,
             config: None,
@@ -209,6 +213,7 @@ impl ModelEditor {
         if !self.status.is_empty() {
             ui.label(&self.status);
         }
+        self.repository_row(ui);
         ui.add_space(f32::from(theme::SPACE_LG));
         let gap = f32::from(theme::SPACE_LG);
         // The console is a dock. The graph must not grow past it, or the
@@ -346,6 +351,79 @@ impl ModelEditor {
             y,
             egui::Stroke::new(1.0, theme::STROKE),
         );
+    }
+
+    fn repository_row(&mut self, ui: &mut egui::Ui) {
+        if !self.repository_seeded {
+            if let Some(path) = self.host.with(|host| host.repository()) {
+                self.repository_path = path.display().to_string();
+            }
+            self.repository_seeded = true;
+        }
+        let text = i18n::text(self.language);
+        let mut apply = false;
+        labeled(ui, text.repository, |ui| {
+            let width = ui.available_width();
+            ui.allocate_ui_with_layout(
+                egui::vec2(width, ui.spacing().interact_size.y),
+                egui::Layout::right_to_left(egui::Align::Center),
+                |ui| {
+                    let browse = crate::icons::labeled(
+                        ui,
+                        crate::icons::OPEN,
+                        text.browse,
+                        egui::Color32::PLACEHOLDER,
+                    );
+                    if ui.button(browse).clicked() {
+                        if let Some(path) = rfd::FileDialog::new().pick_folder() {
+                            self.repository_path = full_path(&path);
+                            apply = true;
+                        }
+                    }
+                    let field = ui.add(
+                        egui::TextEdit::singleline(&mut self.repository_path)
+                            .desired_width(ui.available_width()),
+                    );
+                    if field.lost_focus() {
+                        apply = true;
+                    }
+                },
+            );
+        });
+        if self.repository_path.trim().is_empty() {
+            theme::hint_line(ui, text.repository_hint);
+        }
+        if apply {
+            self.apply_repository();
+        }
+    }
+
+    fn apply_repository(&mut self) {
+        let trimmed = self.repository_path.trim();
+        let next = if trimmed.is_empty() {
+            None
+        } else {
+            Some(PathBuf::from(trimmed))
+        };
+        let current = self.host.with(|host| host.repository());
+        if current.as_deref() == next.as_deref() {
+            return;
+        }
+        match self.host.with(|host| host.set_repository(next.clone())) {
+            Ok(()) => {
+                if let Some(path) = next {
+                    self.repository_path = full_path(&path);
+                    self.status = i18n::fill(
+                        i18n::text(self.language).repository_set,
+                        &[("name", &self.repository_path)],
+                    );
+                } else {
+                    self.repository_path.clear();
+                    self.status.clear();
+                }
+            }
+            Err(err) => self.status = err,
+        }
     }
 
     fn palette(&mut self, ui: &mut egui::Ui) {
@@ -540,9 +618,28 @@ impl ModelEditor {
                     type_combo(ui, data, text);
                 });
                 ui.checkbox(entry, text.entry);
+                let path = match *data {
+                    DataType::File => Some(false),
+                    DataType::Book => Some(true),
+                    _ => None,
+                };
                 labeled(ui, text.value, |ui| {
-                    ui.text_edit_singleline(value);
+                    if let Some(book) = path {
+                        file_path_field(ui, value, text.browse, book);
+                    } else {
+                        ui.text_edit_singleline(value);
+                    }
                 });
+                if let Some(book) = path {
+                    theme::hint_line(
+                        ui,
+                        if book {
+                            text.book_path_hint
+                        } else {
+                            text.file_path_hint
+                        },
+                    );
+                }
             }
             Draft::ScaleBox { scale, .. } => {
                 if names.is_empty() {
@@ -1344,7 +1441,18 @@ impl Viewer<'_> {
         let text = i18n::text(self.language);
         if let Some(kind) = snarl.get_node(node) {
             if let Some(port) = directed(kind, self.host, direction).into_iter().nth(index) {
-                ui.label(i18n::port_label(text, &port.label));
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = f32::from(theme::SPACE_XS);
+                    ui.label(i18n::port_label(text, &port.label));
+                    let ty = ui.label(
+                        egui::RichText::new(type_label(text, port.ty))
+                            .small()
+                            .weak(),
+                    );
+                    if port.ty == DataType::BookOrHoles {
+                        ty.on_hover_text(text.type_book_or_holes_hint);
+                    }
+                });
             }
         }
         PinInfo::circle()
@@ -1552,7 +1660,8 @@ fn type_label(text: &i18n::Text, data: DataType) -> &'static str {
         DataType::Decimal => text.type_decimal,
         DataType::Bool => text.type_bool,
         DataType::Scale => text.type_scale,
-        DataType::Book | DataType::BookOrHoles => text.type_book,
+        DataType::Book => text.type_book,
+        DataType::BookOrHoles => text.type_book_or_holes,
         DataType::File => text.type_file,
         DataType::Holes => text.type_holes,
         DataType::Midi => text.type_midi,
@@ -1561,10 +1670,24 @@ fn type_label(text: &i18n::Text, data: DataType) -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use super::{config_line, graph_to_snarl, positions, snarl_to_graph, ModelEditor};
+    use super::{config_line, full_path, graph_to_snarl, positions, snarl_to_graph, ModelEditor};
     use crate::i18n::Language;
     use aprint_pipeline::{book_change, share, DataType, FolderHost, Kind};
     use eframe::egui;
+
+    #[test]
+    fn a_chosen_file_is_stored_as_its_full_path() {
+        let path =
+            std::env::temp_dir().join(format!("aprint-model-path-{}.txt", std::process::id()));
+        std::fs::write(&path, b"x").unwrap();
+        let shown = full_path(&path);
+        let _ = std::fs::remove_file(&path);
+        assert!(
+            shown.starts_with('/'),
+            "expected an absolute path, got {shown}"
+        );
+        assert!(shown.ends_with(path.file_name().and_then(|name| name.to_str()).unwrap()));
+    }
 
     #[test]
     fn a_model_survives_the_graph_widget_and_the_file_graph() {
@@ -1752,6 +1875,36 @@ mod tests {
         .drop_without_applying_deltas();
         used
     }
+}
+
+fn file_path_field(ui: &mut egui::Ui, value: &mut String, browse: &str, book: bool) {
+    let width = ui.available_width();
+    ui.allocate_ui_with_layout(
+        egui::vec2(width, ui.spacing().interact_size.y),
+        egui::Layout::right_to_left(egui::Align::Center),
+        |ui| {
+            let label =
+                crate::icons::labeled(ui, crate::icons::OPEN, browse, egui::Color32::PLACEHOLDER);
+            if ui.button(label).clicked() {
+                let mut dialog = rfd::FileDialog::new();
+                if book {
+                    dialog = dialog.add_filter("Book", &["book"]);
+                }
+                if let Some(path) = dialog.pick_file() {
+                    *value = full_path(&path);
+                }
+            }
+            ui.add(egui::TextEdit::singleline(value).desired_width(ui.available_width()));
+        },
+    );
+}
+
+/// The path a file dialog returns, as an absolute path.
+fn full_path(path: &Path) -> String {
+    let absolute = path
+        .canonicalize()
+        .unwrap_or_else(|_| std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf()));
+    absolute.display().to_string()
 }
 
 fn labeled(ui: &mut egui::Ui, label: &str, body: impl FnOnce(&mut egui::Ui)) {

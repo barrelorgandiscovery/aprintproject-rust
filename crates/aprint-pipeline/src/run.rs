@@ -324,9 +324,15 @@ fn entry_value(
             .with(|host| host.scale(text.trim()))
             .map(Value::Scale)
             .ok_or_else(|| format!("scale {text} not found")),
-        DataType::Book | DataType::Holes | DataType::Midi | DataType::BookOrHoles => {
-            Ok(Value::Empty)
+        DataType::Book => {
+            let path = text.trim();
+            if path.is_empty() {
+                return Ok(Value::Empty);
+            }
+            host.with(|host| host.read_book(std::path::Path::new(path)))
+                .map(Value::Book)
         }
+        DataType::Holes | DataType::Midi | DataType::BookOrHoles => Ok(Value::Empty),
     }
 }
 

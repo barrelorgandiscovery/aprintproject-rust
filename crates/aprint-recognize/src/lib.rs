@@ -7,9 +7,13 @@
 
 #![forbid(unsafe_code)]
 
+mod bookedit;
 mod catalog;
 mod model;
 
+pub use bookedit::{
+    hole_at_pixel, read_scale_path, scales_in_folder, set_view_inverted, track_at_row, StoredScale,
+};
 pub use catalog::{carton_index, test_cartons, TestCarton};
 
 pub use model::{

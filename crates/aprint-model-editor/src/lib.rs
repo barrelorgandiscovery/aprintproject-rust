@@ -65,6 +65,10 @@ struct App {
 
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut eframe::egui::Ui, _frame: &mut eframe::Frame) {
-        self.editor.ui(ui);
+        // The root ui has no margin. Inset the editor the same way a studio window does.
+        eframe::egui::Frame::new()
+            .fill(theme::WINDOW)
+            .inner_margin(theme::SPACE_MD)
+            .show(ui, |ui| self.editor.ui(ui));
     }
 }

@@ -4,7 +4,7 @@ Two programs share this crate. The window paints labels, fits a small pixel netw
 
 ## Window
 
-`--preset numerisations` opens **Les pantins** from `plf/2021-04_numerisations`: the `.bookimage`, the `49 Limonaire` scale in `lespantins.book`, and that book as the truth. The first four tiles load unless `--tiles` says otherwise. On this carton the music starts on the second tile.
+`--preset numerisations` opens **Les pantins** from `plf/2021-04_numerisations`: the `.bookimage`, the `49 Limonaire` scale in `lespantins.book`, and that book as the truth. The whole book image loads, and the tile slider, Previous, Next, and the arrow keys walk every tile. `--tiles 4` keeps a shorter prefix. On this carton the music starts on the second tile.
 
 ```bash
 cargo run --release -p aprint-recognize --features gui --bin aprint-recognize-gui -- --preset numerisations
@@ -12,9 +12,11 @@ cargo run --release -p aprint-recognize --features gui --bin aprint-recognize-gu
 
 The contributions folder is `$APRINT_CONTRIBUTIONS` when that variable is set, otherwise `~/aprint_contributions`.
 
-The carton list is the 2021-04 numerisations set. Choosing another tune loads its picture, its scale, and its truth book. Paint green hole labels and red paper labels on the tile, or stamp the truth holes and fill the rest of each track with paper. **Train and read** is the one action: each epoch steps the network, then the strip is read into holes. The result shows precision, recall, F1, and the median length error for truth holes on the loaded tiles. Blue on the picture is the network's hole probability. A gold outline is a hole the reader kept.
+The carton list is the 2021-04 numerisations set. Choosing another tune loads its picture, its scale, and its truth book. Paint green hole labels and red paper labels on the tile, or stamp the truth holes and fill the rest of each track with paper. **Train and read** is the one action: each epoch steps the network, then the strip is read into holes. The result shows precision, recall, F1, and the median length error for truth holes on the loaded book image. Blue on the picture is the network's hole probability. A gold outline is a hole the reader kept.
 
 The fit stays in memory. **Score all cartons** runs that same fit on every tune in the set and lists each F1. It does not write a model file.
+
+**Open gamme…** reads a `.gamme` or the gamme inside an `.instrumentbundle`. The instrument list is the bundles in `data/repository`, or the folder given with `--repository`. An inverted gamme keeps that flag: track 0 is drawn on the other edge of the carton, and the reader uses the same flip. **Save book** writes the holes on the carton, with that gamme, as a `.book`. Edit holes to drag one, to add one on empty paper, or to delete the selected hole.
 
 ## Terminal
 

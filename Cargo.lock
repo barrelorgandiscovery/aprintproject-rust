@@ -249,6 +249,7 @@ dependencies = [
  "clap",
  "eframe",
  "image",
+ "rfd",
  "zip",
 ]
 

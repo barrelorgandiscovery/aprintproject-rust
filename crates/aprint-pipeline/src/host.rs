@@ -34,6 +34,17 @@ pub trait PipelineHost: Send {
     fn active_book(&self) -> Option<Book>;
 
     fn open_book(&mut self, book: Book, instrument: &str) -> Result<OpenOutcome, String>;
+
+    /// Folder of scales and instruments, when this host keeps one.
+    fn repository(&self) -> Option<PathBuf> {
+        None
+    }
+
+    /// Points the host at a repository folder. `None` clears it.
+    fn set_repository(&mut self, root: Option<PathBuf>) -> Result<(), String> {
+        let _ = root;
+        Err("this window does not choose a repository folder".into())
+    }
 }
 
 /// Shared host. Processors lock it for one call, then release it.
@@ -72,6 +83,8 @@ pub struct SessionBinding {
     pub scales: Vec<Scale>,
     pub instruments: Vec<(String, Scale)>,
     pub active_book: Option<Book>,
+    /// When set, scale and instrument lookups use this folder instead of [`Self::scales`].
+    repository: Option<PathBuf>,
     opened: Vec<(Book, String)>,
 }
 
@@ -96,6 +109,12 @@ impl SessionBinding {
 
 impl PipelineHost for SessionBinding {
     fn scale_names(&self) -> Vec<String> {
+        if let Some(root) = &self.repository {
+            return library_scales(root)
+                .into_iter()
+                .map(|scale| scale.name().to_string())
+                .collect();
+        }
         self.scales
             .iter()
             .map(|scale| scale.name().to_string())
@@ -103,6 +122,11 @@ impl PipelineHost for SessionBinding {
     }
 
     fn scale(&self, name: &str) -> Option<Scale> {
+        if let Some(root) = &self.repository {
+            return library_scales(root)
+                .into_iter()
+                .find(|scale| scale.name() == name);
+        }
         self.scales
             .iter()
             .find(|scale| scale.name() == name)
@@ -110,6 +134,12 @@ impl PipelineHost for SessionBinding {
     }
 
     fn instrument_names(&self) -> Vec<String> {
+        if let Some(root) = &self.repository {
+            return library_instruments(root)
+                .into_iter()
+                .map(|(name, _)| name)
+                .collect();
+        }
         self.instruments
             .iter()
             .map(|(name, _)| name.clone())
@@ -117,6 +147,13 @@ impl PipelineHost for SessionBinding {
     }
 
     fn instrument_scale(&self, name: &str) -> Result<Scale, String> {
+        if let Some(root) = &self.repository {
+            return library_instruments(root)
+                .into_iter()
+                .find(|(instrument, _)| instrument == name)
+                .map(|(_, scale)| scale)
+                .ok_or_else(|| format!("instrument {name} not found"));
+        }
         self.instruments
             .iter()
             .find(|(instrument, _)| instrument == name)
@@ -135,6 +172,18 @@ impl PipelineHost for SessionBinding {
     fn open_book(&mut self, book: Book, instrument: &str) -> Result<OpenOutcome, String> {
         self.opened.push((book, instrument.to_string()));
         Ok(OpenOutcome::Shown)
+    }
+
+    fn repository(&self) -> Option<PathBuf> {
+        self.repository.clone()
+    }
+
+    fn set_repository(&mut self, root: Option<PathBuf>) -> Result<(), String> {
+        if let Some(path) = &root {
+            accept_repository(path)?;
+        }
+        self.repository = root;
+        Ok(())
     }
 }
 
@@ -160,31 +209,48 @@ impl FolderHost {
 
 impl PipelineHost for FolderHost {
     fn scale_names(&self) -> Vec<String> {
-        self.library_scales()
-            .into_iter()
-            .map(|scale| scale.name().to_string())
-            .collect()
+        self.root
+            .as_ref()
+            .map(|root| {
+                library_scales(root)
+                    .into_iter()
+                    .map(|scale| scale.name().to_string())
+                    .collect()
+            })
+            .unwrap_or_default()
     }
 
     fn scale(&self, name: &str) -> Option<Scale> {
-        self.library_scales()
-            .into_iter()
-            .find(|scale| scale.name() == name)
+        self.root.as_ref().and_then(|root| {
+            library_scales(root)
+                .into_iter()
+                .find(|scale| scale.name() == name)
+        })
     }
 
     fn instrument_names(&self) -> Vec<String> {
-        self.library_instruments()
-            .into_iter()
-            .map(|(name, _)| name)
-            .collect()
+        self.root
+            .as_ref()
+            .map(|root| {
+                library_instruments(root)
+                    .into_iter()
+                    .map(|(name, _)| name)
+                    .collect()
+            })
+            .unwrap_or_default()
     }
 
     fn instrument_scale(&self, name: &str) -> Result<Scale, String> {
-        self.library_instruments()
-            .into_iter()
-            .find(|(instrument, _)| instrument == name)
-            .map(|(_, scale)| scale)
+        self.root
+            .as_ref()
             .ok_or_else(|| format!("instrument {name} not found"))
+            .and_then(|root| {
+                library_instruments(root)
+                    .into_iter()
+                    .find(|(instrument, _)| instrument == name)
+                    .map(|(_, scale)| scale)
+                    .ok_or_else(|| format!("instrument {name} not found"))
+            })
     }
 
     fn read_book(&self, path: &Path) -> Result<Book, String> {
@@ -199,31 +265,42 @@ impl PipelineHost for FolderHost {
         self.opened.push((book, instrument.to_string()));
         Ok(OpenOutcome::Stored)
     }
+
+    fn repository(&self) -> Option<PathBuf> {
+        self.root.clone()
+    }
+
+    fn set_repository(&mut self, root: Option<PathBuf>) -> Result<(), String> {
+        if let Some(path) = &root {
+            accept_repository(path)?;
+        }
+        self.root = root;
+        Ok(())
+    }
 }
 
-impl FolderHost {
-    fn library_scales(&self) -> Vec<Scale> {
-        let Some(root) = self.root.as_ref() else {
-            return Vec::new();
-        };
-        let Ok(library) = aprint_repository::Library::read(root) else {
-            return Vec::new();
-        };
-        library.scales().unwrap_or_default()
+fn accept_repository(root: &Path) -> Result<(), String> {
+    if !root.is_dir() {
+        return Err(format!("{} is not a directory", root.display()));
     }
+    let library = aprint_repository::Library::read(root).map_err(|err| err.to_string())?;
+    library.scales().map_err(|err| err.to_string())?;
+    Ok(())
+}
 
-    fn library_instruments(&self) -> Vec<(String, Scale)> {
-        let Some(root) = self.root.as_ref() else {
-            return Vec::new();
-        };
-        let Ok(library) = aprint_repository::Library::read(root) else {
-            return Vec::new();
-        };
-        library
-            .instruments()
-            .unwrap_or_default()
-            .into_iter()
-            .map(|installed| (installed.instrument.name, installed.instrument.scale))
-            .collect()
-    }
+fn library_scales(root: &Path) -> Vec<Scale> {
+    aprint_repository::Library::read(root)
+        .ok()
+        .and_then(|library| library.scales().ok())
+        .unwrap_or_default()
+}
+
+fn library_instruments(root: &Path) -> Vec<(String, Scale)> {
+    aprint_repository::Library::read(root)
+        .ok()
+        .and_then(|library| library.instruments().ok())
+        .unwrap_or_default()
+        .into_iter()
+        .map(|installed| (installed.instrument.name, installed.instrument.scale))
+        .collect()
 }

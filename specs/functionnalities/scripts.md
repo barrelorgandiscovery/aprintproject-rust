@@ -61,6 +61,8 @@ The console is a dock at the bottom, titled Execution Console, with a Clear butt
 
 **MIDI file.** Label `Midi File Reading`. The required input is a file. The output, Events, is the events the studio’s MIDI reader returns for that file. The block does not choose an instrument and does not open a window.
 
+The model editor has a repository row above the graph. Type a folder path or browse; that folder’s scales are the ones a concentrator or a distributor can use. Leave the row empty to keep the scales the application already supplies.
+
 **Concentrator.** Label `Concentrator`, or `Concentrator-{scale name}` once a scale is chosen. The scale is picked from the library. One optional input per track, labeled `Track {n} {track name}`, with `n` starting at 1. The output, Virtual Book, is the holes collected from those inputs. Each hole’s track is the input’s place on the scale, starting at 0, and its start and length are the note’s start and length, in the same microseconds as a book. An input with nothing on it adds no holes. The block does not open a window.
 
 **Distributor.** Label `Distributor`, or `Distributor-{scale name}` once a scale is chosen. The required input, Virtual Book, accepts a book or a list of holes. One optional output per track, labeled `Track {n}-{track name}`, with `n` starting at 1. Each output carries that track’s holes. A hole whose track is outside the scale is not placed on an output.
@@ -69,7 +71,7 @@ The console is a dock at the bottom, titled Execution Console, with a Clear butt
 
 **Open a book.** Label `Open VirtualBook in Frame`. One input, a book or a list of holes. The configuration is an instrument name, chosen from the library. An empty name fails the check with `no instrument selected`. Running loads that instrument, builds a new book on its scale from the holes, and opens it in a new book window. Events on an incoming book are not copied. A missing instrument fails the block with `instrument {name} not found`. Nothing on the input opens no window.
 
-**Terminal.** A named value. The configuration is a name, a type, whether it is an entry, and the value. The types are text, an integer, a decimal, yes or no, a scale, a book, a file, and a list of holes. An entry has an output and supplies its value. An output has an input, keeps what arrives, and its label shows the name and the first 20 characters of the value.
+**Terminal.** A named value. The configuration is a name, a type, whether it is an entry, and the value. The types are text, an integer, a decimal, yes or no, a scale, a book, a file, and a list of holes. An entry has an output and supplies its value. An output has an input, keeps what arrives, and its label shows the name and the first 20 characters of the value. A file value is a path: it can be typed, or Browse… picks a file and writes that file’s full path into the field. A book value is the same, limited to `.book` files. Run reads that file and the entry supplies the book. An empty path supplies nothing. A path that cannot be read fails the block.
 
 **Script.** Label taken from the script, otherwise `Script Box`. Double-click opens an editor. Its File menu can fill a basic template, or import a `.scriptbox` file. The script names its own ports and returns the outputs by name. Text it prints goes to the execution console. A script that does not compile does not run.
 
