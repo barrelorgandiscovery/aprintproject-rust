@@ -1699,7 +1699,7 @@ impl StudioApp {
             .map(|app| app.title())
             .unwrap_or_default();
         egui::Window::new(title)
-            .default_size([1100.0, 760.0])
+            .default_size([1520.0, 980.0])
             .open(&mut open)
             .show(ctx, |ui| {
                 if let Some(app) = &mut self.recognition {

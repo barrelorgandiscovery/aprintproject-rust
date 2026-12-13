@@ -1,8 +1,9 @@
 //! A small pixel network trained by backpropagation on painted labels.
 //!
-//! Each labelled pixel is a hole or paper. Local grey features feed one hidden
-//! layer. The fit is binary cross-entropy. Inference writes a 0–255 image the
-//! column reader already understands: bright means hole.
+//! Each labelled pixel is a hole or paper. The 5 by 5 window of grey around
+//! that pixel feeds one hidden layer. Weights and the forward pass are `f32`.
+//! The fit is binary cross-entropy. Inference writes a 0–255 image the column
+//! reader already understands: bright means hole.
 
 use anyhow::{bail, Result};
 use aprint_kernel::{band_rows, track_band_percent, BandKind, Hole, Scale};
@@ -14,8 +15,10 @@ pub const LABEL_PAPER: u8 = 1;
 /// Hole class. Drawn green in the trainer.
 pub const LABEL_HOLE: u8 = 2;
 
-const FEATURES: usize = 5;
-const HIDDEN: usize = 8;
+/// Side of the grey window read at each pixel.
+const WINDOW: i32 = 5;
+const FEATURES: usize = (WINDOW * WINDOW) as usize;
+const HIDDEN: usize = 16;
 
 /// How many labelled pixels of each class one fit may use.
 #[derive(Clone, Debug)]
@@ -36,28 +39,28 @@ impl Default for TrainConfig {
 /// Weights of the pixel network.
 #[derive(Clone, Debug)]
 pub struct PixelModel {
-    w1: [f64; HIDDEN * FEATURES],
-    b1: [f64; HIDDEN],
-    w2: [f64; HIDDEN],
-    b2: f64,
+    w1: [f32; HIDDEN * FEATURES],
+    b1: [f32; HIDDEN],
+    w2: [f32; HIDDEN],
+    b2: f32,
     /// Mean of each feature on the labelled pixels.
-    mean: [f64; FEATURES],
+    mean: [f32; FEATURES],
     /// One over the standard deviation. A flat feature stays unscaled.
-    inv_scale: [f64; FEATURES],
+    inv_scale: [f32; FEATURES],
 }
 
 impl PixelModel {
     fn new(seed: u64) -> Self {
         let mut rng = SplitMix::new(seed);
-        let scale = (2.0 / FEATURES as f64).sqrt();
+        let scale = (2.0 / FEATURES as f32).sqrt();
         let mut w1 = [0.0; HIDDEN * FEATURES];
         for weight in &mut w1 {
-            *weight = (rng.unit() * 2.0 - 1.0) * scale;
+            *weight = (rng.unit() as f32 * 2.0 - 1.0) * scale;
         }
         let mut w2 = [0.0; HIDDEN];
-        let out_scale = (2.0 / HIDDEN as f64).sqrt();
+        let out_scale = (2.0 / HIDDEN as f32).sqrt();
         for weight in &mut w2 {
-            *weight = (rng.unit() * 2.0 - 1.0) * out_scale;
+            *weight = (rng.unit() as f32 * 2.0 - 1.0) * out_scale;
         }
         Self {
             w1,
@@ -71,11 +74,15 @@ impl PixelModel {
 
     /// Hole probability at one pixel, from 0 to 1.
     pub fn probability_at(&self, gray: &[u8], width: u32, height: u32, x: u32, y: u32) -> f64 {
+        f64::from(self.probability_f32(gray, width, height, x, y))
+    }
+
+    fn probability_f32(&self, gray: &[u8], width: u32, height: u32, x: u32, y: u32) -> f32 {
         let features = self.normalize(features_at(gray, width, height, x, y));
         forward(self, &features).p
     }
 
-    fn normalize(&self, raw: [f64; FEATURES]) -> [f64; FEATURES] {
+    fn normalize(&self, raw: [f32; FEATURES]) -> [f32; FEATURES] {
         let mut out = raw;
         for index in 0..FEATURES {
             out[index] = (raw[index] - self.mean[index]) * self.inv_scale[index];
@@ -94,7 +101,7 @@ impl PixelModel {
         let mut out = vec![0u8; pixels];
         for y in 0..height {
             for x in 0..width {
-                let p = self.probability_at(gray, width, height, x, y);
+                let p = self.probability_f32(gray, width, height, x, y);
                 out[(y * width + x) as usize] = (p * 255.0).round().clamp(0.0, 255.0) as u8;
             }
         }
@@ -103,12 +110,12 @@ impl PixelModel {
 }
 
 struct Activations {
-    h: [f64; HIDDEN],
-    p: f64,
+    h: [f32; HIDDEN],
+    p: f32,
 }
 
 #[allow(clippy::needless_range_loop)]
-fn forward(model: &PixelModel, x: &[f64; FEATURES]) -> Activations {
+fn forward(model: &PixelModel, x: &[f32; FEATURES]) -> Activations {
     let mut h = [0.0; HIDDEN];
     for hidden in 0..HIDDEN {
         let mut sum = model.b1[hidden];
@@ -128,7 +135,7 @@ fn forward(model: &PixelModel, x: &[f64; FEATURES]) -> Activations {
     }
 }
 
-fn sigmoid(z: f64) -> f64 {
+fn sigmoid(z: f32) -> f32 {
     let z = z.clamp(-30.0, 30.0);
     if z >= 0.0 {
         let e = (-z).exp();
@@ -146,13 +153,13 @@ pub struct Trainer {
     samples: Vec<Sample>,
     hole_samples: usize,
     paper_samples: usize,
-    initial_loss: f64,
+    initial_loss: f32,
 }
 
 #[derive(Debug)]
 struct Sample {
-    x: [f64; FEATURES],
-    y: f64,
+    x: [f32; FEATURES],
+    y: f32,
 }
 
 impl Trainer {
@@ -215,7 +222,7 @@ impl Trainer {
     }
 
     pub fn initial_loss(&self) -> f64 {
-        self.initial_loss
+        f64::from(self.initial_loss)
     }
 
     pub fn hole_samples(&self) -> usize {
@@ -229,15 +236,16 @@ impl Trainer {
     /// One epoch of mean-gradient descent. Returns the mean loss after the step.
     #[allow(clippy::needless_range_loop)]
     pub fn step(&mut self, learning_rate: f64) -> f64 {
-        let n = self.samples.len() as f64;
+        let learning_rate = learning_rate as f32;
+        let n = self.samples.len() as f32;
         if n == 0.0 || !learning_rate.is_finite() {
-            return self.initial_loss;
+            return f64::from(self.initial_loss);
         }
         let mut gw1 = [0.0; HIDDEN * FEATURES];
         let mut gb1 = [0.0; HIDDEN];
         let mut gw2 = [0.0; HIDDEN];
         let mut gb2 = 0.0;
-        let mut loss = 0.0;
+        let mut loss = 0.0f32;
         for sample in &self.samples {
             let act = forward(&self.model, &sample.x);
             loss += bce(act.p, sample.y);
@@ -264,7 +272,7 @@ impl Trainer {
             }
         }
         self.model.b2 -= scale * gb2;
-        loss / n
+        f64::from(loss / n)
     }
 
     pub fn into_model(self) -> PixelModel {
@@ -272,7 +280,7 @@ impl Trainer {
     }
 }
 
-fn push_samples(samples: &mut Vec<Sample>, gray: &[u8], width: u32, indexes: &[usize], y: f64) {
+fn push_samples(samples: &mut Vec<Sample>, gray: &[u8], width: u32, indexes: &[usize], y: f32) {
     let height = if width == 0 {
         0
     } else {
@@ -288,8 +296,8 @@ fn push_samples(samples: &mut Vec<Sample>, gray: &[u8], width: u32, indexes: &[u
     }
 }
 
-fn feature_scale(samples: &[Sample]) -> ([f64; FEATURES], [f64; FEATURES]) {
-    let n = samples.len() as f64;
+fn feature_scale(samples: &[Sample]) -> ([f32; FEATURES], [f32; FEATURES]) {
+    let n = samples.len() as f32;
     if n == 0.0 {
         return ([0.0; FEATURES], [1.0; FEATURES]);
     }
@@ -319,46 +327,43 @@ fn feature_scale(samples: &[Sample]) -> ([f64; FEATURES], [f64; FEATURES]) {
     (mean, inv_scale)
 }
 
-fn mean_loss(model: &PixelModel, samples: &[Sample]) -> f64 {
+fn mean_loss(model: &PixelModel, samples: &[Sample]) -> f32 {
     if samples.is_empty() {
         return 0.0;
     }
-    let total: f64 = samples
+    let total: f32 = samples
         .iter()
         .map(|sample| bce(forward(model, &sample.x).p, sample.y))
         .sum();
-    total / samples.len() as f64
+    total / samples.len() as f32
 }
 
-fn bce(p: f64, y: f64) -> f64 {
+fn bce(p: f32, y: f32) -> f32 {
     let p = p.clamp(1e-7, 1.0 - 1e-7);
     -(y * p.ln() + (1.0 - y) * (1.0 - p).ln())
 }
 
-/// Centre grey, neighbourhood mean, horizontal and vertical change, and contrast.
-fn features_at(gray: &[u8], width: u32, height: u32, x: u32, y: u32) -> [f64; FEATURES] {
-    let center = luma(gray, width, height, x as i32, y as i32);
-    let left = luma(gray, width, height, x as i32 - 1, y as i32);
-    let right = luma(gray, width, height, x as i32 + 1, y as i32);
-    let up = luma(gray, width, height, x as i32, y as i32 - 1);
-    let down = luma(gray, width, height, x as i32, y as i32 + 1);
-    let mut sum = 0.0;
-    for dy in -1..=1 {
-        for dx in -1..=1 {
-            sum += luma(gray, width, height, x as i32 + dx, y as i32 + dy);
+/// Grey samples in the 5 by 5 window, row by row. The centre pixel is the middle sample.
+fn features_at(gray: &[u8], width: u32, height: u32, x: u32, y: u32) -> [f32; FEATURES] {
+    let radius = WINDOW / 2;
+    let mut out = [0.0; FEATURES];
+    let mut index = 0;
+    for dy in -radius..=radius {
+        for dx in -radius..=radius {
+            out[index] = luma(gray, width, height, x as i32 + dx, y as i32 + dy);
+            index += 1;
         }
     }
-    let mean = sum / 9.0;
-    [center, mean, right - left, down - up, center - mean]
+    out
 }
 
-fn luma(gray: &[u8], width: u32, height: u32, x: i32, y: i32) -> f64 {
+fn luma(gray: &[u8], width: u32, height: u32, x: i32, y: i32) -> f32 {
     if width == 0 || height == 0 {
         return 0.0;
     }
     let x = x.clamp(0, width as i32 - 1) as u32;
     let y = y.clamp(0, height as i32 - 1) as u32;
-    f64::from(gray[(y * width + x) as usize]) / 255.0
+    f32::from(gray[(y * width + x) as usize]) / 255.0
 }
 
 /// Paper pixels and hole pixels.

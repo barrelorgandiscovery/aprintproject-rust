@@ -664,7 +664,7 @@ catalog! {
     recog_save: { en: "Save book", fr: "Enregistrer le livre", nl: "Boek opslaan", de: "Buch speichern" }
     recog_nothing_undo: { en: "Nothing to undo.", fr: "Rien à annuler.", nl: "Niets om ongedaan te maken.", de: "Nichts rückgängig zu machen." }
     recog_train: { en: "Train", fr: "Apprendre", nl: "Trainen", de: "Trainieren" }
-    recog_train_hint: { en: "Fits the network on the labels anywhere on the strip, then reads the whole strip.", fr: "Ajuste le réseau sur les étiquettes de toute la bande, puis lit toute la bande.", nl: "Past het netwerk op de labels van de hele strook, en leest daarna de hele strook.", de: "Passt das Netz an die Markierungen der ganzen Streifen an und liest dann den ganzen Streifen." }
+    recog_train_hint: { en: "Each pixel is a 5 by 5 window. The fit uses the labels anywhere on the strip, then reads the whole strip.", fr: "Chaque pixel est une fenêtre de 5 par 5. L'ajustement utilise les étiquettes de toute la bande, puis lit toute la bande.", nl: "Elke pixel is een venster van 5 bij 5. De passing gebruikt de labels van de hele strook, en leest daarna de hele strook.", de: "Jedes Pixel ist ein Fenster von 5 mal 5. Die Anpassung nutzt die Markierungen des ganzen Streifens und liest dann den ganzen Streifen." }
     recog_need_labels: { en: "Paint a hole label and a paper label first.", fr: "Peignez d'abord une étiquette de trou et une étiquette de papier.", nl: "Schilder eerst een gatlabel en een papierlabel.", de: "Malen Sie zuerst eine Loch- und eine Papiermarkierung." }
     recog_epochs: { en: "Epochs", fr: "Époques", nl: "Epochs", de: "Epochen" }
     recog_rate: { en: "Learning rate", fr: "Taux d'apprentissage", nl: "Leersnelheid", de: "Lernrate" }

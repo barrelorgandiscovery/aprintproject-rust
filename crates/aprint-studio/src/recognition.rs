@@ -103,7 +103,7 @@ pub fn run(launch: Launch) -> eframe::Result<()> {
     let title = app.title();
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_inner_size([1280.0, 800.0])
+            .with_inner_size([1520.0, 980.0])
             .with_title(&title),
         renderer: eframe::Renderer::Wgpu,
         wgpu_options: eframe::egui_wgpu::WgpuConfiguration {
@@ -1112,10 +1112,10 @@ impl TrainerApp {
         self.label_section(ui);
         ui.add_space(f32::from(theme::SPACE_LG));
         self.train_section(ui);
+        ui.add_space(f32::from(theme::SPACE_SM));
+        self.result_section(ui);
         ui.add_space(f32::from(theme::SPACE_LG));
         self.book_section(ui);
-        ui.add_space(f32::from(theme::SPACE_LG));
-        self.result_section(ui);
     }
 
     fn picture_section(&mut self, ui: &mut egui::Ui) {
@@ -1534,71 +1534,76 @@ impl TrainerApp {
                         ui.label(i18n::t().recog_stale);
                         ui.add_space(f32::from(theme::SPACE_SM));
                     }
-                    if let Some(score) = &self.score {
-                        ui.label(
-                            egui::RichText::new(i18n::fill(
-                                i18n::t().recog_f1,
-                                &[("value", &format!("{:.2}", score.f1))],
-                            ))
-                            .strong(),
-                        );
-                        let precision = format!("{:.2}", score.precision);
-                        let recall = format!("{:.2}", score.recall);
-                        let matched = i18n::fill(
-                            i18n::t().recog_of,
-                            &[
-                                ("matched", &score.matched.to_string()),
-                                ("truth", &score.truth.to_string()),
-                            ],
-                        );
-                        let length = match score.median_abs_mm {
-                            Some(mm) => format!("{mm:.2} mm"),
-                            None => "—".into(),
-                        };
-                        egui::Grid::new("score").num_columns(2).show(ui, |ui| {
-                            ui.label(i18n::t().recog_precision);
-                            ui.label(precision);
-                            ui.end_row();
-                            ui.label(i18n::t().recog_recall);
-                            ui.label(recall);
-                            ui.end_row();
-                            ui.label(i18n::t().recog_matched);
-                            ui.label(matched);
-                            ui.end_row();
-                            ui.label(i18n::t().recog_median);
-                            ui.label(length);
-                            ui.end_row();
+                    ui.horizontal_top(|ui| {
+                        ui.vertical(|ui| {
+                            if let Some(score) = &self.score {
+                                ui.label(
+                                    egui::RichText::new(i18n::fill(
+                                        i18n::t().recog_f1,
+                                        &[("value", &format!("{:.2}", score.f1))],
+                                    ))
+                                    .strong(),
+                                );
+                                let precision = format!("{:.2}", score.precision);
+                                let recall = format!("{:.2}", score.recall);
+                                let matched = i18n::fill(
+                                    i18n::t().recog_of,
+                                    &[
+                                        ("matched", &score.matched.to_string()),
+                                        ("truth", &score.truth.to_string()),
+                                    ],
+                                );
+                                let length = match score.median_abs_mm {
+                                    Some(mm) => format!("{mm:.2} mm"),
+                                    None => "—".into(),
+                                };
+                                egui::Grid::new("score").num_columns(2).show(ui, |ui| {
+                                    ui.label(i18n::t().recog_precision);
+                                    ui.label(precision);
+                                    ui.end_row();
+                                    ui.label(i18n::t().recog_recall);
+                                    ui.label(recall);
+                                    ui.end_row();
+                                    ui.label(i18n::t().recog_matched);
+                                    ui.label(matched);
+                                    ui.end_row();
+                                    ui.label(i18n::t().recog_median);
+                                    ui.label(length);
+                                    ui.end_row();
+                                });
+                            } else if self.recognition.is_some() {
+                                ui.label(i18n::t().recog_no_truth);
+                            }
+                            if let Some(recognition) = &self.recognition {
+                                ui.label(i18n::fill(
+                                    i18n::t().recog_found_kept,
+                                    &[
+                                        ("found", &recognition.found.len().to_string()),
+                                        ("kept", &recognition.kept.len().to_string()),
+                                    ],
+                                ));
+                            }
                         });
-                    } else if self.recognition.is_some() {
-                        ui.label(i18n::t().recog_no_truth);
-                    }
-                    if let Some(recognition) = &self.recognition {
-                        ui.label(i18n::fill(
-                            i18n::t().recog_found_kept,
-                            &[
-                                ("found", &recognition.found.len().to_string()),
-                                ("kept", &recognition.kept.len().to_string()),
-                            ],
-                        ));
-                    }
-                    if let Some(fit) = &self.fit {
-                        ui.add_space(f32::from(theme::SPACE_SM));
-                        ui.label(i18n::fill(
-                            i18n::t().recog_loss,
-                            &[
-                                ("start", &format!("{:.3}", fit.loss_start)),
-                                ("end", &format!("{:.3}", fit.loss_end)),
-                            ],
-                        ));
-                        ui.label(i18n::fill(
-                            i18n::t().recog_fit_pixels,
-                            &[
-                                ("holes", &fit.hole_samples.to_string()),
-                                ("paper", &fit.paper_samples.to_string()),
-                            ],
-                        ));
-                        loss_plot(ui, &fit.losses);
-                    }
+                        if let Some(fit) = &self.fit {
+                            ui.vertical(|ui| {
+                                ui.label(i18n::fill(
+                                    i18n::t().recog_loss,
+                                    &[
+                                        ("start", &format!("{:.3}", fit.loss_start)),
+                                        ("end", &format!("{:.3}", fit.loss_end)),
+                                    ],
+                                ));
+                                ui.label(i18n::fill(
+                                    i18n::t().recog_fit_pixels,
+                                    &[
+                                        ("holes", &fit.hole_samples.to_string()),
+                                        ("paper", &fit.paper_samples.to_string()),
+                                    ],
+                                ));
+                                loss_plot(ui, &fit.losses);
+                            });
+                        }
+                    });
                 }
                 ui.add_space(f32::from(theme::SPACE_MD));
                 let can_score = self.model.is_some() && self.idle();
@@ -2220,7 +2225,7 @@ impl TrainerApp {
         };
         ui.horizontal(|ui| {
             ui.vertical(|ui| {
-                ui.set_width(320.0);
+                ui.set_width(480.0);
                 ui.set_height(height);
                 egui::ScrollArea::vertical()
                     .id_salt("recog-side")
@@ -2363,7 +2368,7 @@ fn mix(base: u8, ink: u8, t: f32) -> u8 {
 
 fn loss_plot(ui: &mut egui::Ui, losses: &[f64]) {
     let (rect, _) =
-        ui.allocate_exact_size(egui::vec2(ui.available_width(), 48.0), egui::Sense::hover());
+        ui.allocate_exact_size(egui::vec2(ui.available_width(), 96.0), egui::Sense::hover());
     ui.painter().rect_stroke(
         rect,
         2.0,
