@@ -6,7 +6,8 @@ use std::io::Cursor;
 /// Renders `book` to a stereo 16-bit WAV at 44100 Hz and returns the file bytes.
 ///
 /// No output device is opened. `soundfont` is optional SoundFont 2 data. When it
-/// is absent, notes are sines and percussion is a short noise burst. The file
+/// is absent, notes are sines and percussion is a short noise burst. A
+/// percussion code with no sample in the font uses that same noise. The file
 /// lasts until the last hole, rounded up by at most one render block.
 pub fn render_wav(book: &Book, soundfont: Option<&[u8]>) -> Result<Vec<u8>, PlayError> {
     let pcm = render_interleaved(book, soundfont, TimeUs(0))?;

@@ -155,7 +155,7 @@ impl InstrumentEditor {
     /// [`InstrumentWindow::Standalone`] puts Language on the right of this menu bar.
     pub fn ui(&mut self, ui: &mut egui::Ui, window: InstrumentWindow) {
         self.menu_bar(ui, window);
-        self.toolbar(ui);
+        self.file_status(ui);
         ui.add_space(f32::from(crate::theme::SPACE_LG));
         let text = crate::i18n::t();
         editor_ui::tab_bar(ui, |tabs| {
@@ -197,72 +197,54 @@ impl InstrumentEditor {
         } else {
             text.file_save
         };
-        egui::menu::bar(ui, |ui| {
-            ui.menu_button(text.menu_file, |ui| {
-                if editor_ui::command_button(ui, icons::BUNDLE, text.open)
-                    .on_hover_text(open_hover(self.dirty, text))
-                    .clicked()
-                {
-                    open = true;
-                    ui.close_menu();
-                }
-                let label = icons::labeled(ui, icons::SAVE, save_label);
-                if ui
-                    .add_enabled(can_save, egui::Button::new(label))
-                    .on_hover_text(save_hover(self.path.is_none(), self.dirty, text))
-                    .clicked()
-                {
-                    save = true;
-                    ui.close_menu();
-                }
-                if editor_ui::command_button(ui, icons::SAVE_AS, text.save_as)
-                    .on_hover_text(text.hover_save_as)
-                    .clicked()
-                {
-                    save_as = true;
-                    ui.close_menu();
-                }
-            });
-            if window == InstrumentWindow::Standalone {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    crate::i18n::language_menu(ui);
-                });
-            }
+        egui::MenuBar::new().ui(ui, |ui| {
+            egui::Sides::new().show(
+                ui,
+                |ui| {
+                    ui.menu_button(text.menu_file, |ui| {
+                        if editor_ui::command_button(ui, icons::BUNDLE, text.open)
+                            .on_hover_text(open_hover(self.dirty, text))
+                            .clicked()
+                        {
+                            open = true;
+                        }
+                        let label = icons::labeled(ui, icons::SAVE, save_label);
+                        if ui
+                            .add_enabled(can_save, egui::Button::new(label))
+                            .on_hover_text(save_hover(self.path.is_none(), self.dirty, text))
+                            .clicked()
+                        {
+                            save = true;
+                        }
+                        if editor_ui::command_button(ui, icons::SAVE_AS, text.save_as)
+                            .on_hover_text(text.hover_save_as)
+                            .clicked()
+                        {
+                            save_as = true;
+                        }
+                    });
+                },
+                |ui| {
+                    if window == InstrumentWindow::Standalone {
+                        crate::i18n::language_menu(ui);
+                    }
+                },
+            );
         });
         self.apply_file_action(open, save, save_as);
     }
 
-    fn toolbar(&mut self, ui: &mut egui::Ui) {
-        let mut open = false;
-        let mut save = false;
-        let mut save_as = false;
-        let can_save = self.dirty || self.path.is_none();
+    /// Saved or unsaved, then the path. Open, Save, and Save as live in File.
+    fn file_status(&self, ui: &mut egui::Ui) {
+        if !self.dirty && self.path.is_none() {
+            return;
+        }
         let text = crate::i18n::t();
-        ui.horizontal(|ui| {
-            open = editor_ui::command_button(ui, icons::BUNDLE, text.open)
-                .on_hover_text(open_hover(self.dirty, text))
-                .clicked();
-            save = editor_ui::primary_command(
-                ui,
-                can_save,
-                icons::SAVE,
-                if self.path.is_none() {
-                    text.save_ellipsis
-                } else {
-                    text.file_save
-                },
-            )
-            .on_hover_text(save_hover(self.path.is_none(), self.dirty, text))
-            .clicked();
-            save_as = editor_ui::command_button(ui, icons::SAVE_AS, text.save_as)
-                .on_hover_text(text.hover_save_as)
-                .clicked();
-            if self.dirty {
-                ui.colored_label(ui.visuals().warn_fg_color, text.unsaved_changes);
-            } else if self.path.is_some() {
-                ui.weak(text.saved_word);
-            }
-        });
+        if self.dirty {
+            ui.colored_label(ui.visuals().warn_fg_color, text.unsaved_changes);
+        } else {
+            ui.weak(text.saved_word);
+        }
         if let Some(path) = &self.path {
             ui.label(
                 egui::RichText::new(path.display().to_string())
@@ -270,7 +252,6 @@ impl InstrumentEditor {
                     .weak(),
             );
         }
-        self.apply_file_action(open, save, save_as);
     }
 
     fn apply_file_action(&mut self, open: bool, save: bool, save_as: bool) {
@@ -550,7 +531,11 @@ impl InstrumentEditor {
         if width > available + 1.0 {
             egui::ScrollArea::horizontal()
                 .id_salt("sound-piano")
-                .drag_to_scroll(false)
+                .scroll_source(egui::scroll_area::ScrollSource {
+                    // Dragging a key marks a note. Scrolling stays on the bar and the wheel.
+                    drag: egui::scroll_area::DragScroll::Never,
+                    ..Default::default()
+                })
                 .show(ui, draw);
         } else {
             draw(ui);
@@ -1062,75 +1047,33 @@ impl InstrumentEditor {
     }
 
     fn scripts_page(&mut self, ui: &mut egui::Ui) {
+        let text = crate::i18n::t();
         if self.document.scripts.is_empty() {
-            editor_ui::hint_line(ui, crate::i18n::t().no_scripts);
+            editor_ui::hint_line(ui, text.no_scripts);
         }
         let mut remove = None;
         let count = self.document.scripts.len();
-        editor_ui::columns_for(ui, 420.0, count, |ui, index| {
+        for index in 0..count {
+            if index > 0 {
+                ui.add_space(f32::from(crate::theme::SPACE_LG));
+            }
             ui.push_id(index, |ui| {
-                let title = {
-                    let name = self.document.scripts[index].name.trim();
-                    let text = crate::i18n::t();
-                    if name.is_empty() {
-                        text.script_fallback.to_string()
-                    } else {
-                        name.to_string()
-                    }
-                };
-                let text = crate::i18n::t();
+                let title = script_title(&self.document.scripts[index].name);
                 editor_ui::section(ui, &title, text.script_hint, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label(text.name);
-                        if ui
-                            .add(
-                                egui::TextEdit::singleline(&mut self.document.scripts[index].name)
-                                    .desired_width(ui.available_width()),
-                            )
-                            .changed()
-                        {
-                            self.touch();
-                        }
-                        let mut kind = self.document.scripts[index].kind;
-                        egui::ComboBox::from_id_salt("script-kind")
-                            .selected_text(script_kind_label(kind))
-                            .show_ui(ui, |ui| {
-                                ui.selectable_value(&mut kind, ScriptKind::Import, text.import);
-                                ui.selectable_value(&mut kind, ScriptKind::Export, text.export);
-                            });
-                        if kind != self.document.scripts[index].kind {
-                            self.document.scripts[index].kind = kind;
-                            self.touch();
-                        }
-                    });
-                    ui.label(text.script_body);
-                    if egui::TextEdit::multiline(&mut self.document.scripts[index].content)
-                        .desired_rows(6)
-                        .desired_width(ui.available_width())
-                        .show(ui)
-                        .response
-                        .changed()
-                    {
-                        self.touch();
-                    }
-                    ui.add_space(4.0);
-                    if ui
-                        .button(text.remove_script)
-                        .on_hover_text(text.remove_script_hover)
-                        .clicked()
-                    {
+                    if self.script_fields(ui, index) {
                         remove = Some(index);
                     }
                 });
             });
-            ui.add_space(f32::from(crate::theme::SPACE_SM));
-        });
+        }
         if let Some(index) = remove {
             self.document.scripts.remove(index);
             self.touch();
         }
-        let text = crate::i18n::t();
-        ui.horizontal(|ui| {
+        if count > 0 {
+            ui.add_space(f32::from(crate::theme::SPACE_LG));
+        }
+        ui.horizontal_wrapped(|ui| {
             if ui
                 .button(text.add_import_script)
                 .on_hover_text(text.add_import_hover)
@@ -1156,6 +1099,45 @@ impl InstrumentEditor {
                 self.touch();
             }
         });
+    }
+
+    /// Name, how the script is used, then the source. Remove sits under that.
+    fn script_fields(&mut self, ui: &mut egui::Ui, index: usize) -> bool {
+        let text = crate::i18n::t();
+        tight_field(ui, text.name, |ui| {
+            if ui
+                .add(
+                    egui::TextEdit::singleline(&mut self.document.scripts[index].name)
+                        .clip_text(true)
+                        .desired_width(ui.available_width()),
+                )
+                .changed()
+            {
+                self.touch();
+            }
+        });
+        tight_field(ui, text.script_use, |ui| {
+            let mut kind = self.document.scripts[index].kind;
+            egui::ComboBox::from_id_salt("script-kind")
+                .selected_text(script_kind_label(kind))
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(&mut kind, ScriptKind::Import, text.import);
+                    ui.selectable_value(&mut kind, ScriptKind::Export, text.export);
+                });
+            if kind != self.document.scripts[index].kind {
+                self.document.scripts[index].kind = kind;
+                self.touch();
+            }
+        });
+        tight_field(ui, text.script_body, |ui| {
+            if script_source(ui, &mut self.document.scripts[index].content) {
+                self.touch();
+            }
+        });
+        ui.add_space(f32::from(crate::theme::SPACE_MD));
+        editor_ui::danger_button(ui, text.remove_script)
+            .on_hover_text(text.remove_script_hover)
+            .clicked()
     }
 
     fn select_sample(&mut self, index: Option<usize>) {
@@ -1854,12 +1836,81 @@ fn sample_color(index: usize) -> egui::Color32 {
     COLORS[index % COLORS.len()]
 }
 
+fn script_title(name: &str) -> String {
+    let name = name.trim();
+    if name.is_empty() {
+        crate::i18n::t().script_fallback.to_string()
+    } else {
+        name.to_string()
+    }
+}
+
 fn script_kind_label(kind: ScriptKind) -> &'static str {
     let text = crate::i18n::t();
     match kind {
         ScriptKind::Import => text.import,
         ScriptKind::Export => text.export,
     }
+}
+
+/// A label and its control, closer than the gap between fields.
+fn tight_field(ui: &mut egui::Ui, label: &str, body: impl FnOnce(&mut egui::Ui)) {
+    ui.scope(|ui| {
+        ui.spacing_mut().item_spacing.y = f32::from(crate::theme::SPACE_XS);
+        ui.label(label);
+        body(ui);
+    });
+}
+
+/// Rows kept on screen. A longer script scrolls inside the box.
+const SCRIPT_VIEW_ROWS: f32 = 16.0;
+/// Shortest the source field gets, so an empty script is still a place to type.
+const SCRIPT_MIN_ROWS: usize = 10;
+
+/// Monospace source. Lines stay intact and scroll inside the box, so a long
+/// mapping cannot push the page wider than the window.
+fn script_source(ui: &mut egui::Ui, content: &mut String) -> bool {
+    let row = ui.text_style_height(&egui::TextStyle::Monospace);
+    let height = row * SCRIPT_VIEW_ROWS + f32::from(crate::theme::SPACE_LG);
+    let mut changed = false;
+    egui::ScrollArea::both()
+        .id_salt("script-source")
+        .max_height(height)
+        .auto_shrink([false, true])
+        .show(ui, |ui| {
+            let viewport = ui.available_width();
+            let width = unwrapped_width(ui, content).max(viewport);
+            // The field is as wide as the longest line. The box stays the page width.
+            ui.set_min_width(width);
+            let mut layouter = |ui: &egui::Ui, buf: &dyn egui::TextBuffer, _wrap: f32| {
+                source_galley(ui, buf.as_str())
+            };
+            changed = egui::TextEdit::multiline(content)
+                .code_editor()
+                .desired_rows(SCRIPT_MIN_ROWS)
+                .min_size(egui::vec2(width, 0.0))
+                .desired_width(width)
+                .layouter(&mut layouter)
+                .show(ui)
+                .response
+                .changed();
+        });
+    changed
+}
+
+fn unwrapped_width(ui: &egui::Ui, text: &str) -> f32 {
+    source_galley(ui, text).size().x
+}
+
+fn source_galley(ui: &egui::Ui, text: &str) -> std::sync::Arc<egui::text::Galley> {
+    let font = egui::TextStyle::Monospace.resolve(ui.style());
+    let color = ui
+        .visuals()
+        .override_text_color
+        .unwrap_or(ui.visuals().widgets.inactive.fg_stroke.color);
+    let mut job = egui::text::LayoutJob::simple(text.to_owned(), font, color, f32::INFINITY);
+    job.keep_trailing_whitespace = true;
+    ui.fonts_mut(|fonts| fonts.layout_job(job))
 }
 
 /// Longest side of the picture shown on the general page.
@@ -1981,6 +2032,47 @@ fn save_file(title: &str, filters: &[(&str, &[&str])], file_name: &str) -> Optio
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_long_script_line_stays_inside_the_page() {
+        let ctx = egui::Context::default();
+        crate::theme::install(&ctx);
+        let mut editor = InstrumentEditor::blank();
+        editor.page = Page::Scripts;
+        let line = "mapping ".repeat(80);
+        editor.document.scripts = vec![
+            InstrumentScript {
+                name: "42 TM Registres".into(),
+                kind: ScriptKind::Import,
+                content: line.clone(),
+            },
+            InstrumentScript {
+                name: "52 TM Registres".into(),
+                kind: ScriptKind::Export,
+                content: line,
+            },
+        ];
+        let screen = 480.0;
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(screen, 640.0),
+            )),
+            ..Default::default()
+        };
+        let mut used = 0.0;
+        for _ in 0..2 {
+            let mut output = ctx.run_ui(input.clone(), |ui| {
+                editor.ui(ui, InstrumentWindow::Included);
+                used = ui.min_rect().width();
+            });
+            output.textures_delta.clear();
+        }
+        assert!(
+            used <= screen + 1.0,
+            "script page grew to {used} in a {screen} window"
+        );
+    }
 
     fn encode_jpeg(width: u32, height: u32, red: u8) -> Vec<u8> {
         let mut rgb = vec![0_u8; (width * height * 3) as usize];

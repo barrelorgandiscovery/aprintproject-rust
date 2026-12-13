@@ -78,16 +78,10 @@ fn main() {
     let mut vertices = 0usize;
     let rounds = 5;
     for _ in 0..rounds {
-        let input = egui::RawInput {
-            screen_rect: Some(egui::Rect::from_min_size(
-                egui::Pos2::ZERO,
-                egui::vec2(canvas_w as f32, canvas_h as f32),
-            )),
-            ..Default::default()
-        };
+        let input = paint_input(canvas_w, canvas_h);
         let started = Instant::now();
-        let full = ctx.run(input, |ctx| {
-            egui::CentralPanel::default().show(ctx, |ui| {
+        let full = ctx.run_ui(input, |ui| {
+            egui::CentralPanel::default().show(ui, |ui| {
                 let (_response, painter) =
                     ui.allocate_painter(ui.available_size(), egui::Sense::hover());
                 paint_like_studio(&painter, &book, px, x0, y0);
@@ -114,16 +108,10 @@ fn main() {
     let mut mesh_shapes = 0usize;
     let mut mesh_vertices = 0usize;
     for _ in 0..rounds {
-        let input = egui::RawInput {
-            screen_rect: Some(egui::Rect::from_min_size(
-                egui::Pos2::ZERO,
-                egui::vec2(canvas_w as f32, canvas_h as f32),
-            )),
-            ..Default::default()
-        };
+        let input = paint_input(canvas_w, canvas_h);
         let started = Instant::now();
-        let full = ctx.run(input, |ctx| {
-            egui::CentralPanel::default().show(ctx, |ui| {
+        let full = ctx.run_ui(input, |ui| {
+            egui::CentralPanel::default().show(ui, |ui| {
                 let (_response, painter) =
                     ui.allocate_painter(ui.available_size(), egui::Sense::hover());
                 paint_one_mesh(&painter, &book, px, x0, y0);
@@ -151,9 +139,19 @@ fn vertex_count(prims: &[egui::ClippedPrimitive]) -> usize {
         .iter()
         .map(|prim| match &prim.primitive {
             egui::epaint::Primitive::Mesh(mesh) => mesh.vertices.len(),
-            egui::epaint::Primitive::Callback(_) => 0,
+            _ => 0,
         })
         .sum()
+}
+
+fn paint_input(canvas_w: f64, canvas_h: f64) -> egui::RawInput {
+    egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(canvas_w as f32, canvas_h as f32),
+        )),
+        ..Default::default()
+    }
 }
 
 fn time_us(rounds: u32, mut body: impl FnMut()) -> u128 {

@@ -32,6 +32,37 @@ impl Port {
     }
 }
 
+/// A book dropped onto the page. The browser reads it after this frame.
+#[cfg(target_arch = "wasm32")]
+pub fn begin_dropped_book(ctx: &egui::Context, tx: Sender<Msg>, name: String, file: web_sys::File) {
+    let ctx = ctx.clone();
+    wasm_bindgen_futures::spawn_local(async move {
+        match read_dropped(file).await {
+            Ok(bytes) => {
+                let _ = tx.send(Msg::Book { name, bytes });
+            }
+            Err(err) => {
+                let _ = tx.send(Msg::Failed(format!("Could not open {name}: {err}")));
+            }
+        }
+        ctx.request_repaint();
+    });
+}
+
+#[cfg(target_arch = "wasm32")]
+async fn read_dropped(file: web_sys::File) -> Result<Vec<u8>, String> {
+    if file.size() > f64::from(u32::MAX) {
+        return Err(format!(
+            "File is too large: browser file reads are limited to {} bytes",
+            u32::MAX
+        ));
+    }
+    let buffer = wasm_bindgen_futures::JsFuture::from(file.array_buffer())
+        .await
+        .map_err(|err| format!("{err:?}"))?;
+    Ok(js_sys::Uint8Array::new(&buffer).to_vec())
+}
+
 pub fn begin_open_book(ctx: &egui::Context, tx: Sender<Msg>) {
     let ctx = ctx.clone();
     wasm_bindgen_futures::spawn_local(async move {

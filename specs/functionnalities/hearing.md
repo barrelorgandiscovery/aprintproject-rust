@@ -49,7 +49,7 @@ Register holes are not notes. They change which stops are latched, and that latc
 - The end of a reset hole does not change the latch. It only releases the reset.
 - The registration heard at a time is the latch after the latest change whose time is strictly earlier. A note that begins on the same microsecond as a change still hears the previous stops.
 
-A note hole then plays the `DEFAULT` preset. When the note’s track names a pipe-stop group, it also plays `{group}-DEFAULT`, and `{group}-{stop}` for each stop the registration has open in that group. A note track with no group plays only `DEFAULT`. A percussion hole plays the drum preset, delayed by the track’s retard when the scale defines one, for the hole’s own length. A music-box scale holds every hole for at least 1.5 seconds. The speakers use 44 100 Hz, 16-bit, stereo. Reverb is off.
+A note hole then plays the `DEFAULT` preset. When the note’s track names a pipe-stop group, it also plays `{group}-DEFAULT`, and `{group}-{stop}` for each stop the registration has open in that group. A note track with no group plays only `DEFAULT`. A percussion hole plays the drum preset for its MIDI code, delayed by the track’s retard when the scale defines one, for the hole’s own length. When the instrument has no sample for that code, the hole plays the default noise burst for that code. A music-box scale holds every hole for at least 1.5 seconds. The speakers use 44 100 Hz, 16-bit, stereo. Reverb is off.
 
 ## Export
 

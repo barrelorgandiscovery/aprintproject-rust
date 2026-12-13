@@ -27,8 +27,9 @@ const BUTTON_HOVER: egui::Color32 = egui::Color32::from_rgb(228, 223, 214);
 const BUTTON_ACTIVE: egui::Color32 = egui::Color32::from_rgb(220, 214, 204);
 
 pub fn install(ctx: &egui::Context) {
+    ctx.set_theme(egui::Theme::Light);
     ctx.set_visuals(visuals());
-    ctx.style_mut(apply);
+    ctx.all_styles_mut(apply);
     crate::icons::install(ctx);
 }
 
@@ -62,11 +63,15 @@ pub fn visuals() -> egui::Visuals {
     visuals.widgets.hovered.weak_bg_fill = BUTTON_HOVER;
     visuals.widgets.active.weak_bg_fill = BUTTON_ACTIVE;
     visuals.widgets.open.weak_bg_fill = BUTTON_HOVER;
+    // A scale form is not a table. Odd rows stay the panel color.
+    visuals.grid.striped = false;
     visuals
 }
 
 pub fn apply(style: &mut egui::Style) {
     style.spacing.item_spacing = egui::vec2(f32::from(SPACE_SM), 6.0);
+    // Scroll areas otherwise fade their edges. That fade is a gradient.
+    style.spacing.scroll.fade.strength = 0.0;
     style.spacing.button_padding = egui::vec2(10.0, 6.0);
     style.spacing.interact_size.y = 28.0;
     style.spacing.window_margin = egui::Margin::same(SPACE_MD);
@@ -118,5 +123,13 @@ mod tests {
         assert_eq!(visuals.error_fg_color, ERROR);
         assert_eq!(visuals.selection.stroke.color, ACCENT);
         assert_eq!(visuals.widgets.inactive.expansion, 0.0);
+        assert!(!visuals.grid.striped);
+    }
+
+    #[test]
+    fn scroll_edges_are_not_faded() {
+        let mut style = egui::Style::default();
+        apply(&mut style);
+        assert_eq!(style.spacing.scroll.fade.strength, 0.0);
     }
 }

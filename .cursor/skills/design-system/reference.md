@@ -1,6 +1,6 @@
 # Design system reference
 
-egui 0.31.1, as locked in `Cargo.lock`. `Button::fill` and `Button::stroke` exist. `Visuals` has `error_fg_color`, `warn_fg_color`, `extreme_bg_color`, `faint_bg_color`, `panel_fill`, `window_fill`, and `widgets.{noninteractive,inactive,hovered,active,open}`.
+egui 0.38, as locked in `Cargo.lock`. `Button::fill` and `Button::stroke` exist. `Visuals` has `error_fg_color`, `warn_fg_color`, `extreme_bg_color`, `faint_bg_color`, `panel_fill`, `window_fill`, and `widgets.{noninteractive,inactive,hovered,active,open}`.
 
 ## Theme module
 
@@ -153,6 +153,7 @@ Phosphor Regular, TrueType, MIT (`crates/aprint-studio/assets/icons/Phosphor.ttf
 | Preferences | `PREFERENCES` | gear | U+E270 |
 | Fit | `FIT` | frame-corners | U+E626 |
 | Play | `PLAY` | play | U+E3D0 |
+| Rewind | `REWIND` | rewind | U+E6A8 |
 | Stop | `STOP` | stop | U+E46C |
 | Play at time | `AUDITION` | ear | U+E70C |
 | General tab | `GENERAL` | identification-card | U+E2C8 |
@@ -203,4 +204,4 @@ Prompting versus feedback: "Saved" reports the past (feedback). "Choose a JPEG t
 - Nielsen Norman Group, *Flat Design: Its Origins, Its Problems, and Why Flat 2.0 Is Better for Users*. Subtle layering without pretending hover is enough. https://www.nngroup.com/articles/flat-design/
 - A List Apart, *Flat UI and Forms*. Fields read as hollow, buttons as actions, primary styled apart from secondary. One primary action. https://alistapart.com/article/flat-ui-and-forms/
 - Atlassian Design, button usage. One primary call to action in a group. https://atlassian.design/components/button/usage
-- egui 0.31 `Visuals`, `Spacing`, and `WidgetVisuals` in the crate sources (`style.rs`). Role-based color, one spacing scale, no one-off hex in a screen — the same rule used by egui apps that keep a `theme` module (craft-anything `theme.rs`, egui-elements theme notes).
+- egui 0.38 `Visuals`, `Spacing`, and `WidgetVisuals` in the crate sources (`style.rs`). Role-based color, one spacing scale, no one-off hex in a screen — the same rule used by egui apps that keep a `theme` module (craft-anything `theme.rs`, egui-elements theme notes).

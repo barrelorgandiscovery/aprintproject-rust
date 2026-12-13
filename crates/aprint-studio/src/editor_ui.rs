@@ -72,8 +72,18 @@ pub fn primary_command(ui: &mut egui::Ui, enabled: bool, icon: char, text: &str)
 
 /// A menu row or a toolbar command. Raised like any other button. The word stays.
 pub fn command_button(ui: &mut egui::Ui, icon: char, label: &str) -> egui::Response {
+    enabled_command(ui, true, icon, label)
+}
+
+/// A toolbar command that stays on screen when it cannot run.
+pub fn enabled_command(
+    ui: &mut egui::Ui,
+    enabled: bool,
+    icon: char,
+    label: &str,
+) -> egui::Response {
     let label = crate::icons::labeled(ui, icon, label);
-    ui.button(label)
+    ui.add_enabled(enabled, egui::Button::new(label))
 }
 
 /// One mode in a toolbar. The active mode uses the selection fill and the accent stroke.

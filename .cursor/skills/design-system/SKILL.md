@@ -13,7 +13,7 @@ description: >-
 
 APrint Studio chrome is a flat light desktop UI. One theme, one spacing scale, one primary action per group. The gap is how priority is shown: items of one decision sit closer, and the next decision sits farther. Visual guides are labels, units, status, and that primary action — not a tour, arrows, or coach marks.
 
-egui is 0.31.1 (eframe 0.31). Shared chrome is `crates/aprint-studio/src/editor_ui.rs`. Icons are `icons.rs`. Both startup paths call `theme::install`, which loads the light theme and the icon font. Editors: `studio.rs`, `scale_editor.rs`, `instrument_editor.rs`.
+egui is 0.38 (eframe 0.38). Shared chrome is `crates/aprint-studio/src/editor_ui.rs`. Icons are `icons.rs`. Both startup paths call `theme::install`, which loads the light theme and the icon font. Editors: `studio.rs`, `scale_editor.rs`, `instrument_editor.rs`.
 
 The book canvas is not chrome. Paper, holes, tracks, the ruler, the playhead, and the HUD keep their own ink. Do not recolor them to match buttons. Display budgets stay in the display-performance skill.
 
@@ -36,8 +36,9 @@ Professional flat: fill plus a 1 px stroke. No gradients, no bevels, no shadow o
 Chrome color and spacing come from one module, `crates/aprint-studio/src/theme.rs`. If that file does not exist yet, the first chrome edit that needs a color or a gap creates it and installs it in both startup paths:
 
 ```rust
+cc.egui_ctx.set_theme(egui::Theme::Light);
 cc.egui_ctx.set_visuals(theme::visuals());
-cc.egui_ctx.style_mut(|style| theme::apply(style));
+cc.egui_ctx.all_styles_mut(theme::apply);
 ```
 
 Rules:

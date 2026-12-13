@@ -466,6 +466,97 @@ mod tests {
     }
 
     #[test]
+    fn a_percussion_code_missing_from_the_bank_is_noise() {
+        let tone = tone_wav(44_100, 4_000, 440.0);
+        let drum = tone_wav(44_100, 2_000, 120.0);
+        let bank = soundbank(
+            "partial drums",
+            &[
+                WavZone {
+                    program: 0,
+                    key_lo: 60,
+                    key_hi: 72,
+                    root: 69,
+                    loop_start: -1,
+                    loop_end: -1,
+                    drum: false,
+                    bytes: &tone,
+                },
+                WavZone {
+                    program: 0,
+                    key_lo: 36,
+                    key_hi: 36,
+                    root: 36,
+                    loop_start: -1,
+                    loop_end: -1,
+                    drum: true,
+                    bytes: &drum,
+                },
+            ],
+        )
+        .expect("bank");
+
+        let missing = percussion_book(42, 200_000);
+        let missing_pcm =
+            crate::render::render_interleaved(&missing, Some(&bank), aprint_kernel::TimeUs(0))
+                .expect("missing");
+        let missing_peak = missing_pcm
+            .iter()
+            .fold(0.0_f32, |peak, sample| peak.max(sample.abs()));
+        assert!(
+            missing_peak > 0.01,
+            "unmapped percussion should be the default noise, peak {missing_peak}"
+        );
+
+        let mapped = percussion_book(36, 200_000);
+        let mapped_pcm =
+            crate::render::render_interleaved(&mapped, Some(&bank), aprint_kernel::TimeUs(0))
+                .expect("mapped");
+        assert!(
+            mapped_pcm.iter().any(|sample| sample.abs() > 0.01),
+            "a recorded drum stays on the drum preset"
+        );
+        assert_ne!(missing_pcm, mapped_pcm);
+
+        let mut engine = crate::audition::AuditionEngine::new(Some(&bank), 44_100).expect("engine");
+        let chord = crate::audition::Chord::from_notes(&[crate::AuditionNote {
+            percussion: true,
+            channel: 9,
+            midi: 42,
+        }]);
+        let mut heard = vec![0.0_f32; 4_096 * 2];
+        engine.render(chord, &mut heard);
+        assert!(
+            heard.iter().any(|sample| sample.abs() > 0.01),
+            "live play uses the default noise when that drum code has no sample"
+        );
+    }
+
+    fn percussion_book(midi: u8, length_us: i64) -> aprint_kernel::Book {
+        let scale = aprint_kernel::ScaleBuilder::new("drums")
+            .width(aprint_kernel::Mm(100.0))
+            .first_track_axis(aprint_kernel::Mm(5.0))
+            .track_width(aprint_kernel::Mm(2.0))
+            .intertrack(aprint_kernel::Mm(3.0))
+            .speed_mm_s(40.0)
+            .tracks(vec![aprint_kernel::TrackDef::Percussion {
+                midi,
+                delay: None,
+                length: None,
+            }])
+            .build()
+            .expect("scale");
+        let mut book = aprint_kernel::Book::new(scale, "one drum");
+        book.add_hole(aprint_kernel::Hole {
+            track: aprint_kernel::TrackIndex(0),
+            start: aprint_kernel::TimeUs(0),
+            length: aprint_kernel::TimeUs(length_us),
+        })
+        .expect("hole");
+        book
+    }
+
+    #[test]
     fn an_unreadable_zone_is_not_a_bank() {
         let zone = WavZone {
             program: 0,

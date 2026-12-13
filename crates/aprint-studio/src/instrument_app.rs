@@ -14,7 +14,7 @@ pub fn run(editor: InstrumentEditor) -> eframe::Result<()> {
             .with_inner_size([1100.0, 760.0]),
         renderer: eframe::Renderer::Wgpu,
         wgpu_options: eframe::egui_wgpu::WgpuConfiguration {
-            desired_maximum_frame_latency: Some(1),
+            surface: eframe::egui_wgpu::SurfaceConfig::LOW_LATENCY,
             ..Default::default()
         },
         ..Default::default()
@@ -34,9 +34,9 @@ struct InstrumentApp {
 }
 
 impl eframe::App for InstrumentApp {
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        ctx.send_viewport_cmd(egui::ViewportCommand::Title(self.editor.title()));
-        egui::CentralPanel::default().show(ctx, |ui| {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        ui.send_viewport_cmd(egui::ViewportCommand::Title(self.editor.title()));
+        egui::CentralPanel::default().show(ui, |ui| {
             self.editor
                 .ui(ui, crate::instrument_editor::InstrumentWindow::Standalone);
         });

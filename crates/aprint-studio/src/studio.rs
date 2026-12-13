@@ -21,8 +21,8 @@ use crate::instrument_editor::InstrumentEditor;
 use crate::view::{
     edit_changes_holes, fit_height_px_per_mm, follow_origin_x_mm, format_minutes_seconds,
     fresh_hole_ids, hit_hole, hole_rect_mm, hole_screen_rect, hole_stroke_visible, holes_at_time,
-    paste_delta_us, pitch_class_name, pitch_rgb, ruler_step_us, shift_start, shifted_paste,
-    track_overlaps_view, zoom_about, zoom_box, ViewTransform, FIT_MARGIN_MM,
+    paste_delta_us, pitch_class_name, pitch_rgb, ruler_step_us, shifted_paste, track_at,
+    track_overlaps_view, track_span, zoom_about, zoom_box, TrackSpan, ViewTransform, FIT_MARGIN_MM,
 };
 
 const RULER_H: f32 = 24.0;
@@ -101,10 +101,6 @@ enum Gesture {
     None,
     Pan,
     Audition,
-    Move {
-        originals: Vec<(HoleId, Hole)>,
-        dx_mm: f64,
-    },
     Rubber {
         x0: f64,
         y0: f64,
@@ -179,7 +175,7 @@ pub(crate) async fn start(
 
 fn wgpu_options() -> eframe::egui_wgpu::WgpuConfiguration {
     let options = eframe::egui_wgpu::WgpuConfiguration {
-        desired_maximum_frame_latency: Some(1),
+        surface: eframe::egui_wgpu::SurfaceConfig::LOW_LATENCY,
         ..Default::default()
     };
     #[cfg(not(target_arch = "wasm32"))]
@@ -382,7 +378,7 @@ impl StudioApp {
     }
 
     fn shortcuts(&mut self, ctx: &egui::Context) {
-        if ctx.wants_keyboard_input() {
+        if ctx.egui_wants_keyboard_input() {
             return;
         }
         let action = ctx.input(|input| {
@@ -424,111 +420,125 @@ impl StudioApp {
 
     fn menus(&mut self, ui: &mut egui::Ui) {
         let text = crate::i18n::t();
-        egui::menu::bar(ui, |ui| {
-            ui.menu_button(text.menu_file, |ui| {
-                if editor_ui::command_button(ui, icons::IMPORT, text.file_import_midi).clicked() {
-                    self.pending = Some(Pending::ImportMidi);
-                    ui.close_menu();
-                }
-                if editor_ui::command_button(ui, icons::BOOK, text.file_open_book).clicked() {
-                    self.pending = Some(Pending::OpenBook);
-                    ui.close_menu();
-                }
-                if editor_ui::command_button(ui, icons::SAVE, text.file_save).clicked() {
-                    self.pending = Some(Pending::Save);
-                    ui.close_menu();
-                }
-                if editor_ui::command_button(ui, icons::SAVE_AS, text.file_save_2010).clicked() {
-                    self.pending = Some(Pending::Save2010);
-                    ui.close_menu();
-                }
-                ui.separator();
-                if editor_ui::command_button(ui, icons::FOLDER, text.file_open_folder).clicked() {
-                    self.pending = Some(Pending::OpenFolder);
-                    ui.close_menu();
-                }
-                if editor_ui::command_button(ui, icons::RESTORE, text.file_restore_scales).clicked()
-                {
-                    self.restore_shipped();
-                    ui.close_menu();
-                }
-                ui.separator();
-                if editor_ui::command_button(ui, icons::PREFERENCES, text.file_preferences)
-                    .clicked()
-                {
-                    let labels = crate::preferences::current();
-                    self.draft_command_labels = labels.command_labels;
-                    self.draft_tool_labels = labels.tool_labels;
-                    self.preferences_open = true;
-                    ui.close_menu();
-                }
-            });
-            ui.menu_button(text.menu_edit, |ui| {
-                if editor_ui::command_button(ui, icons::UNDO, text.edit_undo).clicked() {
-                    self.undo();
-                    ui.close_menu();
-                }
-                if editor_ui::command_button(ui, icons::REDO, text.edit_redo).clicked() {
-                    self.redo();
-                    ui.close_menu();
-                }
-                ui.separator();
-                if editor_ui::command_button(ui, icons::SELECT_ALL, text.edit_select_all).clicked()
-                {
-                    self.select_all();
-                    ui.close_menu();
-                }
-                if editor_ui::command_button(ui, icons::DELETE, text.edit_delete).clicked() {
-                    self.delete_selection();
-                    ui.close_menu();
-                }
-                if editor_ui::command_button(ui, icons::COPY, text.edit_copy).clicked() {
-                    self.copy_selection();
-                    ui.close_menu();
-                }
-                if editor_ui::command_button(ui, icons::PASTE, text.edit_paste).clicked() {
-                    self.paste();
-                    ui.close_menu();
-                }
-                ui.separator();
-                if editor_ui::command_button(ui, icons::MERGE, text.edit_merge).clicked() {
-                    self.merge();
-                    ui.close_menu();
-                }
-                if editor_ui::command_button(ui, icons::TRANSPOSE, text.edit_transpose).clicked() {
-                    self.transpose_open = true;
-                    ui.close_menu();
-                }
-            });
-            ui.menu_button(text.menu_tools, |ui| {
-                if editor_ui::command_button(ui, icons::INSTRUMENT, text.tools_instrument).clicked()
-                {
-                    self.open_instrument_editor();
-                    ui.close_menu();
-                }
-            });
-            ui.menu_button(text.menu_view, |ui| {
-                if editor_ui::command_button(ui, icons::FIT, text.view_fit).clicked() {
-                    self.pending_view = PendingView::FitHeight;
-                    ui.close_menu();
-                }
-                ui.checkbox(&mut self.color_by_stop, text.view_color_stop);
-                ui.checkbox(&mut self.color_by_pitch, text.view_color_pitch);
-            });
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.menu_button(text.menu_about, |ui| {
-                    if editor_ui::command_button(ui, icons::HELP, text.about_help)
-                        .on_hover_text(HELP_URL)
-                        .clicked()
-                    {
-                        self.open_help(ui.ctx());
-                        ui.close_menu();
-                    }
-                    ui.separator();
-                    crate::i18n::language_menu(ui);
-                });
-            });
+        // Commands close the menu on click. View stays open so both color
+        // checkboxes can be toggled without reopening it.
+        let view_menu = egui::menu::MenuConfig::default()
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
+        // The right side must not borrow `self`: both `Sides` closures are
+        // built together, and the left side already mutates the app.
+        let open_help = std::cell::Cell::new(false);
+        egui::MenuBar::new().ui(ui, |ui| {
+            egui::Sides::new().show(
+                ui,
+                |ui| {
+                    ui.menu_button(text.menu_file, |ui| {
+                        if editor_ui::command_button(ui, icons::IMPORT, text.file_import_midi)
+                            .clicked()
+                        {
+                            self.pending = Some(Pending::ImportMidi);
+                        }
+                        if editor_ui::command_button(ui, icons::BOOK, text.file_open_book).clicked()
+                        {
+                            self.pending = Some(Pending::OpenBook);
+                        }
+                        if editor_ui::command_button(ui, icons::SAVE, text.file_save).clicked() {
+                            self.pending = Some(Pending::Save);
+                        }
+                        if editor_ui::command_button(ui, icons::SAVE_AS, text.file_save_2010)
+                            .clicked()
+                        {
+                            self.pending = Some(Pending::Save2010);
+                        }
+                        ui.separator();
+                        if editor_ui::command_button(ui, icons::FOLDER, text.file_open_folder)
+                            .clicked()
+                        {
+                            self.pending = Some(Pending::OpenFolder);
+                        }
+                        if editor_ui::command_button(ui, icons::RESTORE, text.file_restore_scales)
+                            .clicked()
+                        {
+                            self.restore_shipped();
+                        }
+                        ui.separator();
+                        if editor_ui::command_button(ui, icons::PREFERENCES, text.file_preferences)
+                            .clicked()
+                        {
+                            let labels = crate::preferences::current();
+                            self.draft_command_labels = labels.command_labels;
+                            self.draft_tool_labels = labels.tool_labels;
+                            self.preferences_open = true;
+                        }
+                    });
+                    ui.menu_button(text.menu_edit, |ui| {
+                        if editor_ui::command_button(ui, icons::UNDO, text.edit_undo).clicked() {
+                            self.undo();
+                        }
+                        if editor_ui::command_button(ui, icons::REDO, text.edit_redo).clicked() {
+                            self.redo();
+                        }
+                        ui.separator();
+                        if editor_ui::command_button(ui, icons::SELECT_ALL, text.edit_select_all)
+                            .clicked()
+                        {
+                            self.select_all();
+                        }
+                        if editor_ui::command_button(ui, icons::DELETE, text.edit_delete).clicked()
+                        {
+                            self.delete_selection();
+                        }
+                        if editor_ui::command_button(ui, icons::COPY, text.edit_copy).clicked() {
+                            self.copy_selection();
+                        }
+                        if editor_ui::command_button(ui, icons::PASTE, text.edit_paste).clicked() {
+                            self.paste();
+                        }
+                        ui.separator();
+                        if editor_ui::command_button(ui, icons::MERGE, text.edit_merge).clicked() {
+                            self.merge();
+                        }
+                        if editor_ui::command_button(ui, icons::TRANSPOSE, text.edit_transpose)
+                            .clicked()
+                        {
+                            self.transpose_open = true;
+                        }
+                    });
+                    ui.menu_button(text.menu_tools, |ui| {
+                        if editor_ui::command_button(ui, icons::INSTRUMENT, text.tools_instrument)
+                            .clicked()
+                        {
+                            self.open_instrument_editor();
+                        }
+                    });
+                    egui::menu::MenuButton::new(text.menu_view)
+                        .config(view_menu)
+                        .ui(ui, |ui| {
+                            if editor_ui::command_button(ui, icons::FIT, text.view_fit).clicked() {
+                                self.pending_view = PendingView::FitHeight;
+                                ui.close();
+                            }
+                            ui.checkbox(&mut self.color_by_stop, text.view_color_stop);
+                            ui.checkbox(&mut self.color_by_pitch, text.view_color_pitch);
+                        });
+                },
+                |ui| {
+                    ui.menu_button(text.menu_about, |ui| {
+                        if editor_ui::command_button(ui, icons::HELP, text.about_help)
+                            .on_hover_text(HELP_URL)
+                            .clicked()
+                        {
+                            open_help.set(true);
+                        }
+                        ui.separator();
+                        crate::i18n::language_menu(ui);
+                    });
+                },
+            );
         });
+        if open_help.get() {
+            let ctx = ui.ctx().clone();
+            self.open_help(&ctx);
+        }
     }
 
     fn open_help(&mut self, ctx: &egui::Context) {
@@ -559,6 +569,27 @@ impl StudioApp {
             .clicked()
             {
                 self.play();
+            }
+            let can_rewind = can_play && !self.playing;
+            let rewind = finish_command(
+                editor_ui::enabled_command(
+                    ui,
+                    can_rewind,
+                    icons::REWIND,
+                    command_text(labels, text.rewind),
+                ),
+                labels,
+                text.rewind,
+            );
+            let rewind = if self.playing {
+                rewind.on_hover_text(text.rewind_while_playing)
+            } else if !can_play {
+                rewind.on_hover_text(text.open_book_first)
+            } else {
+                rewind
+            };
+            if rewind.clicked() {
+                self.rewind();
             }
             if finish_command(
                 editor_ui::command_button(ui, icons::STOP, command_text(labels, text.stop)),
@@ -622,7 +653,6 @@ impl StudioApp {
                 (Tool::Select, icons::SELECT, text.select),
                 (Tool::Space, icons::SPACE, text.space),
                 (Tool::ScaleTimes, icons::STRETCH, text.scale_tool),
-                (Tool::ZoomBox, icons::ZOOM_BOX, text.zoom),
             ] {
                 if finish_tool(
                     editor_ui::tool_button(ui, self.tool == tool, icon, tool_text(labels, label)),
@@ -636,6 +666,21 @@ impl StudioApp {
                 }
             }
             ui.separator();
+            if finish_tool(
+                editor_ui::tool_button(
+                    ui,
+                    self.tool == Tool::ZoomBox,
+                    icons::ZOOM_BOX,
+                    tool_text(labels, text.zoom),
+                ),
+                labels,
+                text.zoom,
+                tool_hint(Tool::ZoomBox),
+            )
+            .clicked()
+            {
+                self.tool = Tool::ZoomBox;
+            }
             if finish_command(
                 editor_ui::command_button(ui, icons::ZOOM_IN, command_text(labels, text.zoom_in)),
                 labels,
@@ -985,12 +1030,19 @@ impl StudioApp {
             self.audition_holes.clear();
         }
         let note = self.ensure_book_instrument();
+        let from = TimeUs(playback_start_us(
+            self.shown_us(),
+            self.host
+                .active_book()
+                .map(|book| book.length_us().0)
+                .unwrap_or(0),
+        ));
         let result = {
             let Some(book) = self.host.active_book() else {
                 self.status = crate::i18n::t().open_book_first.into();
                 return;
             };
-            self.player.play(book, self.soundfont.as_deref(), TimeUs(0))
+            self.player.play(book, self.soundfont.as_deref(), from)
         };
         match result {
             Ok(()) => {
@@ -1006,6 +1058,16 @@ impl StudioApp {
                 self.status = format!("Could not play: {err}");
             }
         }
+    }
+
+    fn rewind(&mut self) {
+        if self.playing || self.host.active_book().is_none() {
+            return;
+        }
+        self.cancel_audition();
+        self.playhead_us = 0;
+        self.pending_view = PendingView::ShowStart;
+        self.status = crate::i18n::t().rewound.into();
     }
 
     fn halt_audio(&mut self) {
@@ -1467,7 +1529,7 @@ impl StudioApp {
         let mut open = true;
         let title = editor.title();
         egui::Window::new(title)
-            .id(egui::Id::new("aprint-instrument-editor"))
+            .id(egui::Id::unique("aprint-instrument-editor"))
             .open(&mut open)
             .default_size([980.0, 680.0])
             .resizable(true)
@@ -1931,7 +1993,7 @@ impl StudioApp {
         let view_w = f64::from(book_size.x);
         let view_h = f64::from(book_size.y);
         if response.hovered() {
-            let scroll = ui.input(|input| input.raw_scroll_delta.y);
+            let scroll = wheel_points(ui);
             if scroll.abs() > 0.0 {
                 if let Some(pos) = response.hover_pos() {
                     let local = pos - book_origin;
@@ -1977,9 +2039,6 @@ impl StudioApp {
                     self.view.origin_x_mm -= f64::from(delta.x) / px;
                     self.view.origin_y_mm -= f64::from(delta.y) / px;
                 }
-                Gesture::Move { dx_mm, .. } => {
-                    *dx_mm += f64::from(delta.x) / self.view.px_per_mm.max(1e-6);
-                }
                 Gesture::Audition => {
                     if let Some(x_mm) = self.x_mm_at(response.interact_pointer_pos(), book_origin) {
                         self.update_audition(x_mm);
@@ -1988,9 +2047,7 @@ impl StudioApp {
                 Gesture::Rubber { .. } | Gesture::None => {}
             }
         }
-        if response.drag_stopped() && matches!(self.gesture, Gesture::Move { .. }) {
-            self.commit_move();
-        } else if response.drag_stopped() && matches!(self.gesture, Gesture::Rubber { .. }) {
+        if response.drag_stopped() && matches!(self.gesture, Gesture::Rubber { .. }) {
             if self.tool == Tool::ZoomBox {
                 let shift = ui.input(|input| input.modifiers.shift);
                 if let Gesture::Rubber { shift: stored, .. } = &mut self.gesture {
@@ -2016,6 +2073,9 @@ impl StudioApp {
             } else {
                 self.handle_click(response.interact_pointer_pos(), book_origin, shift);
             }
+        }
+        if self.tool == Tool::Create && !response.drag_stopped() {
+            self.refresh_create_feedback(response, book_origin);
         }
     }
 
@@ -2044,26 +2104,7 @@ impl StudioApp {
             };
             return;
         }
-        if let Some(id) = self.hit(x_mm, y_mm) {
-            if shift {
-                self.gesture = Gesture::Pan;
-                return;
-            }
-            if !self.selection.contains(&id) {
-                self.selection.clear();
-                self.selection.insert(id);
-            }
-            let originals = self.selected_holes();
-            self.gesture = Gesture::Move {
-                originals,
-                dx_mm: 0.0,
-            };
-        } else {
-            if !shift {
-                self.selection.clear();
-            }
-            self.gesture = Gesture::Pan;
-        }
+        self.gesture = Gesture::Pan;
     }
 
     fn handle_click(&mut self, pos: Option<egui::Pos2>, origin: egui::Pos2, shift: bool) {
@@ -2103,31 +2144,6 @@ impl StudioApp {
         hit_hole(book.scale(), &holes, x_mm, y_mm)
     }
 
-    fn commit_move(&mut self) {
-        let Gesture::Move { originals, dx_mm } =
-            std::mem::replace(&mut self.gesture, Gesture::None)
-        else {
-            return;
-        };
-        let delta_us = {
-            let Some(book) = self.host.active_book() else {
-                return;
-            };
-            book.scale().mm_to_time(Mm(dx_mm)).0
-        };
-        let mut replaced = Vec::new();
-        for (id, old) in originals {
-            let new_hole = shift_start(&old, delta_us);
-            if new_hole != old {
-                replaced.push((id, old, new_hole));
-            }
-        }
-        if replaced.is_empty() {
-            return;
-        }
-        self.apply_edit(Edit::ReplaceHoles { holes: replaced }, "Moved holes.");
-    }
-
     fn commit_rubber(&mut self, view_w_px: f64, view_h_px: f64) {
         let Gesture::Rubber {
             x0,
@@ -2140,10 +2156,8 @@ impl StudioApp {
         else {
             return;
         };
-        let pixel_span =
-            ((x1 - x0).abs() * self.view.px_per_mm).max((y1 - y0).abs() * self.view.px_per_mm);
         match self.tool {
-            Tool::Create => self.commit_create(x0, y0, x1, pixel_span, secondary),
+            Tool::Create => self.commit_create(x0, y0, x1, secondary),
             Tool::Select => self.commit_select(x0, y0, x1, y1, shift),
             Tool::Space => self.commit_space(x0, x1),
             Tool::ScaleTimes => self.commit_scale(x0, x1),
@@ -2284,33 +2298,82 @@ impl StudioApp {
         Some(x_mm)
     }
 
-    fn commit_create(&mut self, x0: f64, y0: f64, x1: f64, pixel_span: f64, cut: bool) {
-        if pixel_span < 2.0 {
+    fn commit_create(&mut self, x0: f64, y0: f64, x1: f64, cut: bool) {
+        let horizontal = (x1 - x0).abs() * self.view.px_per_mm;
+        if horizontal < 2.0 {
             self.status = crate::i18n::t().drag_two_pixels.into();
             return;
         }
-        let Some(scale) = self.host.active_book().map(|book| book.scale().clone()) else {
-            self.status = crate::i18n::t().open_book_first.into();
-            return;
+        let planned = {
+            let Some(book) = self.host.active_book() else {
+                self.status = crate::i18n::t().open_book_first.into();
+                return;
+            };
+            let scale = book.scale();
+            let Some(span) = track_span(scale, x0, y0, x1, !cut) else {
+                self.status = crate::i18n::t().drag_on_track.into();
+                return;
+            };
+            if span.w_mm <= 0.0 {
+                self.status = crate::i18n::t().drag_two_pixels.into();
+                return;
+            }
+            let start = scale.mm_to_time(Mm(span.x_mm));
+            let length = TimeUs(scale.mm_to_time(Mm(span.w_mm)).0.max(1));
+            (span.track, start, length)
         };
-        let Some(track) = track_at(&scale, y0) else {
-            self.status = crate::i18n::t().drag_on_track.into();
-            return;
-        };
-        let start_mm = x0.min(x1);
-        let end_mm = x0.max(x1);
-        let start = scale.mm_to_time(Mm(start_mm));
-        let end = scale.mm_to_time(Mm(end_mm));
-        let length = TimeUs(end.0.saturating_sub(start.0).max(1));
+        let text = crate::i18n::t();
         if cut {
-            self.commit_book_edit("Cut the span.", "Nothing to cut.", |book| {
-                cut_span(book, track, start, length).map_err(|err| err.to_string())
+            self.commit_book_edit(text.cut_span, text.nothing_to_cut, |book| {
+                cut_span(book, planned.0, planned.1, planned.2).map_err(|err| err.to_string())
             });
         } else {
-            self.commit_book_edit("Added a hole.", "No hole was added.", |book| {
-                add_merged(book, Hole::new(track, start, length)).map_err(|err| err.to_string())
+            self.commit_book_edit(text.added_hole, text.no_hole_added, |book| {
+                add_merged(book, Hole::new(planned.0, planned.1, planned.2))
+                    .map_err(|err| err.to_string())
             });
         }
+    }
+
+    fn refresh_create_feedback(&mut self, response: &egui::Response, origin: egui::Pos2) {
+        let Some(next) = self.create_status(response, origin) else {
+            return;
+        };
+        self.status = next;
+    }
+
+    fn create_status(&self, response: &egui::Response, origin: egui::Pos2) -> Option<String> {
+        let book = self.host.active_book()?;
+        let scale = book.scale();
+        let text = crate::i18n::t();
+        if let Gesture::Rubber {
+            x0,
+            y0,
+            x1,
+            secondary,
+            ..
+        } = self.gesture
+        {
+            let Some(span) = track_span(scale, x0, y0, x1, !secondary) else {
+                return Some(text.drag_on_track.into());
+            };
+            return Some(create_feedback(scale, &span, secondary));
+        }
+        if !response.hovered() {
+            return None;
+        }
+        let (_, y_mm) = self.book_mm(response.hover_pos(), origin)?;
+        let Some(index) = track_at(scale, y_mm) else {
+            return Some(text.drag_on_track.into());
+        };
+        let def = scale.tracks().get(index.0 as usize)?;
+        Some(crate::i18n::fill(
+            text.create_track,
+            &[
+                ("index", &index.0.to_string()),
+                ("definition", &track_definition(def)),
+            ],
+        ))
     }
 
     fn commit_select(&mut self, x0: f64, y0: f64, x1: f64, y1: f64, shift: bool) {
@@ -2439,34 +2502,61 @@ impl StudioApp {
             length_mm = 100.0;
         }
         let width_mm = scale.width().0;
+        let ppp = painter.pixels_per_point();
         stroke_rect(
             &painter,
-            screen_rect(&self.view, origin, 0.0, 0.0, length_mm, width_mm),
-            egui::Color32::from_rgb(250, 244, 230),
-            egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(120, 110, 90)),
+            snap_rect(
+                screen_rect(&self.view, origin, 0.0, 0.0, length_mm, width_mm),
+                ppp,
+            ),
+            PAPER,
+            egui::Stroke::new(1.0_f32, PAPER_EDGE),
         );
         shapes = shapes.saturating_add(2);
         let (x0, y0) = self.view.screen_to_mm(0.0, 0.0);
         let (x1, y1) = self.view.screen_to_mm(f64::from(size.x), f64::from(size.y));
+        // The lane is the perforation, not the pitch. Card stays visible between
+        // lanes, so tracks in one pipe stop do not merge into a single field.
         for (index, track) in scale.tracks().iter().enumerate() {
             if !track_overlaps_view(scale, index, y0, y1) {
                 continue;
             }
-            let Ok(index) = u16::try_from(index) else {
+            let Ok(index_u16) = u16::try_from(index) else {
                 continue;
             };
-            let axis = scale.track_axis(TrackIndex(index)).0;
-            let band = scale.intertrack().0;
-            let rect = screen_rect(&self.view, origin, 0.0, axis - band / 2.0, length_mm, band);
-            painter.rect_filled(rect, 0.0, track_band_color(track));
+            let axis = scale.track_axis(TrackIndex(index_u16)).0;
+            let track_w = scale.track_width().0;
+            let lane = punch_rect(
+                &self.view,
+                origin,
+                0.0,
+                axis - track_w / 2.0,
+                length_mm,
+                track_w,
+                scale.intertrack().0,
+                ppp,
+            );
+            painter.rect_filled(lane, 0.0, track_lane_color(track));
             shapes = shapes.saturating_add(1);
+            if lane.height() >= LANE_RULE_MIN_PX {
+                painter.rect_filled(axis_rule(lane, ppp), 0.0, LANE_RULE);
+                shapes = shapes.saturating_add(1);
+            }
+            if index > 0
+                && pipe_stop_name(&scale.tracks()[index - 1]) != pipe_stop_name(track)
+                && track_overlaps_view(scale, index - 1, y0, y1)
+            {
+                let prev_axis = scale.track_axis(TrackIndex(index_u16 - 1)).0;
+                let mid = (prev_axis + axis) * 0.5;
+                painter.rect_filled(
+                    section_rule(&self.view, origin, mid, length_mm, ppp),
+                    0.0,
+                    GROUP_RULE,
+                );
+                shapes = shapes.saturating_add(1);
+            }
         }
-        let dx = match self.gesture {
-            Gesture::Move { dx_mm, .. } => dx_mm,
-            _ => 0.0,
-        };
-        let pad = dx.abs();
-        let ids = visible_ids(book, x0 - pad, x1 + pad, y0, y1);
+        let ids = visible_ids(book, x0, x1, y0, y1);
         let holes_drawn = as_count(ids.len());
         let mut mesh = egui::Mesh::default();
         mesh.vertices.reserve(ids.len().saturating_mul(4));
@@ -2476,34 +2566,36 @@ impl StudioApp {
             let Some(hole) = book.hole(id).copied() else {
                 continue;
             };
-            let (x, y, w, h) = hole_screen_rect(scale, &hole, self.view);
+            let rect_mm = hole_rect_mm(scale, &hole);
+            let (_, _, w, h) = hole_screen_rect(scale, &hole, self.view);
             let selected = if matches!(self.gesture, Gesture::Audition) {
                 self.audition_holes.contains(&id)
             } else {
                 self.selection.contains(&id)
             };
-            let dx_px = if selected {
-                dx * self.view.px_per_mm
-            } else {
-                0.0
-            };
-            let screen = egui::Rect::from_min_size(
-                origin + egui::vec2((x + dx_px) as f32, y as f32),
-                egui::vec2(w as f32, h as f32),
+            let screen = punch_rect(
+                &self.view,
+                origin,
+                rect_mm.x_mm,
+                rect_mm.y_mm,
+                rect_mm.w_mm,
+                rect_mm.h_mm,
+                scale.intertrack().0,
+                ppp,
             );
             let base = hole_fill(self.color_by_pitch, self.color_by_stop, scale, &hole);
             let stroke_it = hole_stroke_visible(w, h);
             let fill = if selected && !stroke_it {
-                egui::Color32::from_rgb(160, 90, 10)
+                HOLE_SELECTED
             } else {
                 base
             };
             mesh.add_colored_rect(pixel_cover(screen), fill);
             if stroke_it {
                 let stroke = if selected {
-                    egui::Stroke::new(2.0_f32, egui::Color32::from_rgb(160, 90, 10))
+                    egui::Stroke::new(2.0_f32, HOLE_SELECTED)
                 } else {
-                    egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(40, 40, 40))
+                    egui::Stroke::new(1.0_f32, HOLE_EDGE)
                 };
                 painter.rect_stroke(screen, 0.0, stroke, egui::StrokeKind::Inside);
                 stroked = stroked.saturating_add(1);
@@ -2514,28 +2606,97 @@ impl StudioApp {
             shapes = shapes.saturating_add(1);
         }
         shapes = shapes.saturating_add(stroked);
-        if let Gesture::Rubber { x0, y0, x1, y1, .. } = self.gesture {
-            let rect = screen_rect(
-                &self.view,
-                origin,
-                x0.min(x1),
-                y0.min(y1),
-                (x1 - x0).abs(),
-                (y1 - y0).abs(),
-            );
-            painter.rect_stroke(
-                rect,
-                0.0,
-                egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(20, 80, 160)),
-                egui::StrokeKind::Inside,
-            );
-            shapes = shapes.saturating_add(1);
+        if let Gesture::Rubber {
+            x0,
+            y0,
+            x1,
+            y1,
+            secondary,
+            ..
+        } = self.gesture
+        {
+            if self.tool == Tool::Create {
+                shapes = shapes.saturating_add(
+                    self.paint_create_preview(&painter, origin, scale, x0, y0, x1, secondary, ppp),
+                );
+            } else {
+                let rect = screen_rect(
+                    &self.view,
+                    origin,
+                    x0.min(x1),
+                    y0.min(y1),
+                    (x1 - x0).abs(),
+                    (y1 - y0).abs(),
+                );
+                painter.rect_stroke(
+                    rect,
+                    0.0,
+                    egui::Stroke::new(1.0_f32, RUBBER),
+                    egui::StrokeKind::Inside,
+                );
+                shapes = shapes.saturating_add(1);
+            }
         }
         PaintLoad {
             holes_in_book: as_count(book.hole_count()),
             holes_drawn,
             shapes,
         }
+    }
+
+    fn paint_create_preview(
+        &self,
+        painter: &egui::Painter,
+        origin: egui::Pos2,
+        scale: &Scale,
+        x0: f64,
+        y0: f64,
+        x1: f64,
+        cut: bool,
+        pixels_per_point: f32,
+    ) -> u32 {
+        let Some(span) = track_span(scale, x0, y0, x1, !cut) else {
+            return 0;
+        };
+        let rect = punch_rect(
+            &self.view,
+            origin,
+            span.x_mm,
+            span.y_mm,
+            span.w_mm,
+            span.h_mm,
+            scale.intertrack().0,
+            pixels_per_point,
+        );
+        painter.rect_filled(rect, 0.0, create_fill());
+        painter.rect_stroke(
+            rect,
+            0.0,
+            egui::Stroke::new(1.0_f32, RUBBER),
+            egui::StrokeKind::Inside,
+        );
+        if self.status.is_empty() {
+            return 2;
+        }
+        let (pos, align) = if rect.min.y > origin.y + 16.0 {
+            (
+                rect.left_top() + egui::vec2(2.0, -2.0),
+                egui::Align2::LEFT_BOTTOM,
+            )
+        } else {
+            (
+                rect.left_bottom() + egui::vec2(2.0, 2.0),
+                egui::Align2::LEFT_TOP,
+            )
+        };
+        painter.text(
+            pos,
+            align,
+            &self.status,
+            egui::FontId::proportional(12.0),
+            RULER_INK,
+        );
+        3
     }
 
     fn draw_ruler(&self, painter: &egui::Painter, rect: egui::Rect) -> u32 {
@@ -2545,8 +2706,11 @@ impl StudioApp {
         let scale = book.scale();
         let ruler =
             egui::Rect::from_min_max(rect.min, egui::pos2(rect.max.x, rect.min.y + RULER_H));
-        painter.rect_filled(ruler, 0.0, egui::Color32::from_rgb(245, 243, 238));
-        let mut shapes = 1u32;
+        painter.rect_filled(ruler, 0.0, RULER_FILL);
+        let baseline =
+            egui::Rect::from_min_max(egui::pos2(ruler.min.x, ruler.max.y - 1.0), ruler.max);
+        painter.rect_filled(baseline, 0.0, RULER_EDGE);
+        let mut shapes = 2u32;
         let book_origin = rect.min + egui::vec2(0.0, RULER_H);
         let (left_mm, _) = self.view.screen_to_mm(0.0, 0.0);
         let (right_mm, _) = self.view.screen_to_mm(f64::from(rect.width()), 0.0);
@@ -2555,7 +2719,7 @@ impl StudioApp {
         let t_right = scale.mm_to_time(Mm(left_mm.max(right_mm))).0;
         let mut t = t_left.div_euclid(step) * step;
         let font = egui::FontId::proportional(11.0);
-        let color = egui::Color32::from_rgb(40, 40, 40);
+        let color = RULER_INK;
         while t <= t_right {
             let mm = scale.time_to_mm(TimeUs(t)).0;
             let (x, _) = self.view.mm_to_screen(mm, 0.0);
@@ -2591,50 +2755,50 @@ impl StudioApp {
         let painter = painter.with_clip_rect(book_rect);
         let x_mm = book.scale().time_to_mm(TimeUs(self.shown_us())).0;
         let (x, _) = self.view.mm_to_screen(x_mm, 0.0);
-        let x = origin.x + x as f32;
+        let x = snap_px(origin.x + x as f32, painter.pixels_per_point());
         painter.line_segment(
             [egui::pos2(x, origin.y), egui::pos2(x, origin.y + size.y)],
-            egui::Stroke::new(1.5_f32, egui::Color32::from_rgb(190, 40, 40)),
+            egui::Stroke::new(1.5_f32, PLAYHEAD),
         );
         1
     }
 }
 
 impl eframe::App for StudioApp {
-    fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         self.frame_us = frame_us_from_cpu(frame.info().cpu_usage);
+        let ctx = ui.ctx().clone();
         self.poll_files();
-        self.accept_drops(ctx);
-        self.refresh_title(ctx);
-        self.shortcuts(ctx);
-        egui::TopBottomPanel::top("menu").show(ctx, |ui| self.menus(ui));
-        egui::TopBottomPanel::top("tools").show(ctx, |ui| self.toolbar(ui));
-        egui::TopBottomPanel::top("transport").show(ctx, |ui| self.transport(ui));
+        self.accept_drops(&ctx);
+        self.refresh_title(&ctx);
+        self.shortcuts(&ctx);
+        egui::Panel::top("menu").show(ui, |ui| self.menus(ui));
+        egui::Panel::top("tools").show(ui, |ui| self.toolbar(ui));
+        egui::Panel::top("transport").show(ui, |ui| self.transport(ui));
         if self.host.document_count() > 0 {
-            let style = ctx.style();
-            let mut frame = egui::Frame::side_top_panel(&style);
-            frame.inner_margin.bottom = 0;
-            egui::TopBottomPanel::top("books")
+            let mut panel_frame = egui::Frame::side_top_panel(ui.style());
+            panel_frame.inner_margin.bottom = 0;
+            egui::Panel::top("books")
                 .show_separator_line(false)
-                .frame(frame)
-                .show(ctx, |ui| self.book_tabs(ui));
+                .frame(panel_frame)
+                .show(ui, |ui| self.book_tabs(ui));
         }
-        egui::TopBottomPanel::bottom("status").show(ctx, |ui| {
+        egui::Panel::bottom("status").show(ui, |ui| {
             ui.label(&self.status);
         });
-        egui::SidePanel::right("side")
+        egui::Panel::right("side")
             .resizable(true)
-            .min_width(260.0)
-            .default_width(320.0)
-            .show(ctx, |ui| self.side_panel(ui));
-        egui::CentralPanel::default().show(ctx, |ui| self.canvas(ui));
-        self.transpose_window(ctx);
-        self.import_window(ctx);
-        self.preferences_window(ctx);
-        self.instrument_editor_window(ctx);
-        self.run_pending(ctx);
+            .min_size(260.0)
+            .default_size(320.0)
+            .show(ui, |ui| self.side_panel(ui));
+        egui::CentralPanel::default().show(ui, |ui| self.canvas(ui));
+        self.transpose_window(&ctx);
+        self.import_window(&ctx);
+        self.preferences_window(&ctx);
+        self.instrument_editor_window(&ctx);
+        self.run_pending(&ctx);
         self.poll_files();
-        self.sync_playback(ctx);
+        self.sync_playback(&ctx);
     }
 }
 
@@ -2680,25 +2844,49 @@ impl StudioApp {
     fn accept_drops(&mut self, ctx: &egui::Context) {
         let dropped = ctx.input(|input| input.raw.dropped_files.clone());
         for file in dropped {
-            if let Some(bytes) = file.bytes.as_deref() {
-                let name = if file.name.is_empty() {
-                    "book".to_string()
-                } else {
-                    file.name.clone()
-                };
-                let path = file
-                    .path
-                    .clone()
-                    .or_else(|| Some(PathBuf::from(name.clone())));
-                self.open_book_bytes(&name, bytes, path);
-                continue;
-            }
             #[cfg(not(target_arch = "wasm32"))]
-            if let Some(path) = file.path.clone() {
-                self.open_book_path(path);
+            self.open_book_path(file.path().to_path_buf());
+            #[cfg(target_arch = "wasm32")]
+            {
+                let name = file
+                    .path()
+                    .file_name()
+                    .and_then(|part| part.to_str())
+                    .filter(|name| !name.is_empty())
+                    .unwrap_or("book")
+                    .to_owned();
+                let Some(web_file) = file.web_file().cloned() else {
+                    continue;
+                };
+                crate::files::begin_dropped_book(ctx, self.files.sender(), name, web_file);
             }
         }
     }
+}
+
+/// Wheel movement this frame, in points, before egui smooths it across later frames.
+fn wheel_points(ui: &egui::Ui) -> f32 {
+    let line_scroll = ui.ctx().options(|opt| opt.input_options.line_scroll_speed);
+    ui.input(|input| {
+        let page = input.content_rect().height();
+        input.raw.events.iter().fold(0.0, |sum, event| {
+            let egui::Event::MouseWheel {
+                unit, delta, phase, ..
+            } = event
+            else {
+                return sum;
+            };
+            if !matches!(phase, egui::TouchPhase::Move) {
+                return sum;
+            }
+            let points = match unit {
+                egui::MouseWheelUnit::Point => delta.y,
+                egui::MouseWheelUnit::Line => line_scroll * delta.y,
+                egui::MouseWheelUnit::Page => page * delta.y,
+            };
+            sum + points
+        })
+    })
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -2766,29 +2954,67 @@ fn issue_text(issue: &Issue) -> String {
     format!("{kind}: {}", ids.join(", "))
 }
 
-fn track_band_color(track: &TrackDef) -> egui::Color32 {
+/// Ivory card. The gap between perforation lanes stays this color.
+const PAPER: egui::Color32 = egui::Color32::from_rgb(250, 244, 230);
+const PAPER_EDGE: egui::Color32 = egui::Color32::from_rgb(120, 110, 90);
+const LANE_NOTE: egui::Color32 = egui::Color32::from_rgb(236, 230, 218);
+const LANE_PERCUSSION: egui::Color32 = egui::Color32::from_rgb(228, 220, 206);
+const LANE_REGISTER: egui::Color32 = egui::Color32::from_rgb(220, 226, 230);
+const LANE_SILENT: egui::Color32 = egui::Color32::from_rgb(244, 240, 232);
+/// Pencil rule on the track axis. The punches stay darker than this line.
+const LANE_RULE: egui::Color32 = egui::Color32::from_rgb(154, 142, 122);
+/// Drawn only when the lane is tall enough that the rule does not fill it.
+const LANE_RULE_MIN_PX: f32 = 3.0;
+const GROUP_RULE: egui::Color32 = egui::Color32::from_rgb(96, 86, 72);
+const HOLE_INK: egui::Color32 = egui::Color32::from_rgb(28, 28, 28);
+const HOLE_EDGE: egui::Color32 = egui::Color32::from_rgb(40, 40, 40);
+const HOLE_SELECTED: egui::Color32 = egui::Color32::from_rgb(160, 90, 10);
+const RULER_FILL: egui::Color32 = egui::Color32::from_rgb(245, 243, 238);
+const RULER_EDGE: egui::Color32 = egui::Color32::from_rgb(180, 172, 158);
+const RULER_INK: egui::Color32 = egui::Color32::from_rgb(40, 40, 40);
+const PLAYHEAD: egui::Color32 = egui::Color32::from_rgb(190, 40, 40);
+const RUBBER: egui::Color32 = egui::Color32::from_rgb(20, 80, 160);
+
+fn create_fill() -> egui::Color32 {
+    egui::Color32::from_rgba_unmultiplied(20, 80, 160, 56)
+}
+
+fn track_lane_color(track: &TrackDef) -> egui::Color32 {
     match track {
         TrackDef::Note {
             pipe_stop_group: Some(name),
             ..
-        } if !name.is_empty() => pipe_color(name),
-        TrackDef::Note { .. } => egui::Color32::from_rgb(232, 224, 208),
-        TrackDef::Percussion { .. } => egui::Color32::from_rgb(224, 214, 202),
-        TrackDef::RegisterStart { .. } | TrackDef::RegisterReset { .. } => {
-            egui::Color32::from_rgb(214, 222, 230)
-        }
-        TrackDef::Silent => egui::Color32::from_rgb(236, 232, 224),
+        } if !name.is_empty() => tinted_lane(group_hue(name)),
+        TrackDef::Note { .. } => LANE_NOTE,
+        TrackDef::Percussion { .. } => LANE_PERCUSSION,
+        TrackDef::RegisterStart { .. } | TrackDef::RegisterReset { .. } => LANE_REGISTER,
+        TrackDef::Silent => LANE_SILENT,
     }
 }
 
-fn pipe_color(name: &str) -> egui::Color32 {
+fn pipe_stop_name(track: &TrackDef) -> Option<&str> {
+    match track {
+        TrackDef::Note {
+            pipe_stop_group: Some(name),
+            ..
+        } if !name.is_empty() => Some(name.as_str()),
+        _ => None,
+    }
+}
+
+/// Same hue as [`stop_ink`], held near the paper so a pipe stop reads as a tint.
+fn tinted_lane(hue: f32) -> egui::Color32 {
+    let (red, green, blue) = hsv_to_rgb(hue, 0.08, 0.94);
+    egui::Color32::from_rgb(red, green, blue)
+}
+
+fn group_hue(name: &str) -> f32 {
     let mut hash = 2_166_136_261u32;
     for byte in name.bytes() {
         hash ^= u32::from(byte);
         hash = hash.wrapping_mul(16_777_619);
     }
-    let (red, green, blue) = hsv_to_rgb((hash % 360) as f32, 0.28, 0.92);
-    egui::Color32::from_rgb(red, green, blue)
+    (hash % 360) as f32
 }
 
 fn hsv_to_rgb(hue: f32, saturation: f32, value: f32) -> (u8, u8, u8) {
@@ -2827,58 +3053,108 @@ fn hole_fill(
             return egui::Color32::from_rgb(red, green, blue);
         }
         if color_by_stop {
-            if let Some(group) = pipe_stop_group {
-                return stop_color(group);
+            if let Some(group) = pipe_stop_group.as_ref().filter(|name| !name.is_empty()) {
+                return stop_ink(group);
             }
         }
     }
-    egui::Color32::from_rgb(28, 28, 28)
+    HOLE_INK
 }
 
-fn stop_color(name: &str) -> egui::Color32 {
-    let mut hash = 0u32;
-    for byte in name.bytes() {
-        hash = hash.wrapping_mul(167).wrapping_add(u32::from(byte));
-    }
-    let hue = (hash % 360) as f32;
-    let (red, green, blue) = hsl_to_rgb(hue, 0.45, 0.45);
+/// Darker ink of the same hue as the lane, so a colored punch belongs to its stop.
+fn stop_ink(name: &str) -> egui::Color32 {
+    let (red, green, blue) = hsv_to_rgb(group_hue(name), 0.34, 0.46);
     egui::Color32::from_rgb(red, green, blue)
 }
 
-fn hsl_to_rgb(hue: f32, saturation: f32, lightness: f32) -> (u8, u8, u8) {
-    let chroma = (1.0 - (2.0 * lightness - 1.0).abs()) * saturation;
-    let section = hue / 60.0;
-    let x = chroma * (1.0 - (section % 2.0 - 1.0).abs());
-    let (r1, g1, b1) = match section as i32 {
-        0 => (chroma, x, 0.0),
-        1 => (x, chroma, 0.0),
-        2 => (0.0, chroma, x),
-        3 => (0.0, x, chroma),
-        4 => (x, 0.0, chroma),
-        _ => (chroma, 0.0, x),
+fn create_feedback(scale: &Scale, span: &TrackSpan, cut: bool) -> String {
+    let text = crate::i18n::t();
+    let Some(def) = scale.tracks().get(span.track.0 as usize) else {
+        return text.drag_on_track.into();
     };
-    let match_value = lightness - chroma / 2.0;
-    (
-        ((r1 + match_value) * 255.0) as u8,
-        ((g1 + match_value) * 255.0) as u8,
-        ((b1 + match_value) * 255.0) as u8,
-    )
+    let index = span.track.0.to_string();
+    let definition = track_definition(def);
+    let length = format_mm(span.w_mm);
+    let seconds = format!(
+        "{:.2}",
+        scale.mm_to_time(Mm(span.w_mm)).0 as f64 / 1_000_000.0
+    );
+    let start = format_minutes_seconds(scale.mm_to_time(Mm(span.x_mm)).0);
+    let pairs = [
+        ("index", index.as_str()),
+        ("definition", definition.as_str()),
+        ("length", length.as_str()),
+        ("seconds", seconds.as_str()),
+        ("start", start.as_str()),
+    ];
+    let template = if cut {
+        text.create_cut
+    } else if span.defined_length {
+        text.create_defined
+    } else if span.held_at_minimum {
+        text.create_minimum
+    } else {
+        text.create_measure
+    };
+    crate::i18n::fill(template, &pairs)
 }
 
-fn track_at(scale: &Scale, y_mm: f64) -> Option<TrackIndex> {
-    let step = scale.intertrack().0;
-    if step <= 0.0 {
-        return None;
+fn track_definition(track: &TrackDef) -> String {
+    let text = crate::i18n::t();
+    match track {
+        TrackDef::Silent => text.kind_empty.to_string(),
+        TrackDef::Note {
+            midi,
+            pipe_stop_group,
+        } => {
+            let note = editor_ui::note_text(*midi);
+            match pipe_stop_group {
+                Some(group) if !group.is_empty() => {
+                    format!("{}, {note}, {group}", text.kind_note)
+                }
+                _ => format!("{}, {note}", text.kind_note),
+            }
+        }
+        TrackDef::Percussion { midi, delay, .. } => {
+            let mut line = format!("{}, {}", text.kind_percussion, editor_ui::note_text(*midi));
+            push_defined_mm(&mut line, text.delay, delay);
+            line
+        }
+        TrackDef::RegisterStart {
+            group, stop, delay, ..
+        } => {
+            let mut line = format!("{}, {group}, {stop}", text.kind_register_on);
+            push_defined_mm(&mut line, text.delay, delay);
+            line
+        }
+        TrackDef::RegisterReset { group, delay, .. } => {
+            let mut line = format!("{}, {group}", text.kind_register_off);
+            push_defined_mm(&mut line, text.delay, delay);
+            line
+        }
     }
-    let index = ((y_mm - scale.first_track_axis().0) / step).round();
-    if index < 0.0 {
-        return None;
+}
+
+fn push_defined_mm(line: &mut String, label: &str, mm: &Option<Mm>) {
+    let Some(mm) = mm.filter(|mm| mm.0.is_finite() && mm.0 > 0.0) else {
+        return;
+    };
+    line.push_str(&format!(", {label} {} mm", format_mm(mm.0)));
+}
+
+fn format_mm(mm: f64) -> String {
+    format!("{mm:.1}")
+}
+
+/// Where Play begins. The red bar is that time. A bar within 10 ms of the
+/// end, or past it, starts the book again from the beginning.
+fn playback_start_us(playhead_us: i64, length_us: i64) -> i64 {
+    let at = playhead_us.max(0);
+    if length_us <= 0 || at.saturating_add(10_000) >= length_us {
+        0
+    } else {
+        at
     }
-    let index = index as usize;
-    if index >= scale.tracks().len() {
-        return None;
-    }
-    u16::try_from(index).ok().map(TrackIndex)
 }
 
 fn finish_command(
@@ -3058,6 +3334,178 @@ mod tests {
     }
 
     #[test]
+    fn play_starts_at_the_red_bar_unless_it_is_at_the_end() {
+        assert_eq!(super::playback_start_us(0, 1_000_000), 0);
+        assert_eq!(super::playback_start_us(250_000, 1_000_000), 250_000);
+        assert_eq!(super::playback_start_us(989_999, 1_000_000), 989_999);
+        assert_eq!(super::playback_start_us(990_000, 1_000_000), 0);
+        assert_eq!(super::playback_start_us(1_000_000, 1_000_000), 0);
+        assert_eq!(super::playback_start_us(1_500_000, 1_000_000), 0);
+        assert_eq!(super::playback_start_us(-5, 1_000_000), 0);
+    }
+
+    #[test]
+    fn rewind_returns_the_playhead_to_the_start() {
+        let mut app = StudioApp::new(Host::new(), None, None);
+        app.open_book_bytes("tune.book", book_xml("").as_bytes(), None);
+        app.playhead_us = 250_000;
+        app.view.origin_x_mm = 80.0;
+        app.rewind();
+        assert_eq!(app.playhead_us, 0);
+        assert!(matches!(app.pending_view, super::PendingView::ShowStart));
+        assert_eq!(app.status, crate::i18n::t().rewound);
+
+        app.playing = true;
+        app.playhead_us = 250_000;
+        app.pending_view = super::PendingView::None;
+        app.rewind();
+        assert_eq!(app.playhead_us, 250_000);
+        assert!(matches!(app.pending_view, super::PendingView::None));
+    }
+
+    #[test]
+    fn track_lanes_stay_quiet_and_punches_stay_darker() {
+        let chant = note_track("CHANT");
+        let accomp = note_track("ACCOMPAGNEMENT");
+        let basse = note_track("BASSE");
+        let chant_lane = super::track_lane_color(&chant);
+        let accomp_lane = super::track_lane_color(&accomp);
+        let basse_lane = super::track_lane_color(&basse);
+        assert_ne!(chant_lane, accomp_lane);
+        assert_ne!(accomp_lane, basse_lane);
+        assert_ne!(chant_lane, basse_lane);
+        for lane in [chant_lane, accomp_lane, basse_lane] {
+            assert!(chroma(lane) <= 32, "{lane:?}");
+        }
+        for name in ["CHANT", "ACCOMPAGNEMENT", "BASSE"] {
+            let ink = super::stop_ink(name);
+            let lane = super::track_lane_color(&note_track(name));
+            assert!(
+                rgb_sum(ink) + 80 < rgb_sum(lane),
+                "{name} ink {ink:?} lane {lane:?}"
+            );
+            assert!(chroma(ink) <= 80, "{name} {ink:?}");
+            assert!(ink.r().max(ink.g()).max(ink.b()) <= 150, "{name} {ink:?}");
+        }
+        let plain = super::track_lane_color(&TrackDef::Note {
+            midi: 60,
+            pipe_stop_group: None,
+        });
+        assert_eq!(plain, super::LANE_NOTE);
+        assert!(chroma(plain) <= 24);
+    }
+
+    #[test]
+    fn snapped_book_geometry_lands_on_the_pixel_grid() {
+        let rect = eframe::egui::Rect::from_min_max(
+            eframe::egui::pos2(1.2, 3.6),
+            eframe::egui::pos2(10.4, 8.2),
+        );
+        let snapped = super::snap_rect(rect, 1.0);
+        assert_eq!(snapped.min, eframe::egui::pos2(1.0, 4.0));
+        assert_eq!(snapped.max, eframe::egui::pos2(10.0, 8.0));
+        let hidpi = super::snap_rect(rect, 2.0);
+        assert_eq!(hidpi.min, eframe::egui::pos2(1.0, 3.5));
+        assert_eq!(hidpi.max, eframe::egui::pos2(10.5, 8.0));
+
+        let lane = eframe::egui::Rect::from_min_max(
+            eframe::egui::pos2(0.0, 10.0),
+            eframe::egui::pos2(40.0, 18.0),
+        );
+        let rule = super::axis_rule(lane, 2.0);
+        assert!((rule.height() - 0.5).abs() < 1e-5);
+        assert!(rule.min.y >= lane.min.y && rule.max.y <= lane.max.y);
+    }
+
+    #[test]
+    fn adjacent_lanes_keep_a_card_gap() {
+        let view = crate::view::ViewTransform {
+            origin_x_mm: 0.0,
+            origin_y_mm: 0.0,
+            px_per_mm: 4.0,
+        };
+        let origin = eframe::egui::Pos2::ZERO;
+        let first = super::punch_rect(&view, origin, 0.0, 7.0, 100.0, 3.0, 3.5, 1.0);
+        let second = super::punch_rect(&view, origin, 0.0, 10.5, 100.0, 3.0, 3.5, 1.0);
+        assert!(
+            second.min.y - first.max.y >= 1.0,
+            "gap {}",
+            second.min.y - first.max.y
+        );
+
+        let tight = crate::view::ViewTransform {
+            origin_x_mm: 0.0,
+            origin_y_mm: 0.0,
+            px_per_mm: 2.0,
+        };
+        let upper = super::punch_rect(&tight, origin, 0.0, 7.0, 40.0, 3.0, 3.2, 1.0);
+        let lower = super::punch_rect(&tight, origin, 0.0, 10.2, 40.0, 3.0, 3.2, 1.0);
+        assert!(
+            lower.min.y - upper.max.y >= 1.0,
+            "tight gap {}",
+            lower.min.y - upper.max.y
+        );
+    }
+
+    fn note_track(group: &str) -> TrackDef {
+        TrackDef::Note {
+            midi: 60,
+            pipe_stop_group: Some(group.to_string()),
+        }
+    }
+
+    fn chroma(color: eframe::egui::Color32) -> u8 {
+        let max = color.r().max(color.g()).max(color.b());
+        let min = color.r().min(color.g()).min(color.b());
+        max - min
+    }
+
+    fn rgb_sum(color: eframe::egui::Color32) -> u16 {
+        u16::from(color.r()) + u16::from(color.g()) + u16::from(color.b())
+    }
+
+    #[test]
+    fn create_feedback_names_the_track_and_the_measure() {
+        let scale = aprint_kernel::ScaleBuilder::new("create")
+            .width(aprint_kernel::Mm(40.0))
+            .first_track_axis(aprint_kernel::Mm(10.0))
+            .track_width(aprint_kernel::Mm(2.0))
+            .intertrack(aprint_kernel::Mm(4.0))
+            .speed_mm_s(60.0)
+            .tracks(vec![
+                TrackDef::Note {
+                    midi: 72,
+                    pipe_stop_group: Some("CHANT".into()),
+                },
+                TrackDef::Percussion {
+                    midi: 35,
+                    delay: Some(aprint_kernel::Mm(6.0)),
+                    length: Some(aprint_kernel::Mm(6.0)),
+                },
+            ])
+            .constraints(vec![aprint_kernel::Constraint::MinimumHoleLength(
+                aprint_kernel::Mm(5.0),
+            )])
+            .build()
+            .expect("scale");
+        let span = crate::view::track_span(&scale, 0.0, 10.0, 20.0, true).expect("span");
+        let line = super::create_feedback(&scale, &span, false);
+        assert_eq!(
+            line,
+            "Track 0, Note, C6 (72), CHANT. 20.0 mm (0.33 s), from 0:00."
+        );
+
+        let drum = crate::view::track_span(&scale, 4.0, 14.0, 40.0, true).expect("drum");
+        let line = super::create_feedback(&scale, &drum, false);
+        assert!(line.contains("Track 1, Percussion, B2 (35), Delay 6.0 mm."));
+        assert!(line.contains("Length 6.0 mm"));
+
+        let short = crate::view::track_span(&scale, 0.0, 10.0, 2.0, true).expect("short");
+        let line = super::create_feedback(&scale, &short, false);
+        assert!(line.contains("Minimum hole length is 5.0 mm"), "{line}");
+    }
+
+    #[test]
     fn save_path_uses_the_book_extension() {
         assert_eq!(
             ensure_book_extension(PathBuf::from("tune")),
@@ -3089,4 +3537,81 @@ fn stroke_rect(
 ) {
     painter.rect_filled(rect, 0.0, fill);
     painter.rect_stroke(rect, 0.0, stroke, egui::StrokeKind::Inside);
+}
+
+fn positive_ppp(value: f32) -> f32 {
+    if value.is_finite() && value > 0.0 {
+        value
+    } else {
+        1.0
+    }
+}
+
+/// Perforation on the pixel grid. When the scale leaves card between tracks,
+/// each edge steps in by one physical pixel so snapping cannot close that gap.
+fn punch_rect(
+    view: &ViewTransform,
+    origin: egui::Pos2,
+    x_mm: f64,
+    y_mm: f64,
+    w_mm: f64,
+    h_mm: f64,
+    intertrack_mm: f64,
+    pixels_per_point: f32,
+) -> egui::Rect {
+    let mut rect = snap_rect(
+        screen_rect(view, origin, x_mm, y_mm, w_mm, h_mm),
+        pixels_per_point,
+    );
+    let ppp = positive_ppp(pixels_per_point);
+    let px = 1.0 / ppp;
+    if intertrack_mm > h_mm && rect.height() > px * 3.0 {
+        rect.min.y += px;
+        rect.max.y = (rect.max.y - px).max(rect.min.y + px);
+    }
+    if rect.height() < 1.0 {
+        rect = pixel_cover(rect);
+    }
+    rect
+}
+
+/// Round a rectangle onto the pixel grid so lane edges and punches stay sharp.
+fn snap_rect(rect: egui::Rect, pixels_per_point: f32) -> egui::Rect {
+    let ppp = positive_ppp(pixels_per_point);
+    let snap = |value: f32| (value * ppp).round() / ppp;
+    egui::Rect::from_min_max(
+        egui::pos2(snap(rect.min.x), snap(rect.min.y)),
+        egui::pos2(snap(rect.max.x), snap(rect.max.y)),
+    )
+}
+
+fn snap_px(value: f32, pixels_per_point: f32) -> f32 {
+    let ppp = positive_ppp(pixels_per_point);
+    (value * ppp).round() / ppp
+}
+
+/// One physical pixel on the track axis, kept inside the lane.
+fn axis_rule(lane: egui::Rect, pixels_per_point: f32) -> egui::Rect {
+    let ppp = positive_ppp(pixels_per_point);
+    let px = 1.0 / ppp;
+    let mid = (lane.min.y + lane.max.y) * 0.5;
+    let y = ((mid * ppp).floor() / ppp).clamp(lane.min.y, (lane.max.y - px).max(lane.min.y));
+    egui::Rect::from_min_size(egui::pos2(lane.min.x, y), egui::vec2(lane.width(), px))
+}
+
+/// One physical pixel in the card gap where the pipe stop changes.
+fn section_rule(
+    view: &ViewTransform,
+    origin: egui::Pos2,
+    y_mm: f64,
+    length_mm: f64,
+    pixels_per_point: f32,
+) -> egui::Rect {
+    let span = screen_rect(view, origin, 0.0, y_mm, length_mm, 0.0);
+    let ppp = positive_ppp(pixels_per_point);
+    let px = 1.0 / ppp;
+    let y = (span.min.y * ppp).round() / ppp;
+    let x0 = (span.min.x * ppp).round() / ppp;
+    let x1 = (span.max.x * ppp).round() / ppp;
+    egui::Rect::from_min_max(egui::pos2(x0, y), egui::pos2(x1.max(x0 + px), y + px))
 }

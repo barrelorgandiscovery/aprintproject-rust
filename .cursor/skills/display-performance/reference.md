@@ -27,7 +27,7 @@ Suffixes, only after 20 samples in the window:
 
 ## Shape count
 
-Counted: paper fill and stroke, each visible track band, each hole fill and stroke, the rubber-band stroke, the ruler fill, each visible ruler tick (line and label), the playhead.
+Counted: paper fill and stroke, each visible track lane, the axis rule on a lane tall enough to hold one, a section rule where the pipe stop changes, each hole fill and stroke, the rubber-band stroke, the create preview fill and its label, the ruler fill and its baseline, each visible ruler tick (line and label), the playhead.
 
 Not counted: the desk background behind the book, the HUD plate and its text, menus, side panel.
 

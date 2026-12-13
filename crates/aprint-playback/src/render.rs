@@ -26,6 +26,7 @@ enum Voice {
     },
 }
 
+#[derive(Clone, Copy)]
 enum MidiEvent {
     On {
         frame: usize,
@@ -230,14 +231,38 @@ fn render_soundfont(
     });
 
     let mut out = vec![0.0_f32; frames * 2];
+    let mut uncovered = Vec::new();
     let mut event_index = 0;
     let mut frame = 0;
     while frame < frames {
         let block_end = frame + RENDER_BLOCK;
         while event_index < events.len() && events[event_index].frame() < block_end {
             match events[event_index] {
-                MidiEvent::On { channel, key, .. } => {
-                    let _ = synth.note_on(channel as u8, key as u8, VELOCITY as u8);
+                MidiEvent::On {
+                    channel,
+                    key,
+                    frame: on_frame,
+                } => {
+                    let started = synth
+                        .note_on(channel as u8, key as u8, VELOCITY as u8)
+                        .unwrap_or(0);
+                    // A percussion code with no sample in the bank starts no
+                    // voice. That code uses the same noise burst as a book
+                    // played with no soundfont.
+                    if channel == PERCUSSION_CHANNEL && started == 0 {
+                        let off_frame = events[event_index + 1..]
+                            .iter()
+                            .find_map(|event| match *event {
+                                MidiEvent::Off {
+                                    frame,
+                                    channel: off_channel,
+                                    key: off_key,
+                                } if off_channel == channel && off_key == key => Some(frame),
+                                _ => None,
+                            })
+                            .unwrap_or(on_frame);
+                        uncovered.push((key as u8, on_frame, off_frame));
+                    }
                 }
                 MidiEvent::Off { channel, key, .. } => {
                     let _ = synth.note_off(channel as u8, key as u8);
@@ -249,7 +274,25 @@ fn render_soundfont(
         synth.render(&mut out[frame * 2..(frame + count) * 2]);
         frame += RENDER_BLOCK;
     }
+    if !uncovered.is_empty() {
+        for (midi, start_frame, end_frame) in uncovered {
+            mix_noise(
+                &mut out,
+                origin_us,
+                midi,
+                frame_to_us(start_frame, origin_us),
+                frame_to_us(end_frame, origin_us),
+            );
+        }
+        for sample in &mut out {
+            *sample = sample.clamp(-1.0, 1.0);
+        }
+    }
     Ok(out)
+}
+
+fn frame_to_us(frame: usize, origin_us: i64) -> i64 {
+    origin_us + frame as i64 * 1_000_000 / i64::from(SAMPLE_RATE)
 }
 
 fn midi_events(book: &Book, origin_us: i64, frames: usize) -> Vec<MidiEvent> {

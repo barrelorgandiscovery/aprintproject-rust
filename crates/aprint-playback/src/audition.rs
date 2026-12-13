@@ -135,7 +135,15 @@ pub(crate) struct AuditionEngine {
 
 enum EngineKind {
     Fallback(Fallback),
-    Font { synth: Synth, held: Chord },
+    Font {
+        synth: Synth,
+        held: Chord,
+        /// Frames left in the default noise burst, one slot per MIDI code.
+        /// Used when the drum preset has no sample for that code.
+        noise_left: [u32; 128],
+        noise_state: [u32; 128],
+        burst: u32,
+    },
 }
 
 struct Fallback {
@@ -161,6 +169,9 @@ impl AuditionEngine {
             EngineKind::Font {
                 synth: open_synth(bytes, rate as f32, 0.4)?,
                 held: Chord::default(),
+                noise_left: [0; 128],
+                noise_state: [0; 128],
+                burst: (0.05 * f64::from(rate)) as u32,
             }
         } else {
             EngineKind::Fallback(Fallback::new(rate))
@@ -171,9 +182,16 @@ impl AuditionEngine {
     pub(crate) fn render(&mut self, chord: Chord, stereo: &mut [f32]) {
         match &mut self.kind {
             EngineKind::Fallback(fallback) => fallback.render(chord, stereo),
-            EngineKind::Font { synth, held } => {
-                sync_font(synth, held, chord);
+            EngineKind::Font {
+                synth,
+                held,
+                noise_left,
+                noise_state,
+                burst,
+            } => {
+                sync_font(synth, held, chord, noise_left, noise_state, *burst);
                 synth.render(stereo);
+                add_drum_noise(stereo, noise_left, noise_state, *burst);
             }
         }
     }
@@ -243,7 +261,14 @@ impl Fallback {
     }
 }
 
-fn sync_font(synth: &mut Synth, held: &mut Chord, want: Chord) {
+fn sync_font(
+    synth: &mut Synth,
+    held: &mut Chord,
+    want: Chord,
+    noise_left: &mut [u32; 128],
+    noise_state: &mut [u32; 128],
+    burst: u32,
+) {
     for channel in 0..MELODIC_CHANNELS {
         if channel == usize::from(PERCUSSION_CHANNEL) {
             continue;
@@ -255,8 +280,57 @@ fn sync_font(synth: &mut Synth, held: &mut Chord, want: Chord) {
             channel as u8,
         );
     }
-    sync_channel(synth, &mut held.drums, want.drums, PERCUSSION_CHANNEL);
+    for midi in 0..128 {
+        let have = Chord::contains(held.drums, midi);
+        let need = Chord::contains(want.drums, midi);
+        if have == need {
+            continue;
+        }
+        if need {
+            let started = synth
+                .note_on(PERCUSSION_CHANNEL, midi as u8, VELOCITY)
+                .unwrap_or(0);
+            if started == 0 {
+                noise_left[midi] = burst.max(1);
+                noise_state[midi] = (midi as u32).wrapping_mul(1_000_003).wrapping_add(1);
+            }
+        } else {
+            let _ = synth.note_off(PERCUSSION_CHANNEL, midi as u8);
+        }
+    }
     *held = want;
+}
+
+/// Adds the default drum noise for codes the soundfont did not voice.
+fn add_drum_noise(
+    stereo: &mut [f32],
+    noise_left: &mut [u32; 128],
+    noise_state: &mut [u32; 128],
+    burst: u32,
+) {
+    if noise_left.iter().all(|left| *left == 0) {
+        return;
+    }
+    let frames = stereo.len() / 2;
+    let span = f64::from(burst.max(1));
+    for frame in 0..frames {
+        let mut extra = 0.0_f64;
+        for midi in 0..128 {
+            if noise_left[midi] == 0 {
+                continue;
+            }
+            noise_left[midi] -= 1;
+            noise_state[midi] = noise_step(noise_state[midi]);
+            let env = noise_left[midi] as f64 / span;
+            extra += f64::from(noise_value(noise_state[midi])) * env * 0.7;
+        }
+        if extra == 0.0 {
+            continue;
+        }
+        let left = frame * 2;
+        stereo[left] = (f64::from(stereo[left]) + extra).clamp(-1.0, 1.0) as f32;
+        stereo[left + 1] = (f64::from(stereo[left + 1]) + extra).clamp(-1.0, 1.0) as f32;
+    }
 }
 
 fn sync_channel(synth: &mut Synth, held: &mut [u64; 2], want: [u64; 2], channel: u8) {

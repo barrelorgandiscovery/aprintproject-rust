@@ -64,6 +64,8 @@ pub const ZOOM_BOX: char = '\u{E6CE}';
 pub const PREFERENCES: char = '\u{E270}';
 pub const FIT: char = '\u{E626}';
 pub const PLAY: char = '\u{E3D0}';
+/// Return the playhead to the start of the book.
+pub const REWIND: char = '\u{E6A8}';
 pub const STOP: char = '\u{E46C}';
 /// Hear the book at a time.
 pub const AUDITION: char = '\u{E70C}';
@@ -111,6 +113,7 @@ pub const ROLES: &[(&str, char)] = &[
     ("preferences", PREFERENCES),
     ("fit", FIT),
     ("play", PLAY),
+    ("rewind", REWIND),
     ("stop", STOP),
     ("audition", AUDITION),
     ("general", GENERAL),

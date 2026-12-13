@@ -127,7 +127,6 @@ pub fn language_menu(ui: &mut egui::Ui) {
             {
                 set_language(language);
                 ui.ctx().request_repaint();
-                ui.close_menu();
             }
         }
     });
@@ -190,6 +189,9 @@ catalog! {
     view_color_pitch: { en: "Color by pitch", fr: "Couleur par hauteur", nl: "Kleur per toonhoogte", de: "Farbe nach Tonhöhe" }
 
     play: { en: "Play", fr: "Jouer", nl: "Afspelen", de: "Abspielen" }
+    rewind: { en: "Rewind", fr: "Rembobiner", nl: "Terugspoelen", de: "Zurückspulen" }
+    rewound: { en: "At the start.", fr: "Au début.", nl: "Aan het begin.", de: "Am Anfang." }
+    rewind_while_playing: { en: "Stop playback to rewind.", fr: "Arrêtez la lecture pour rembobiner.", nl: "Stop het afspelen om terug te spoelen.", de: "Stoppen Sie die Wiedergabe, um zurückzuspulen." }
     stop: { en: "Stop", fr: "Arrêter", nl: "Stoppen", de: "Stopp" }
     play_at_time: { en: "Play at time", fr: "Jouer à l'instant", nl: "Afspelen op tijdstip", de: "Ab Zeitpunkt abspielen" }
     stopped: { en: "Stopped", fr: "Arrêté", nl: "Gestopt", de: "Gestoppt" }
@@ -206,7 +208,7 @@ catalog! {
     zoomed_out: { en: "Zoomed out.", fr: "Zoom arrière.", nl: "Uitgezoomd.", de: "Verkleinert." }
     clear_selection: { en: "Clear selection", fr: "Effacer la sélection", nl: "Selectie wissen", de: "Auswahl aufheben" }
 
-    tool_pan: { en: "Drag empty space to move the view. Drag a hole to move it.", fr: "Glissez le vide pour déplacer la vue. Glissez un trou pour le déplacer.", nl: "Sleep lege ruimte om de weergave te verplaatsen. Sleep een gat om het te verplaatsen.", de: "Leere Fläche ziehen, um die Ansicht zu verschieben. Ein Loch ziehen, um es zu verschieben." }
+    tool_pan: { en: "Drag to move the view.", fr: "Glissez pour déplacer la vue.", nl: "Sleep om de weergave te verplaatsen.", de: "Ziehen, um die Ansicht zu verschieben." }
     tool_create: { en: "Drag along a track to add a hole. The other button cuts that span.", fr: "Glissez le long d'une piste pour ajouter un trou. L'autre bouton coupe cet intervalle.", nl: "Sleep langs een spoor om een gat toe te voegen. De andere knop knipt dat stuk weg.", de: "Entlang einer Spur ziehen, um ein Loch hinzuzufügen. Die andere Taste schneidet diese Spanne aus." }
     tool_select: { en: "Drag a rectangle around the holes to select.", fr: "Glissez un rectangle autour des trous pour les sélectionner.", nl: "Sleep een rechthoek om de gaten om ze te selecteren.", de: "Ein Rechteck um die Löcher ziehen, um sie auszuwählen." }
     tool_space: { en: "Drag to insert or close a gap. Holes at or after the press move.", fr: "Glissez pour insérer ou fermer un intervalle. Les trous à partir du point pressé se déplacent.", nl: "Sleep om een tussenruimte in te voegen of te sluiten. Gaten op of na het punt schuiven mee.", de: "Ziehen, um eine Lücke einzufügen oder zu schließen. Löcher ab der Druckstelle verschieben sich." }
@@ -254,6 +256,11 @@ catalog! {
     stop_playback: { en: "Stop playback to play at a time.", fr: "Arrêtez la lecture pour jouer à un instant.", nl: "Stop het afspelen om op een tijdstip te spelen.", de: "Stoppen Sie die Wiedergabe, um ab einem Zeitpunkt abzuspielen." }
     drag_two_pixels: { en: "Drag at least two pixels.", fr: "Glissez d'au moins deux pixels.", nl: "Sleep minstens twee pixels.", de: "Ziehen Sie mindestens zwei Pixel." }
     drag_on_track: { en: "Drag on a track.", fr: "Glissez sur une piste.", nl: "Sleep op een spoor.", de: "Ziehen Sie auf einer Spur." }
+    create_track: { en: "Track {index}, {definition}.", fr: "Piste {index}, {definition}.", nl: "Spoor {index}, {definition}.", de: "Spur {index}, {definition}." }
+    create_measure: { en: "Track {index}, {definition}. {length} mm ({seconds} s), from {start}.", fr: "Piste {index}, {definition}. {length} mm ({seconds} s), depuis {start}.", nl: "Spoor {index}, {definition}. {length} mm ({seconds} s), vanaf {start}.", de: "Spur {index}, {definition}. {length} mm ({seconds} s), ab {start}." }
+    create_defined: { en: "Track {index}, {definition}. Length {length} mm ({seconds} s), from {start}.", fr: "Piste {index}, {definition}. Longueur {length} mm ({seconds} s), depuis {start}.", nl: "Spoor {index}, {definition}. Lengte {length} mm ({seconds} s), vanaf {start}.", de: "Spur {index}, {definition}. Länge {length} mm ({seconds} s), ab {start}." }
+    create_minimum: { en: "Track {index}, {definition}. {length} mm ({seconds} s), from {start}. Minimum hole length is {length} mm.", fr: "Piste {index}, {definition}. {length} mm ({seconds} s), depuis {start}. La longueur minimale d'un trou est {length} mm.", nl: "Spoor {index}, {definition}. {length} mm ({seconds} s), vanaf {start}. De minimale gatlengte is {length} mm.", de: "Spur {index}, {definition}. {length} mm ({seconds} s), ab {start}. Die minimale Lochlänge ist {length} mm." }
+    create_cut: { en: "Track {index}, {definition}. Cut {length} mm ({seconds} s), from {start}.", fr: "Piste {index}, {definition}. Coupe {length} mm ({seconds} s), depuis {start}.", nl: "Spoor {index}, {definition}. Knip {length} mm ({seconds} s), vanaf {start}.", de: "Spur {index}, {definition}. Schneidet {length} mm ({seconds} s), ab {start}." }
     opened_new_bundle: { en: "Opened a new bundle from the scale on screen.", fr: "Nouveau paquet ouvert à partir de la gamme à l'écran.", nl: "Nieuwe bundel geopend vanuit de schaal op het scherm.", de: "Neues Bündel aus der angezeigten Skala geöffnet." }
     opened_new_instrument: { en: "Opened a new instrument.", fr: "Nouvel instrument ouvert.", nl: "Nieuw instrument geopend.", de: "Neues Instrument geöffnet." }
     deleted_selection: { en: "Deleted the selection.", fr: "Sélection supprimée.", nl: "Selectie verwijderd.", de: "Auswahl gelöscht." }
@@ -557,6 +564,7 @@ catalog! {
     cleared_percussion: { en: "Cleared the percussion sample for {note}.", fr: "Échantillon de percussion effacé pour {note}.", nl: "Slagwerksample gewist voor {note}.", de: "Schlagzeug-Sample gelöscht für {note}." }
     no_scripts: { en: "No scripts in this bundle yet.", fr: "Pas encore de script dans ce paquet.", nl: "Nog geen scripts in deze bundel.", de: "Noch keine Skripte in diesem Bündel." }
     script_fallback: { en: "Script", fr: "Script", nl: "Script", de: "Skript" }
+    script_use: { en: "Use", fr: "Usage", nl: "Gebruik", de: "Verwendung" }
     script_hint: { en: "Written back into the bundle when you save.", fr: "Réécrit dans le paquet quand vous enregistrez.", nl: "Wordt in de bundel geschreven als u opslaat.", de: "Wird beim Speichern ins Bündel geschrieben." }
     script_body: { en: "Script", fr: "Script", nl: "Script", de: "Skript" }
     remove_script: { en: "Remove script", fr: "Retirer le script", nl: "Script verwijderen", de: "Skript entfernen" }

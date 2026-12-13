@@ -16,7 +16,7 @@ The book window is a wgpu surface. Every implementation change that touches what
 ## Backend
 
 - Native dependencies in `crates/aprint-studio/Cargo.toml` enable eframe `wgpu` and `x11`. The wasm target enables `wgpu` without `x11`, which is the native window backend. Do not switch either target back to `glow`.
-- `studio::run` sets `eframe::Renderer::Wgpu` and `desired_maximum_frame_latency` to 1. The web entry passes the same wgpu options to `WebOptions`.
+- `studio::run` sets `eframe::Renderer::Wgpu` and `SurfaceConfig::LOW_LATENCY` (one frame queued). The web entry passes the same wgpu options to `WebOptions`.
 - Firefox exposes a WebGPU adapter and then presents a black canvas. The web entry asks wgpu for its WebGL2 backend on Firefox only. Other browsers stay on WebGPU. This is still the wgpu renderer.
 - Do not add a second renderer. One backend, wgpu.
 

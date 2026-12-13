@@ -316,6 +316,7 @@ impl ScaleEditor {
         let mut changed = false;
         egui::Grid::new("scale-geometry")
             .num_columns(2)
+            .striped(false)
             .spacing([12.0, 4.0])
             .show(ui, |ui| {
                 let text = crate::i18n::t();

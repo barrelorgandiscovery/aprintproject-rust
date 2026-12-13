@@ -5,7 +5,7 @@
 //! script (`Ajouter des Couleurs sur les notes`): one layer per pitch class,
 //! display only.
 
-use aprint_kernel::{Hole, Scale, TimeUs, TrackIndex};
+use aprint_kernel::{Constraint, Hole, Scale, TimeUs, TrackDef, TrackIndex};
 
 /// Paper-space rectangle in millimetres. `y` grows downward, matching the screen.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -54,8 +54,8 @@ pub fn hole_stroke_visible(w_px: f64, h_px: f64) -> bool {
 
 /// True when track `index` can meet the visible millimetre span.
 ///
-/// The span is the wider of the painted band and the hole height, so a hole
-/// that sticks out of a narrow band is still drawn.
+/// The span is half the track pitch, or half the perforation when that is
+/// wider, so a hole on the track is still drawn when the view only clips the gap.
 pub fn track_overlaps_view(scale: &Scale, index: usize, y0_mm: f64, y1_mm: f64) -> bool {
     let Ok(index) = u16::try_from(index) else {
         return false;
@@ -289,15 +289,6 @@ pub fn ruler_step_us(px_per_mm_value: f64, speed_mm_s: f64) -> i64 {
     (chosen * 1_000_000.0) as i64
 }
 
-/// Move `hole` in time. The start is clamped at zero so a drag cannot leave the book.
-pub fn shift_start(hole: &Hole, delta_us: i64) -> Hole {
-    Hole {
-        track: hole.track,
-        start: TimeUs(hole.start.0.saturating_add(delta_us).max(0)),
-        length: hole.length,
-    }
-}
-
 /// Microseconds to add so the earliest hole starts at `playhead`.
 pub fn paste_delta_us(holes: &[Hole], playhead: TimeUs) -> i64 {
     let earliest = holes.iter().map(|hole| hole.start.0).min().unwrap_or(0);
@@ -339,6 +330,106 @@ pub fn pitch_rgb(midi: u8) -> (u8, u8, u8) {
     }
 }
 
+/// The create-tool rectangle, locked to one track.
+///
+/// `y` and `h` are the perforation. A track that stores a length uses that
+/// length. Otherwise the width is the drag, raised to the minimum hole length
+/// when `constrain_length` is set. A cut passes `constrain_length` as false.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TrackSpan {
+    pub track: TrackIndex,
+    pub x_mm: f64,
+    pub y_mm: f64,
+    pub w_mm: f64,
+    pub h_mm: f64,
+    /// Width is the length stored on the track, not the drag.
+    pub defined_length: bool,
+    /// Width was raised to the scale's minimum hole length.
+    pub held_at_minimum: bool,
+}
+
+/// Rectangle for a create or cut drag that started at `(x0, y0)` and is now at `x1`.
+///
+/// The row is the track under the press. Vertical movement does not change it.
+pub fn track_span(
+    scale: &Scale,
+    x0: f64,
+    y0: f64,
+    x1: f64,
+    constrain_length: bool,
+) -> Option<TrackSpan> {
+    let track = track_at(scale, y0)?;
+    let def = scale.tracks().get(track.0 as usize)?;
+    let axis = scale.track_axis(track).0;
+    let h_mm = scale.track_width().0;
+    let y_mm = axis - h_mm / 2.0;
+    let drag = (x1 - x0).abs();
+    let defined = if constrain_length {
+        defined_length_mm(def)
+    } else {
+        None
+    };
+    let (w_mm, defined_length, held_at_minimum) = if let Some(length) = defined {
+        (length, true, false)
+    } else if constrain_length {
+        match minimum_hole_mm(scale) {
+            Some(minimum) if minimum > drag => (minimum, false, true),
+            _ => (drag, false, false),
+        }
+    } else {
+        (drag, false, false)
+    };
+    let x_mm = if x1 < x0 { x0 - w_mm } else { x0 };
+    Some(TrackSpan {
+        track,
+        x_mm,
+        y_mm,
+        w_mm,
+        h_mm,
+        defined_length,
+        held_at_minimum,
+    })
+}
+
+/// Nearest track to `y_mm`. The gap between two tracks belongs to the closer one.
+pub fn track_at(scale: &Scale, y_mm: f64) -> Option<TrackIndex> {
+    let step = scale.intertrack().0;
+    if step <= 0.0 {
+        return None;
+    }
+    let index = ((y_mm - scale.first_track_axis().0) / step).round();
+    if index < 0.0 {
+        return None;
+    }
+    let index = index as usize;
+    if index >= scale.tracks().len() {
+        return None;
+    }
+    u16::try_from(index).ok().map(TrackIndex)
+}
+
+fn defined_length_mm(track: &TrackDef) -> Option<f64> {
+    let length = match track {
+        TrackDef::Percussion { length, .. }
+        | TrackDef::RegisterStart { length, .. }
+        | TrackDef::RegisterReset { length, .. } => length,
+        TrackDef::Note { .. } | TrackDef::Silent => return None,
+    };
+    length
+        .map(|mm| mm.0)
+        .filter(|mm| mm.is_finite() && *mm > 0.0)
+}
+
+fn minimum_hole_mm(scale: &Scale) -> Option<f64> {
+    scale
+        .constraints()
+        .iter()
+        .find_map(|constraint| match constraint {
+            Constraint::MinimumHoleLength(mm) if mm.0.is_finite() && mm.0 > 0.0 => Some(mm.0),
+            _ => None,
+        })
+}
+
 /// Screen rectangle of a hole under `view`, in pixels relative to the book area.
 pub fn hole_screen_rect(scale: &Scale, hole: &Hole, view: ViewTransform) -> (f64, f64, f64, f64) {
     let rect = hole_rect_mm(scale, hole);
@@ -378,7 +469,9 @@ pub fn edit_changes_holes(edit: &aprint_kernel::Edit) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use aprint_kernel::{Book, Hole, HoleId, Mm, ScaleBuilder, TimeUs, TrackDef, TrackIndex};
+    use aprint_kernel::{
+        Book, Constraint, Hole, HoleId, Mm, ScaleBuilder, TimeUs, TrackDef, TrackIndex,
+    };
 
     use super::*;
 
@@ -581,18 +674,6 @@ mod tests {
     }
 
     #[test]
-    fn shift_start_does_not_go_negative() {
-        let hole = Hole {
-            track: TrackIndex(0),
-            start: TimeUs(1_000),
-            length: TimeUs(500),
-        };
-        assert_eq!(shift_start(&hole, -5_000).start, TimeUs(0));
-        assert_eq!(shift_start(&hole, -5_000).length, TimeUs(500));
-        assert_eq!(shift_start(&hole, 100).start, TimeUs(1_100));
-    }
-
-    #[test]
     fn paste_places_the_earliest_hole_on_the_playhead() {
         let holes = [
             Hole::new(TrackIndex(0), TimeUs(5_000), TimeUs(100)),
@@ -644,6 +725,63 @@ mod tests {
         assert!(track_overlaps_view(&scale, 1, 12.0, 13.0));
         assert!(!track_overlaps_view(&scale, 0, 12.1, 30.0));
         assert!(!track_overlaps_view(&scale, 8, 0.0, 100.0));
+    }
+
+    #[test]
+    fn create_rectangle_follows_the_track_and_its_length() {
+        let scale = ScaleBuilder::new("create")
+            .width(Mm(40.0))
+            .first_track_axis(Mm(10.0))
+            .track_width(Mm(2.0))
+            .intertrack(Mm(4.0))
+            .speed_mm_s(10.0)
+            .tracks(vec![
+                TrackDef::Note {
+                    midi: 60,
+                    pipe_stop_group: Some("CHANT".into()),
+                },
+                TrackDef::Percussion {
+                    midi: 35,
+                    delay: Some(Mm(6.0)),
+                    length: Some(Mm(6.0)),
+                },
+            ])
+            .constraints(vec![Constraint::MinimumHoleLength(Mm(5.0))])
+            .build()
+            .expect("scale");
+
+        let span = track_span(&scale, 10.0, 10.2, 30.0, true).expect("track");
+        assert_eq!(span.track, TrackIndex(0));
+        assert!((span.y_mm - 9.0).abs() < 1e-9);
+        assert!((span.h_mm - 2.0).abs() < 1e-9);
+        assert!((span.x_mm - 10.0).abs() < 1e-9);
+        assert!((span.w_mm - 20.0).abs() < 1e-9);
+        assert!(!span.defined_length);
+        assert!(!span.held_at_minimum);
+
+        let short = track_span(&scale, 10.0, 10.0, 12.0, true).expect("short");
+        assert!((short.w_mm - 5.0).abs() < 1e-9);
+        assert!(short.held_at_minimum);
+        assert!(!short.defined_length);
+
+        let left = track_span(&scale, 30.0, 10.0, 10.0, true).expect("left");
+        assert!((left.x_mm - 10.0).abs() < 1e-9);
+        assert!((left.w_mm - 20.0).abs() < 1e-9);
+
+        let drum = track_span(&scale, 4.0, 14.0, 44.0, true).expect("drum");
+        assert_eq!(drum.track, TrackIndex(1));
+        assert!((drum.y_mm - 13.0).abs() < 1e-9);
+        assert!((drum.h_mm - 2.0).abs() < 1e-9);
+        assert!((drum.w_mm - 6.0).abs() < 1e-9);
+        assert!(drum.defined_length);
+        assert!(!drum.held_at_minimum);
+
+        let cut = track_span(&scale, 4.0, 14.0, 20.0, false).expect("cut");
+        assert!((cut.w_mm - 16.0).abs() < 1e-9);
+        assert!(!cut.defined_length);
+        assert!(!cut.held_at_minimum);
+
+        assert!(track_span(&scale, 0.0, 0.0, 10.0, true).is_none());
     }
 
     #[test]
