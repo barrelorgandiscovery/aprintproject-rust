@@ -1,3 +1,4 @@
+# Pages source in the repository settings must be GitHub Actions.
 name: Documentation
 
 on:
