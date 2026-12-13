@@ -1,16 +1,22 @@
 # APrint scripting guide
 
-This folder is an [mdBook](https://rust-lang.github.io/mdBook/). The site has search. The pages are the reference and the tutorial for Lua in the model editor and for book transformations.
+This folder is the English [mdBook](https://rust-lang.github.io/mdBook/). The published site opens the French book. English, German, and Dutch follow.
+
+| Language | Source | Published path |
+|---|---|---|
+| Français | `docs/l10n/fr` | `/scripting/` |
+| English | `docs/scripting` | `/en/scripting/` |
+| Deutsch | `docs/l10n/de` | `/de/scripting/` |
+| Nederlands | `docs/l10n/nl` | `/nl/scripting/` |
 
 ```bash
 cargo install mdbook
-mdbook serve docs/scripting
+mdbook serve docs/l10n/fr
+scripts/build-docs-site.sh
 ```
 
-Open the address mdBook prints. The search box is in the title bar.
+`mdbook build` writes `book/` next to the book it built. That directory is build output. `scripts/build-docs-site.sh` assembles the four books and the home pages into `site/`.
 
-`mdbook build docs/scripting` writes the site to `docs/scripting/book/`. That directory is build output.
+GitHub Actions publishes that site to [the project site](https://barrelorgandiscovery.github.io/aprintproject-rust/). The workflow is `.github/workflows/docs.yml`. It runs on a push to `main` that changes `docs/` or that workflow. Pages has to be set to GitHub Actions in the repository settings.
 
-GitHub Actions publishes this book, under a short home page, to [the project site](https://barrelorgandiscovery.github.io/aprintproject-rust/). The workflow is `.github/workflows/docs.yml`. It runs on a push to `main` that changes `docs/` or that workflow. Pages has to be set to GitHub Actions in the repository settings.
-
-The names a script can call are registered in `crates/aprint-pipeline/src/script.rs`. A test in that crate fails when the reference headings drift from those names. The project skill `scripting-docs` is the checklist for keeping the two together.
+The names a script can call are registered in `crates/aprint-pipeline/src/script.rs`. A test in that crate fails when the English reference headings drift from those names, or when a translation drops one of those headings. The project skill `scripting-docs` is the checklist for keeping them together.

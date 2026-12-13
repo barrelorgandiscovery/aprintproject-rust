@@ -30,18 +30,7 @@ jobs:
           tool: mdbook
 
       - name: Assemble the site
-        run: |
-          set -euo pipefail
-          repo="${GITHUB_REPOSITORY#*/}"
-          if [[ "$repo" != *.github.io ]]; then
-            sed -i "s|site-url = \"/scripting/\"|site-url = \"/${repo}/scripting/\"|" docs/scripting/book.toml
-          fi
-          mdbook build docs/scripting
-          rm -rf site
-          mkdir -p site/scripting
-          cp -a docs/pages/. site/
-          cp -a docs/scripting/book/. site/scripting/
-          touch site/.nojekyll
+        run: ./scripts/build-docs-site.sh
 
       - uses: actions/upload-pages-artifact@v3
         with:

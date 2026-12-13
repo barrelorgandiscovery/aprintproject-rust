@@ -134,14 +134,23 @@ cargo run --release -p aprint-cli -- export-wav tune.book tune.wav --sf2 instrum
 
 ## Documentation
 
-The scripting reference and tutorial live in `docs/scripting` and are an [mdBook](https://rust-lang.github.io/mdBook/). GitHub Actions publishes that book, with a short home page, to GitHub Pages on every push to `main` that changes `docs/` or the pages workflow.
+The published guide is French first, then English, German, and Dutch. French is the version the site opens. The pages are the scripting reference and tutorial, an [mdBook](https://rust-lang.github.io/mdBook/). GitHub Actions publishes them, with a short home page in each language, on every push to `main` that changes `docs/` or the pages workflow.
 
-To read it locally:
+- [Français](https://barrelorgandiscovery.github.io/aprintproject-rust/)
+- [English](https://barrelorgandiscovery.github.io/aprintproject-rust/en/)
+- [Deutsch](https://barrelorgandiscovery.github.io/aprintproject-rust/de/)
+- [Nederlands](https://barrelorgandiscovery.github.io/aprintproject-rust/nl/)
+
+The English book that the binding test checks is `docs/scripting`. French, German, and Dutch are `docs/l10n/fr`, `docs/l10n/de`, and `docs/l10n/nl`.
+
+To read one language locally:
 
 ```bash
 cargo install mdbook
-mdbook serve docs/scripting
+mdbook serve docs/l10n/fr
 ```
+
+`scripts/build-docs-site.sh` assembles all four into `site/`.
 
 In the repository settings, GitHub Pages must use **GitHub Actions** as the source. The first push of `.github/workflows/docs.yml` to `main` creates the site.
 

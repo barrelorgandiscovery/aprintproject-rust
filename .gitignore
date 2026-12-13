@@ -3,6 +3,10 @@ target/
 
 # mdBook output for the scripting guide
 docs/scripting/book/
+docs/l10n/**/book/
+
+# Assembled GitHub Pages site
+site/
 
 # Release archives produced by scripts/package-release.sh
 dist/

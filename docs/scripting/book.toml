@@ -12,7 +12,9 @@ create-missing = false
 default-theme = "light"
 preferred-dark-theme = "navy"
 no-section-label = true
-site-url = "/scripting/"
+site-url = "/en/scripting/"
+additional-css = ["theme/languages.css"]
+additional-js = ["theme/languages.js"]
 
 [output.html.search]
 enable = true

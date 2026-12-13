@@ -42,6 +42,30 @@ fn reference_headings_match_the_bound_names() {
         only(&port_types, &type_headings),
         only(&type_headings, &port_types),
     );
+
+    for lang in ["fr", "de", "nl"] {
+        let translated = root.join("docs/l10n").join(lang).join("src/reference");
+        for page in ["functions.md", "objects.md", "types.md"] {
+            let text = fs::read_to_string(translated.join(page))
+                .unwrap_or_else(|_| panic!("{lang} reference/{page}"));
+            let english = match page {
+                "functions.md" => &functions,
+                "objects.md" => &objects,
+                "types.md" => &types,
+                _ => unreachable!(),
+            };
+            let left = headings(english);
+            let right = headings(&text);
+            assert_eq!(
+                left, right,
+                "{lang} reference/{page} headings diverged from the English book.\n\
+                 in English only: {}\n\
+                 in {lang} only: {}",
+                only(&left, &right),
+                only(&right, &left),
+            );
+        }
+    }
 }
 
 /// Globals registered with `create_function`, and userdata `add_method` names.

@@ -1,0 +1,33 @@
+[book]
+title = "Scripts APrint"
+description = "Référence et tutoriel des scripts Lua dans l'éditeur de modèle et sur le carton d'orgue."
+language = "fr"
+src = "src"
+
+[build]
+build-dir = "book"
+create-missing = false
+
+[output.html]
+default-theme = "light"
+preferred-dark-theme = "navy"
+no-section-label = true
+site-url = "/scripting/"
+additional-css = ["theme/languages.css"]
+additional-js = ["theme/languages.js"]
+
+[output.html.search]
+enable = true
+limit-results = 30
+teaser-word-count = 40
+use-boolean-and = true
+boost-title = 2
+boost-hierarchy = 1
+boost-paragraph = 1
+expand = true
+heading-split-level = 3
+copy-js = true
+
+[output.html.fold]
+enable = true
+level = 0

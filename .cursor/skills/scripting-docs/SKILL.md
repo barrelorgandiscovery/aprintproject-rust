@@ -9,7 +9,9 @@ description: >-
 
 # Scripting docs
 
-The site source is `docs/scripting`. Search is mdBook’s search. The tutorial is `docs/scripting/src/tutorial`. The reference is `docs/scripting/src/reference`.
+The English book is `docs/scripting`. The binding test reads its reference headings. French, German, and Dutch are `docs/l10n/fr`, `docs/l10n/de`, and `docs/l10n/nl`. The published site opens the French book. English, German, and Dutch follow, in that order.
+
+Search is mdBook’s search. The tutorial is `src/tutorial` in each book. The reference is `src/reference`.
 
 Bound names live in two pages, as headings `` ## `name` `` or `` ### `name` ``:
 
@@ -22,8 +24,8 @@ The book console contract lives in `reference/book-console.md`. Those headings a
 
 ## When the binding changes
 
-1. Update the heading and the paragraph under it in the same change as `script.rs` or `DataType::parse`.
-2. Update the tutorial page that calls the name, when the call shape or the return value changed.
+1. Update the heading and the paragraph under it in the English book, and the same heading’s paragraph in French, German, and Dutch, in the same change as `script.rs` or `DataType::parse`. Lua names, error sentences in backticks, and fenced code stay as they are. Prose uses the studio words from the i18n skill.
+2. Update the tutorial page that calls the name, in each language, when the call shape or the return value changed.
 3. A name that moves from the book console into `script.rs` gets a heading in `functions.md` or `objects.md`. Leave the console page if the book dock still needs it.
 4. Run:
 
@@ -38,7 +40,8 @@ The test fails when a bound name has no heading, when a heading on those two pag
 ## Read the site
 
 ```bash
+mdbook serve docs/l10n/fr
 mdbook serve docs/scripting
 ```
 
-`mdbook build docs/scripting` writes `docs/scripting/book/`. Do not commit that directory.
+`scripts/build-docs-site.sh` writes the published site to `site/`. French is `site/scripting`. English is `site/en/scripting`. German is `site/de/scripting`. Dutch is `site/nl/scripting`. Do not commit `site/` or an mdBook `book/` directory.
