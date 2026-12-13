@@ -12,7 +12,7 @@ use std::time::Instant;
 use aprint_kernel::{Book, Hole, TimeUs, TrackIndex};
 
 use crate::host::{HostHandle, OpenOutcome};
-use crate::midi_events::read_midi_notes;
+use crate::midi_events::read_midi;
 use crate::model::{parse_channels, BlockName, Direction, Graph, Kind};
 use crate::script;
 use crate::value::Value;
@@ -196,7 +196,7 @@ fn execute_node(
             };
             let bytes = fs::read(&path)
                 .map_err(|err| format!("Could not read {}: {err}", path.display()))?;
-            outputs.insert("events".into(), Value::Midi(read_midi_notes(&bytes)?));
+            outputs.insert("events".into(), Value::Midi(read_midi(&bytes)?));
         }
         Kind::Concentrator { .. } => {
             let Ok(ports) = kind.ports(host) else {
@@ -248,7 +248,7 @@ fn execute_node(
             let accepted = parse_channels(channels)
                 .map_err(|_| "the channel list is not made of numbers".to_string())?;
             let notes = match inputs.get("midi") {
-                Some(Value::Midi(notes)) => notes.clone(),
+                Some(Value::Midi(file)) => file.notes().to_vec(),
                 _ => Vec::new(),
             };
             let mut by_note: HashMap<u8, Vec<Hole>> = HashMap::new();
@@ -330,7 +330,7 @@ fn entry_value(
                 return Ok(Value::Empty);
             }
             host.with(|host| host.read_book(std::path::Path::new(path)))
-                .map(Value::Book)
+                .map(|book| Value::Book(Box::new(book)))
         }
         DataType::Holes | DataType::Midi | DataType::BookOrHoles => Ok(Value::Empty),
     }

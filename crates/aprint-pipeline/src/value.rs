@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use aprint_kernel::{Book, Hole, Scale};
 
-use crate::midi_events::NoteEvent;
+use crate::midi_events::MidiFile;
 
 #[derive(Clone, Debug)]
 pub enum Value {
@@ -14,10 +14,10 @@ pub enum Value {
     Decimal(f64),
     Bool(bool),
     Scale(Scale),
-    Book(Book),
+    Book(Box<Book>),
     File(PathBuf),
     Holes(Vec<Hole>),
-    Midi(Vec<NoteEvent>),
+    Midi(MidiFile),
 }
 
 impl Value {
@@ -25,7 +25,7 @@ impl Value {
         match self {
             Self::Empty => true,
             Self::Holes(holes) if holes.is_empty() => true,
-            Self::Midi(notes) if notes.is_empty() => true,
+            Self::Midi(file) if file.notes().is_empty() && file.lyrics().is_empty() => true,
             _ => false,
         }
     }
@@ -42,7 +42,10 @@ impl Value {
             Self::Book(book) => format!("{} holes", book.hole_count()),
             Self::File(path) => path.display().to_string(),
             Self::Holes(holes) => format!("{} holes", holes.len()),
-            Self::Midi(notes) => format!("{} notes", notes.len()),
+            Self::Midi(file) if file.notes().is_empty() => {
+                format!("{} lyrics", file.lyrics().len())
+            }
+            Self::Midi(file) => format!("{} notes", file.notes().len()),
         };
         text.chars().take(20).collect()
     }

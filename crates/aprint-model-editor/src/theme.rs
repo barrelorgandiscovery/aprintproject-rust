@@ -61,6 +61,16 @@ pub fn visuals() -> egui::Visuals {
     visuals
 }
 
+/// Title strip of a floating window. Vertical padding is [`SPACE_XS`].
+pub fn title_frame(style: &egui::Style) -> egui::Frame {
+    egui::Frame::window(style).inner_margin(egui::Margin::symmetric(SPACE_MD, SPACE_XS))
+}
+
+/// A floating window with the short title strip.
+pub fn floating<'a>(title: impl egui::IntoAtoms<'a>, ctx: &egui::Context) -> egui::Window<'a> {
+    egui::Window::new(title).title_frame(title_frame(&ctx.global_style()))
+}
+
 pub fn apply(style: &mut egui::Style) {
     style.spacing.item_spacing = egui::vec2(f32::from(SPACE_SM), f32::from(SPACE_SM));
     style.spacing.scroll.fade.strength = 0.0;
@@ -145,4 +155,26 @@ pub fn danger(ui: &mut egui::Ui, enabled: bool, text: &str) -> egui::Response {
         egui::Button::new(egui::RichText::new(text).color(error))
             .stroke(egui::Stroke::new(1.0, error)),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn title_bar_is_shorter_than_the_window_body() {
+        let mut style = egui::Style {
+            visuals: visuals(),
+            ..Default::default()
+        };
+        apply(&mut style);
+        let title = title_frame(&style);
+        let body = egui::Frame::window(&style);
+        assert_eq!(title.inner_margin.top, SPACE_XS);
+        assert_eq!(title.inner_margin.bottom, SPACE_XS);
+        assert_eq!(title.inner_margin.left, SPACE_MD);
+        assert_eq!(title.inner_margin.right, SPACE_MD);
+        assert!(title.inner_margin.top < body.inner_margin.top);
+        assert_eq!(title.fill, body.fill);
+    }
 }

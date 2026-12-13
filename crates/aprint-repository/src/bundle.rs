@@ -82,10 +82,9 @@ pub(crate) fn parse_sample_name(file_name: &str) -> Option<ParsedSample> {
     let lower = file_name.to_ascii_lowercase();
     let (stem, drum) = if let Some(stripped) = lower.strip_suffix(".drumwav") {
         (&file_name[..stripped.len()], true)
-    } else if let Some(stripped) = lower.strip_suffix(".wav") {
-        (&file_name[..stripped.len()], false)
     } else {
-        return None;
+        let stripped = lower.strip_suffix(".wav")?;
+        (&file_name[..stripped.len()], false)
     };
     let parts: Vec<&str> = stem.split('_').collect();
     if drum {

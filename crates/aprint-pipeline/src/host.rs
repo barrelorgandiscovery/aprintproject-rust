@@ -45,6 +45,11 @@ pub trait PipelineHost: Send {
         let _ = root;
         Err("this window does not choose a repository folder".into())
     }
+
+    /// Books [`Self::open_book`] queued since the last take.
+    fn take_opened(&mut self) -> Vec<(Book, String)> {
+        Vec::new()
+    }
 }
 
 /// Shared host. Processors lock it for one call, then release it.
@@ -185,6 +190,10 @@ impl PipelineHost for SessionBinding {
         self.repository = root;
         Ok(())
     }
+
+    fn take_opened(&mut self) -> Vec<(Book, String)> {
+        std::mem::take(&mut self.opened)
+    }
 }
 
 /// Folder of scales and instruments, with nowhere to open a book window.
@@ -276,6 +285,10 @@ impl PipelineHost for FolderHost {
         }
         self.root = root;
         Ok(())
+    }
+
+    fn take_opened(&mut self) -> Vec<(Book, String)> {
+        std::mem::take(&mut self.opened)
     }
 }
 

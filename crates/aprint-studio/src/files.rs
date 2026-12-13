@@ -1,15 +1,79 @@
-//! Browser file dialogs. The picker cannot block the frame, so the result
-//! arrives on the next repaint.
+//! File dialogs and file reads that must not run on the interface thread.
+//!
+//! `rfd`'s synchronous dialog blocks until the portal closes. Called from
+//! `StudioApp::ui`, that blocks the winit loop, so the compositor stops
+//! getting a reply and reports the window as not responding. The dialog, the
+//! read, and the book parse run on a worker. The interface thread only applies
+//! the message on a later frame, and keeps answering the compositor.
+//!
+//! The browser build cannot block a frame either. It waits on a future and
+//! delivers the same messages. Cancelling still sends [`Msg::Dismissed`].
 
+use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender};
 
 use eframe::egui;
 
 pub enum Msg {
-    Book { name: String, bytes: Vec<u8> },
-    Midi { name: String, bytes: Vec<u8> },
-    Saved { name: String, as_2010: bool },
-    Failed(String),
+    /// Book bytes the interface thread still has to parse. The browser has
+    /// already read the file off the frame.
+    BookBytes {
+        name: String,
+        bytes: Vec<u8>,
+        path: Option<PathBuf>,
+        chooser: bool,
+    },
+    /// A book parsed on a worker.
+    #[cfg(not(target_arch = "wasm32"))]
+    BookReady {
+        name: String,
+        book: aprint_kernel::Book,
+        path: Option<PathBuf>,
+        chooser: bool,
+    },
+    Midi {
+        name: String,
+        bytes: Vec<u8>,
+        chooser: bool,
+    },
+    /// The browser finished writing the book.
+    Saved {
+        name: String,
+        path: Option<PathBuf>,
+        as_2010: bool,
+        chooser: bool,
+    },
+    /// The desktop save dialog picked a path. The interface thread writes the
+    /// book that is open when this arrives, then marks that book saved.
+    #[cfg(not(target_arch = "wasm32"))]
+    SaveTo {
+        path: PathBuf,
+        as_2010: bool,
+    },
+    #[cfg(not(target_arch = "wasm32"))]
+    Folder(PathBuf),
+    Failed {
+        message: String,
+        chooser: bool,
+    },
+    /// The chooser closed without a file.
+    Dismissed,
+}
+
+impl Msg {
+    pub fn closes_chooser(&self) -> bool {
+        match self {
+            Msg::BookBytes { chooser, .. }
+            | Msg::Midi { chooser, .. }
+            | Msg::Saved { chooser, .. }
+            | Msg::Failed { chooser, .. } => *chooser,
+            #[cfg(not(target_arch = "wasm32"))]
+            Msg::BookReady { chooser, .. } => *chooser,
+            #[cfg(not(target_arch = "wasm32"))]
+            Msg::SaveTo { .. } | Msg::Folder(_) => true,
+            Msg::Dismissed => true,
+        }
+    }
 }
 
 pub struct Port {
@@ -32,20 +96,39 @@ impl Port {
     }
 }
 
+/// Books are XML on disk, with the `.book` extension used by APrint Studio.
+pub(crate) fn ensure_book_extension(path: PathBuf) -> PathBuf {
+    match path.extension().and_then(|ext| ext.to_str()) {
+        Some(ext) if ext.eq_ignore_ascii_case("book") => path,
+        _ => {
+            let mut name = path.into_os_string();
+            name.push(".book");
+            PathBuf::from(name)
+        }
+    }
+}
+
 /// A book dropped onto the page. The browser reads it after this frame.
 #[cfg(target_arch = "wasm32")]
 pub fn begin_dropped_book(ctx: &egui::Context, tx: Sender<Msg>, name: String, file: web_sys::File) {
     let ctx = ctx.clone();
     wasm_bindgen_futures::spawn_local(async move {
-        match read_dropped(file).await {
-            Ok(bytes) => {
-                let _ = tx.send(Msg::Book { name, bytes });
-            }
-            Err(err) => {
-                let _ = tx.send(Msg::Failed(format!("Could not open {name}: {err}")));
-            }
-        }
-        ctx.request_repaint();
+        let msg = match read_dropped(file).await {
+            Ok(bytes) => Msg::BookBytes {
+                name,
+                bytes,
+                path: None,
+                chooser: false,
+            },
+            Err(err) => Msg::Failed {
+                message: crate::i18n::fill(
+                    crate::i18n::t().could_not_open,
+                    &[("name", &name), ("err", &err)],
+                ),
+                chooser: false,
+            },
+        };
+        deliver(&ctx, &tx, msg);
     });
 }
 
@@ -63,42 +146,62 @@ async fn read_dropped(file: web_sys::File) -> Result<Vec<u8>, String> {
     Ok(js_sys::Uint8Array::new(&buffer).to_vec())
 }
 
+#[cfg(target_arch = "wasm32")]
 pub fn begin_open_book(ctx: &egui::Context, tx: Sender<Msg>) {
     let ctx = ctx.clone();
     wasm_bindgen_futures::spawn_local(async move {
         let Some(handle) = rfd::AsyncFileDialog::new()
-            .set_title("Open book")
-            .add_filter("Book", &["book"])
+            .set_title(crate::i18n::t().dialog_open_book)
+            .add_filter(crate::i18n::t().filter_book, &["book"])
             .pick_file()
             .await
         else {
+            deliver(&ctx, &tx, Msg::Dismissed);
             return;
         };
         let name = handle.file_name();
         let bytes = handle.read().await;
-        let _ = tx.send(Msg::Book { name, bytes });
-        ctx.request_repaint();
+        deliver(
+            &ctx,
+            &tx,
+            Msg::BookBytes {
+                name,
+                bytes,
+                path: None,
+                chooser: true,
+            },
+        );
     });
 }
 
+#[cfg(target_arch = "wasm32")]
 pub fn begin_import_midi(ctx: &egui::Context, tx: Sender<Msg>) {
     let ctx = ctx.clone();
     wasm_bindgen_futures::spawn_local(async move {
         let Some(handle) = rfd::AsyncFileDialog::new()
-            .set_title("Import MIDI")
+            .set_title(crate::i18n::t().dialog_import_midi)
             .add_filter("MIDI", &["mid", "midi", "kar"])
             .pick_file()
             .await
         else {
+            deliver(&ctx, &tx, Msg::Dismissed);
             return;
         };
         let name = handle.file_name();
         let bytes = handle.read().await;
-        let _ = tx.send(Msg::Midi { name, bytes });
-        ctx.request_repaint();
+        deliver(
+            &ctx,
+            &tx,
+            Msg::Midi {
+                name,
+                bytes,
+                chooser: true,
+            },
+        );
     });
 }
 
+#[cfg(target_arch = "wasm32")]
 pub fn begin_save(
     ctx: &egui::Context,
     tx: Sender<Msg>,
@@ -108,14 +211,19 @@ pub fn begin_save(
 ) {
     let ctx = ctx.clone();
     wasm_bindgen_futures::spawn_local(async move {
-        let title = if as_2010 { "Save as 2010" } else { "Save book" };
+        let title = if as_2010 {
+            crate::i18n::t().dialog_save_2010
+        } else {
+            crate::i18n::t().dialog_save_book
+        };
         let Some(handle) = rfd::AsyncFileDialog::new()
             .set_title(title)
-            .add_filter("Book", &["book"])
+            .add_filter(crate::i18n::t().filter_book, &["book"])
             .set_file_name(&suggested)
             .save_file()
             .await
         else {
+            deliver(&ctx, &tx, Msg::Dismissed);
             return;
         };
         let name = {
@@ -126,14 +234,284 @@ pub fn begin_save(
                 raw
             }
         };
-        match handle.write(xml.as_bytes()).await {
-            Ok(()) => {
-                let _ = tx.send(Msg::Saved { name, as_2010 });
-            }
-            Err(err) => {
-                let _ = tx.send(Msg::Failed(format!("Could not save: {err}")));
-            }
-        }
-        ctx.request_repaint();
+        let msg = match handle.write(xml.as_bytes()).await {
+            Ok(()) => Msg::Saved {
+                name,
+                path: None,
+                as_2010,
+                chooser: true,
+            },
+            Err(err) => Msg::Failed {
+                message: crate::i18n::fill(
+                    crate::i18n::t().could_not_save,
+                    &[("err", &err.to_string())],
+                ),
+                chooser: true,
+            },
+        };
+        deliver(&ctx, &tx, msg);
     });
+}
+
+#[cfg(target_arch = "wasm32")]
+fn deliver(ctx: &egui::Context, tx: &Sender<Msg>, msg: Msg) {
+    let _ = tx.send(msg);
+    ctx.request_repaint();
+}
+
+/// Opens the book chooser on a worker. The parent handle is copied first, on
+/// the interface thread, so the portal dialog stays attached to this window.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn begin_open_book(ctx: &egui::Context, parent: &eframe::Frame, tx: Sender<Msg>) {
+    let text = crate::i18n::t();
+    let dialog = rfd::FileDialog::new()
+        .set_title(text.dialog_open_book)
+        .add_filter(text.filter_book, &["book"])
+        .set_parent(parent);
+    spawn_work(ctx.clone(), tx, chooser_failed, move || {
+        match dialog.pick_file() {
+            Some(path) => load_book(path, true),
+            None => Msg::Dismissed,
+        }
+    });
+}
+
+/// Reads and parses a book the user already named: a drop, or a book written
+/// by the capture window. No chooser is involved.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn begin_read_book(ctx: &egui::Context, tx: Sender<Msg>, path: PathBuf) {
+    let name = path.display().to_string();
+    spawn_work(
+        ctx.clone(),
+        tx,
+        move |err| Msg::Failed {
+            message: crate::i18n::fill(
+                crate::i18n::t().could_not_open,
+                &[("name", &name), ("err", err)],
+            ),
+            chooser: false,
+        },
+        move || load_book(path, false),
+    );
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn begin_save_dialog(
+    ctx: &egui::Context,
+    parent: &eframe::Frame,
+    tx: Sender<Msg>,
+    suggested: String,
+    as_2010: bool,
+) {
+    let text = crate::i18n::t();
+    let title = if as_2010 {
+        text.dialog_save_2010
+    } else {
+        text.dialog_save_book
+    };
+    let dialog = rfd::FileDialog::new()
+        .set_title(title)
+        .add_filter(text.filter_book, &["book"])
+        .set_file_name(suggested)
+        .set_parent(parent);
+    spawn_work(ctx.clone(), tx, chooser_failed, move || {
+        match dialog.save_file() {
+            Some(path) => Msg::SaveTo {
+                path: ensure_book_extension(path),
+                as_2010,
+            },
+            None => Msg::Dismissed,
+        }
+    });
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn begin_open_folder(ctx: &egui::Context, parent: &eframe::Frame, tx: Sender<Msg>) {
+    let dialog = rfd::FileDialog::new()
+        .set_title(crate::i18n::t().dialog_folder)
+        .set_parent(parent);
+    spawn_work(ctx.clone(), tx, chooser_failed, move || {
+        match dialog.pick_folder() {
+            Some(path) => Msg::Folder(path),
+            None => Msg::Dismissed,
+        }
+    });
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn begin_import_midi(ctx: &egui::Context, parent: &eframe::Frame, tx: Sender<Msg>) {
+    let dialog = rfd::FileDialog::new()
+        .set_title(crate::i18n::t().dialog_import_midi)
+        .add_filter("MIDI", &["mid", "midi", "kar"])
+        .set_parent(parent);
+    spawn_work(ctx.clone(), tx, chooser_failed, move || {
+        let Some(path) = dialog.pick_file() else {
+            return Msg::Dismissed;
+        };
+        let name = path.display().to_string();
+        match std::fs::read(&path) {
+            Ok(bytes) => Msg::Midi {
+                name,
+                bytes,
+                chooser: true,
+            },
+            Err(err) => Msg::Failed {
+                message: crate::i18n::fill(
+                    crate::i18n::t().could_not_open,
+                    &[("name", &name), ("err", &err.to_string())],
+                ),
+                chooser: true,
+            },
+        }
+    });
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn chooser_failed(err: &str) -> Msg {
+    Msg::Failed {
+        message: crate::i18n::fill(
+            crate::i18n::t().could_not_start_file_window,
+            &[("err", err)],
+        ),
+        chooser: true,
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn load_book(path: PathBuf, chooser: bool) -> Msg {
+    let name = path.display().to_string();
+    let fail = |message: String| Msg::Failed { message, chooser };
+    let bytes = match std::fs::read(&path) {
+        Ok(bytes) => bytes,
+        Err(err) => {
+            return fail(crate::i18n::fill(
+                crate::i18n::t().could_not_open,
+                &[("name", &name), ("err", &err.to_string())],
+            ));
+        }
+    };
+    let Some(text) = std::str::from_utf8(&bytes).ok() else {
+        return fail(crate::i18n::fill(
+            crate::i18n::t().could_not_open_utf8,
+            &[("name", &name)],
+        ));
+    };
+    match aprint_formats::read_book(text) {
+        Ok(book) => Msg::BookReady {
+            name,
+            book,
+            path: Some(path),
+            chooser,
+        },
+        Err(err) => fail(crate::i18n::fill(
+            crate::i18n::t().could_not_open,
+            &[("name", &name), ("err", &err.to_string())],
+        )),
+    }
+}
+
+/// Runs `job` off the interface thread and wakes the window when it finishes.
+/// `fail` runs on the interface thread when the worker cannot be started.
+#[cfg(not(target_arch = "wasm32"))]
+fn spawn_work(
+    ctx: egui::Context,
+    tx: Sender<Msg>,
+    fail: impl FnOnce(&str) -> Msg,
+    job: impl FnOnce() -> Msg + Send + 'static,
+) {
+    let ctx_for_job = ctx.clone();
+    let tx_for_job = tx.clone();
+    let started = std::thread::Builder::new()
+        .name("file-dialog".into())
+        .spawn(move || {
+            let msg = job();
+            let _ = tx_for_job.send(msg);
+            ctx_for_job.request_repaint();
+        });
+    if let Err(err) = started {
+        let _ = tx.send(fail(&err.to_string()));
+        ctx.request_repaint();
+    }
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use super::{ensure_book_extension, load_book, Msg};
+    use aprint_kernel::{Book, Mm, ScaleBuilder, TrackDef};
+    use std::path::PathBuf;
+
+    fn book_xml() -> String {
+        let scale = ScaleBuilder::new("preferred")
+            .width(Mm(40.0))
+            .first_track_axis(Mm(10.0))
+            .track_width(Mm(2.0))
+            .intertrack(Mm(4.0))
+            .speed_mm_s(10.0)
+            .tracks(vec![TrackDef::Note {
+                midi: 72,
+                pipe_stop_group: None,
+            }])
+            .build()
+            .expect("scale");
+        let book = Book::new(scale, "tune");
+        aprint_formats::write_book(&book).expect("xml")
+    }
+
+    #[test]
+    fn load_book_parses_off_the_caller() {
+        let dir =
+            std::env::temp_dir().join(format!("aprint-studio-load-{}-book", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("scratch");
+        let path = dir.join("tune.book");
+        std::fs::write(&path, book_xml()).expect("write");
+
+        match load_book(path.clone(), true) {
+            Msg::BookReady {
+                name,
+                book,
+                path: loaded,
+                chooser,
+            } => {
+                assert_eq!(book.title(), "tune");
+                assert_eq!(name, path.display().to_string());
+                assert_eq!(loaded.as_deref(), Some(path.as_path()));
+                assert!(chooser);
+            }
+            Msg::Failed { message, .. } => panic!("{message}"),
+            Msg::Dismissed => panic!("dismissed"),
+            _ => panic!("unexpected message"),
+        }
+
+        let missing = dir.join("missing.book");
+        match load_book(missing.clone(), false) {
+            Msg::Failed {
+                message, chooser, ..
+            } => {
+                assert!(!chooser);
+                assert!(
+                    message.contains(&missing.display().to_string()),
+                    "{message}"
+                );
+            }
+            _ => panic!("missing file should fail"),
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn book_extension_is_added_once() {
+        assert_eq!(
+            ensure_book_extension(PathBuf::from("tune")),
+            PathBuf::from("tune.book")
+        );
+        assert_eq!(
+            ensure_book_extension(PathBuf::from("tune.xml")),
+            PathBuf::from("tune.xml.book")
+        );
+        assert_eq!(
+            ensure_book_extension(PathBuf::from("tune.BOOK")),
+            PathBuf::from("tune.BOOK")
+        );
+    }
 }

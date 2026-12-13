@@ -7,6 +7,7 @@
 
 #![forbid(unsafe_code)]
 
+mod book_run;
 mod document;
 mod host;
 mod midi_events;
@@ -16,6 +17,10 @@ mod script;
 mod template;
 mod value;
 
+pub use book_run::{
+    check_book_script, run_book_script, run_book_script_limited, BookEffect, BookRun,
+    BookScriptLimit, ParamKind, ParamValue, ScriptParam, ScriptReport,
+};
 pub use document::{read_graph, write_graph};
 pub use host::{share, FolderHost, HostHandle, OpenOutcome, PipelineHost, SessionBinding};
 pub use midi_events::{read_midi_notes, NoteEvent};

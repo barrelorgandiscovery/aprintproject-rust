@@ -4,7 +4,7 @@
 //! - `*.instrumentbundle` files in the folder (one zip per instrument)
 //! - `scales/*.gamme` and `*.gamme` files directly in the folder
 //! - `instruments/<name>/scale.gamme` plus an optional `bank.sf2`
-//! - `scripts/` for import scripts
+//! - `scripts/*.lua` for book scripts the book window runs
 //! - `transformations/` for scale-to-scale processes
 //!
 //! [`repository_data_dir`] is the project folder of bundles copied from an
@@ -197,6 +197,54 @@ impl Library {
         Ok(path)
     }
 
+    /// Stems of `scripts/*.lua`, in path order.
+    pub fn book_scripts(&self) -> Result<Vec<String>, RepoError> {
+        let dir = self.root.join("scripts");
+        if !dir.exists() {
+            return Ok(Vec::new());
+        }
+        let mut names = Vec::new();
+        for entry in fs::read_dir(&dir)? {
+            let path = entry?.path();
+            if path.is_file() && is_lua(&path) {
+                if let Some(stem) = path.file_stem().and_then(|stem| stem.to_str()) {
+                    names.push(stem.to_string());
+                }
+            }
+        }
+        names.sort();
+        Ok(names)
+    }
+
+    /// Reads `scripts/<stem>.lua`.
+    pub fn read_book_script(&self, stem: &str) -> Result<String, RepoError> {
+        let path = self.script_path(stem)?;
+        fs::read_to_string(&path)
+            .map_err(|err| RepoError::Message(format!("reading {}: {err}", path.display())))
+    }
+
+    /// Writes `scripts/<stem>.lua`, creating the folder.
+    pub fn write_book_script(&self, stem: &str, source: &str) -> Result<PathBuf, RepoError> {
+        let path = self.script_path(stem)?;
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        fs::write(&path, source)?;
+        Ok(path)
+    }
+
+    /// Removes `scripts/<stem>.lua`.
+    pub fn delete_book_script(&self, stem: &str) -> Result<(), RepoError> {
+        let path = self.script_path(stem)?;
+        fs::remove_file(&path)
+            .map_err(|err| RepoError::Message(format!("removing {}: {err}", path.display())))
+    }
+
+    fn script_path(&self, stem: &str) -> Result<PathBuf, RepoError> {
+        let stem = script_stem(stem)?;
+        Ok(self.root.join("scripts").join(format!("{stem}.lua")))
+    }
+
     /// Copies the shipped demo scale to `scales/demo.gamme`.
     pub fn restore_shipped(&self) -> Result<(), RepoError> {
         let dir = self.root.join("scales");
@@ -309,6 +357,23 @@ fn collect_files(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), RepoError> {
         }
     }
     Ok(())
+}
+
+fn is_lua(path: &Path) -> bool {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("lua"))
+}
+
+fn script_stem(stem: &str) -> Result<&str, RepoError> {
+    let stem = stem.trim();
+    let allowed = stem
+        .chars()
+        .all(|c| c.is_alphanumeric() || c == ' ' || c == '-');
+    if stem.is_empty() || stem == "." || stem == ".." || !allowed {
+        return Err(RepoError::Message(format!("invalid script name: {stem}")));
+    }
+    Ok(stem)
 }
 
 fn is_gamme(path: &Path) -> bool {
@@ -543,6 +608,32 @@ mod tests {
         let filtered = filter_by_name(&instruments, |item| &item.instrument.name, "componium");
         assert_eq!(filtered.len(), 1);
         assert!(filtered[0].instrument.scale.tracks().len() > 1);
+    }
+
+    #[test]
+    fn book_scripts_round_trip_beside_the_bundles() {
+        let root = temp_root();
+        fs::create_dir_all(&root).expect("root");
+        fs::write(root.join("organ.instrumentbundle"), b"not-a-zip").expect("bundle");
+        let library = Library::read(&root).expect("read");
+        assert!(library.book_scripts().expect("none").is_empty());
+        library
+            .write_book_script("Shift holes", "function run() end\n")
+            .expect("write");
+        assert_eq!(
+            library.book_scripts().expect("list"),
+            vec!["Shift holes".to_string()]
+        );
+        assert_eq!(
+            library
+                .read_book_script("Shift holes")
+                .expect("read script"),
+            "function run() end\n"
+        );
+        assert!(library.write_book_script("../escape", "x").is_err());
+        library.delete_book_script("Shift holes").expect("delete");
+        assert!(library.book_scripts().expect("gone").is_empty());
+        let _ = fs::remove_dir_all(&root);
     }
 
     fn bundle_has_wav(path: &Path) -> bool {

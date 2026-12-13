@@ -65,7 +65,7 @@ impl ModelTools {
             let mut open = true;
             let title = editor.title();
             let id = editor.window_id();
-            egui::Window::new(title)
+            crate::theme::floating(title, ctx)
                 .id(egui::Id::unique(("aprint-model-editor", id)))
                 .open(&mut open)
                 .default_size([1100.0, 720.0])

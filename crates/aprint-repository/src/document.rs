@@ -92,12 +92,7 @@ pub fn read_instrument_document(path: &Path) -> Result<InstrumentDocument, RepoE
     let mut archive = zip::ZipArchive::new(file)
         .map_err(|err| RepoError::Message(format!("reading bundle {}: {err}", path.display())))?;
 
-    let mut properties = None;
-    let mut scales = Vec::new();
-    let mut samples = Vec::new();
-    let mut picture = None;
-    let mut scripts = Vec::new();
-    let mut extra_files = Vec::new();
+    let mut parts = BundleParts::default();
 
     for index in 0..archive.len() {
         let mut entry = archive.by_index(index).map_err(|err| {
@@ -111,20 +106,11 @@ pub fn read_instrument_document(path: &Path) -> Result<InstrumentDocument, RepoE
         entry.read_to_end(&mut bytes).map_err(|err| {
             RepoError::Message(format!("reading {name} in {}: {err}", path.display()))
         })?;
-        classify_entry(
-            &name,
-            bytes,
-            &mut properties,
-            &mut scales,
-            &mut samples,
-            &mut picture,
-            &mut scripts,
-            &mut extra_files,
-        );
+        classify_entry(&name, bytes, &mut parts);
     }
 
-    scales.sort_by(|left, right| left.0.cmp(&right.0));
-    let Some((_, scale_bytes)) = scales.into_iter().next() else {
+    parts.scales.sort_by(|left, right| left.0.cmp(&right.0));
+    let Some((_, scale_bytes)) = parts.scales.into_iter().next() else {
         return Err(RepoError::Message(format!(
             "{} has no scale",
             path.display()
@@ -133,7 +119,8 @@ pub fn read_instrument_document(path: &Path) -> Result<InstrumentDocument, RepoE
     let scale = aprint_formats::read_gamme(&decode_text(&scale_bytes))
         .map_err(|err| RepoError::Message(format!("{}: {err}", path.display())))?;
 
-    let mut props = properties
+    let mut props = parts
+        .properties
         .as_deref()
         .map(java_properties)
         .unwrap_or_default();
@@ -156,12 +143,22 @@ pub fn read_instrument_document(path: &Path) -> Result<InstrumentDocument, RepoE
         name,
         description,
         scale,
-        samples,
-        picture,
-        scripts,
+        samples: parts.samples,
+        picture: parts.picture,
+        scripts: parts.scripts,
         extra_properties: props,
-        extra_files,
+        extra_files: parts.extra_files,
     })
+}
+
+#[derive(Default)]
+struct BundleParts {
+    properties: Option<Vec<u8>>,
+    scales: Vec<(String, Vec<u8>)>,
+    samples: Vec<InstrumentSample>,
+    picture: Option<Vec<u8>>,
+    scripts: Vec<InstrumentScript>,
+    extra_files: Vec<(String, Vec<u8>)>,
 }
 
 /// Writes `doc` as a `.instrumentbundle`. An existing file at `path` is replaced
@@ -246,27 +243,18 @@ pub fn write_instrument_document(path: &Path, doc: &InstrumentDocument) -> Resul
     write_result
 }
 
-fn classify_entry(
-    name: &str,
-    bytes: Vec<u8>,
-    properties: &mut Option<Vec<u8>>,
-    scales: &mut Vec<(String, Vec<u8>)>,
-    samples: &mut Vec<InstrumentSample>,
-    picture: &mut Option<Vec<u8>>,
-    scripts: &mut Vec<InstrumentScript>,
-    extra_files: &mut Vec<(String, Vec<u8>)>,
-) {
+fn classify_entry(name: &str, bytes: Vec<u8>, parts: &mut BundleParts) {
     let lower = name.to_ascii_lowercase();
     if lower == "instrument.properties" {
-        *properties = Some(bytes);
+        parts.properties = Some(bytes);
         return;
     }
     if extension_is(name, "scale") {
-        scales.push((name.to_string(), bytes));
+        parts.scales.push((name.to_string(), bytes));
         return;
     }
     if lower == "image.jpg" {
-        *picture = Some(bytes);
+        parts.picture = Some(bytes);
         return;
     }
     if lower.ends_with(".groovyimporterscripts") || lower.ends_with(".groovyexporterscripts") {
@@ -276,7 +264,7 @@ fn classify_entry(
             ScriptKind::Import
         };
         let stem = name.rsplit_once('.').map(|(stem, _)| stem).unwrap_or(name);
-        scripts.push(InstrumentScript {
+        parts.scripts.push(InstrumentScript {
             name: name_from_token(stem),
             kind,
             content: String::from_utf8_lossy(&bytes).into_owned(),
@@ -285,7 +273,7 @@ fn classify_entry(
     }
     if extension_is(name, "wav") || extension_is(name, "drumwav") {
         if let Some(parsed) = bundle::parse_sample_name(name) {
-            samples.push(InstrumentSample {
+            parts.samples.push(InstrumentSample {
                 name: parsed.name,
                 group: parsed.group,
                 key_lo: parsed.key_lo,
@@ -300,7 +288,7 @@ fn classify_entry(
             return;
         }
     }
-    extra_files.push((name.to_string(), bytes));
+    parts.extra_files.push((name.to_string(), bytes));
 }
 
 fn add_sample(

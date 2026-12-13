@@ -6,6 +6,8 @@
 
 The original studio runs Groovy on the current book. Quick scripts are files named `.aprintbookgroovyscript` in the `quickscripts` folder of [the application folder](workstation.md). The book window lists them, and choosing one runs it. The four scripts shipped with the installation have these results. A script that changes a book is one undo step on the window that ran it, taken before the script starts. A script that opens a new book leaves the original window as it was.
 
+This studio runs Lua on the open book. The files are `scripts/*.lua` in the repository that holds the instruments, specified in [Book scripts](../07-book-scripts.md). The `quickscripts` folder is not read. The four results below stay menu commands. A person can write the same kind of hole transformation as a Lua file and run it from the book window.
+
 | Id | Function | Slice |
 |---|---|---|
 | F-42 | Color notes by pitch name on a display layer, without changing the saved book | First cut (the overlay). A script console that does the same is Later |
@@ -14,7 +16,7 @@ The original studio runs Groovy on the current book. Quick scripts are files nam
 | F-45 | Merge overlapping holes on a track, with undo, on the current book | First cut |
 | F-46 | Open a console, run a saved quick script on the current book, and undo it as one change | Later |
 
-The console is only required for F-46. The console button is on the [book toolbar](book.md). The pitch overlay of F-42 is the same display as [F-25](book.md).
+The console is only required for F-46. The console button is on the [book toolbar](book.md). The pitch overlay of F-42 is the same display as [F-25](book.md). The console edits and runs `scripts/*.lua` from the open repository. Run applies one undo step, or opens a new book and leaves this window as it was. A script that fails leaves the book unchanged. The source, the parameters, and the storage rules are in [Book scripts](../07-book-scripts.md).
 
 **Colors.** No dialog. Twelve layers are added to the window, one per pitch class. Percussion and register tracks are skipped. The bar sits on the note’s track, starts 2 mm after the hole, and is one track-spacing high.
 

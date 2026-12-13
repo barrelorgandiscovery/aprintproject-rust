@@ -49,7 +49,43 @@ Register holes are not notes. They change which stops are latched, and that latc
 - The end of a reset hole does not change the latch. It only releases the reset.
 - The registration heard at a time is the latch after the latest change whose time is strictly earlier. A note that begins on the same microsecond as a change still hears the previous stops.
 
-A note hole then plays the `DEFAULT` preset. When the note’s track names a pipe-stop group, it also plays `{group}-DEFAULT`, and `{group}-{stop}` for each stop the registration has open in that group. A note track with no group plays only `DEFAULT`. A percussion hole plays the drum preset for its MIDI code, delayed by the track’s retard when the scale defines one, for the hole’s own length. When the instrument has no sample for that code, the hole plays the default noise burst for that code. A music-box scale holds every hole for at least 1.5 seconds. The speakers use 44 100 Hz, 16-bit, stereo. Reverb is off.
+A note hole then plays the `DEFAULT` preset. When the note’s track names a pipe-stop group, it also plays `{group}-DEFAULT`, and `{group}-{stop}` for each stop the registration has open in that group. A note track with no group plays only `DEFAULT`. A percussion hole plays the drum preset for its MIDI code, delayed by the track’s retard when the scale defines one, for the hole’s own length. When that code has no sample, the hole plays the General MIDI drum for the code, as set out under [Drums without a sample](#drums-without-a-sample). A music-box scale holds every hole for at least 1.5 seconds. The speakers use 44 100 Hz, 16-bit, stereo. Reverb is off.
+
+## Drums without a sample
+
+A percussion code that has a WAV in the bundle plays that recording. A code with no WAV plays a General MIDI drum. A book played with no instrument uses the same drums for every percussion hole. Play, play-at-time, and the WAV export all use these drums. A bundle that records some codes and omits others keeps the recorded codes on the drum preset and uses a General MIDI drum only for a missing code.
+
+The drum starts when the hole starts, after the track retard. It is one stroke. A second hole on the same code starts the stroke again. Play-at-time starts the stroke when the playhead enters the hole. The stroke is centered in the stereo field and mixes with the notes.
+
+The code selects the stroke from the General MIDI percussion map, notes 35 through 81. A code below 35 plays 35. A code above 81 plays 81. Codes in one row are the same stroke, pitched or damped as that row says. Codes in different rows are different strokes: a bass drum, a snare, a closed hat, a crash, and a wood block are five different sounds. A 50 ms burst of white noise is none of these strokes.
+
+| Codes | Stroke | What is heard |
+|---|---|---|
+| 35, 36 | Bass drum | A low body and a short attack. 35 sits lower and rings a little longer than 36. The body is still heard after 80 ms and is quiet by 400 ms. |
+| 37 | Side stick | A bright click, quiet by 40 ms. |
+| 38, 40 | Snare | A pitched body with a band of snare noise. 40 is brighter and shorter than 38. The stroke is still heard after 40 ms and is quiet by 400 ms. |
+| 39 | Hand clap | Several short bursts in a row. |
+| 41, 43, 45, 47, 48, 50 | Tom | A falling pitch and little snare noise. Lower codes are lower and longer. |
+| 42, 44 | Closed hat | A short metallic tick. 44 is the same tick, a little duller. Quiet by 80 ms. |
+| 46 | Open hat | The same metal as the closed hat, still heard after 200 ms and quiet by 800 ms. A closed hat or a pedal hat (42 or 44) that starts while it rings cuts it off. |
+| 49, 52, 55, 57 | Cymbal | A bright wash. Crash (49, 57) and Chinese (52) are still heard after 400 ms. Splash (55) is the same wash and is quiet by 400 ms. |
+| 51, 59 | Ride | A metallic ping and a quieter wash behind it. 59 sits lower than 51. |
+| 53 | Ride bell | A clearer, higher ping than the ride, with little wash. |
+| 54 | Tambourine | A short jingle. |
+| 56 | Cowbell | Two close metal pitches, and no noise bed. |
+| 58 | Vibraslap | A rattle that speeds up and dies, quiet by 400 ms. |
+| 60, 61 | Bongo | A hand drum. 60 is higher than 61. |
+| 62, 63, 64 | Conga | A hand drum. 63 rings; 62 is that drum muted and cuts 63 off when it starts. 64 sits lower than 63. |
+| 65, 66 | Timbale | A hand drum, higher than the congas. 65 is higher than 66. |
+| 67, 68 | Agogo | Two metal pitches and no noise bed. 67 is higher than 68. |
+| 69 | Cabasa | A short grainy scrape. |
+| 70 | Maracas | A short rattle. |
+| 71, 72 | Whistle | A tone. 71 is a short chirp and cuts 72 off when it starts. 72 holds and is quiet by 500 ms. |
+| 73, 74 | Guiro | A scrape. 73 is short and cuts 74 off when it starts. 74 lasts longer. |
+| 75 | Claves | A very short woody click with a clear pitch. |
+| 76, 77 | Wood block | A short woody tone. 76 is higher than 77. |
+| 78, 79 | Cuica | A pitch that sweeps. 78 is short and cuts 79 off when it starts. 79 rings longer. |
+| 80, 81 | Triangle | A high metal ping. 80 dies at once and cuts 81 off when it starts. 81 rings. |
 
 ## Export
 

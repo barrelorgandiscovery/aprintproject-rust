@@ -20,6 +20,16 @@ pub enum ImageryError {
     EmptyTile,
     #[error("strip has no tiles")]
     EmptyStrip,
+    #[error("travel handle has no length")]
+    EmptyTravel,
+    #[error("width handle has no length")]
+    EmptyWidth,
+    #[error("overlap must be a positive distance")]
+    BadOverlap,
+    #[error("frame step must be at least 1")]
+    BadFrameStep,
+    #[error("a handle is not a finite point")]
+    BadHandle,
 }
 
 /// Which vertical band of a track is mapped onto the picture.
@@ -420,6 +430,251 @@ pub fn replace_all_holes(book: &Book, kept: &[Hole]) -> Result<Edit, BookError> 
     })
 }
 
+/// One point on a source frame, in pixels. `y` grows downward.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SourcePx {
+    pub x: f64,
+    pub y: f64,
+}
+
+/// Overlap the old scanner spinner started from, in source pixels.
+pub const DEFAULT_OVERLAP_PX: f64 = 52.0;
+
+/// Frames kept from a film: sample 0, then every step-th sample.
+pub const DEFAULT_FRAME_STEP: u32 = 5;
+
+/// The capture window on one video frame.
+///
+/// The handles are source pixels. This type stores no pixels and opens no files.
+/// The drawn window is the rectangle perpendicular to travel, with the width
+/// handle's length as its height. Which side of travel that handle sits on
+/// is the flip.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CaptureWindow {
+    origin: SourcePx,
+    travel: SourcePx,
+    width: SourcePx,
+    overlap_px: f64,
+    frame_step: u32,
+}
+
+impl CaptureWindow {
+    pub fn try_new(
+        origin: SourcePx,
+        travel: SourcePx,
+        width: SourcePx,
+        overlap_px: f64,
+        frame_step: u32,
+    ) -> Result<Self, ImageryError> {
+        let window = Self {
+            origin,
+            travel,
+            width,
+            overlap_px,
+            frame_step,
+        };
+        window.check()?;
+        Ok(window)
+    }
+
+    pub fn origin(&self) -> SourcePx {
+        self.origin
+    }
+
+    pub fn travel(&self) -> SourcePx {
+        self.travel
+    }
+
+    pub fn width(&self) -> SourcePx {
+        self.width
+    }
+
+    pub fn overlap_px(&self) -> f64 {
+        self.overlap_px
+    }
+
+    pub fn frame_step(&self) -> u32 {
+        self.frame_step
+    }
+
+    pub fn set_handles(
+        &mut self,
+        origin: SourcePx,
+        travel: SourcePx,
+        width: SourcePx,
+    ) -> Result<(), ImageryError> {
+        *self = Self::try_new(origin, travel, width, self.overlap_px, self.frame_step)?;
+        Ok(())
+    }
+
+    pub fn set_overlap_px(&mut self, overlap_px: f64) -> Result<(), ImageryError> {
+        *self = Self::try_new(
+            self.origin,
+            self.travel,
+            self.width,
+            overlap_px,
+            self.frame_step,
+        )?;
+        Ok(())
+    }
+
+    pub fn set_frame_step(&mut self, frame_step: u32) -> Result<(), ImageryError> {
+        *self = Self::try_new(
+            self.origin,
+            self.travel,
+            self.width,
+            self.overlap_px,
+            frame_step,
+        )?;
+        Ok(())
+    }
+
+    /// Length of the travel handle, in source pixels.
+    pub fn travel_len(&self) -> f64 {
+        length(self.travel_vec())
+    }
+
+    /// Length of the width handle, in source pixels.
+    pub fn width_len(&self) -> f64 {
+        length(self.width_vec())
+    }
+
+    /// Tile side. The width length, rounded to a whole pixel, at least 1.
+    pub fn tile_side(&self) -> Result<u32, ImageryError> {
+        let rounded = self.width_len().round();
+        if !rounded.is_finite() || rounded < 1.0 {
+            return Err(ImageryError::EmptyWidth);
+        }
+        u32::try_from(rounded as i64).map_err(|_| ImageryError::EmptyWidth)
+    }
+
+    /// True when the width handle sits on the side that turns the strip over.
+    pub fn flipped(&self) -> bool {
+        cross(self.width_vec(), self.travel_vec()) < 0.0
+    }
+
+    /// Moves the width handle to the other side of the travel vector.
+    pub fn mirror_width(&mut self) {
+        let along = self.travel_vec();
+        let n = length(along);
+        if n == 0.0 {
+            return;
+        }
+        let unit = (along.0 / n, along.1 / n);
+        let w = self.width_vec();
+        let dot = w.0 * unit.0 + w.1 * unit.1;
+        let proj = (dot * unit.0, dot * unit.1);
+        let perp = (w.0 - proj.0, w.1 - proj.1);
+        self.width = SourcePx {
+            x: self.origin.x + proj.0 - perp.0,
+            y: self.origin.y + proj.1 - perp.1,
+        };
+    }
+
+    /// Corners of the capture rectangle, starting at the origin and walking
+    /// along travel, then across the carton.
+    pub fn rectangle(&self) -> [SourcePx; 4] {
+        let along = self.travel_vec();
+        let distance = self.width_vec();
+        let positive = cross(distance, along) > 0.0;
+        let mut across = (along.1, -along.0);
+        let n = length(across);
+        let height = length(distance);
+        if n > 0.0 {
+            across = (across.0 / n * height, across.1 / n * height);
+        }
+        if !positive {
+            across = (-across.0, -across.1);
+        }
+        let o = self.origin;
+        [
+            o,
+            SourcePx {
+                x: o.x + along.0,
+                y: o.y + along.1,
+            },
+            SourcePx {
+                x: o.x + along.0 + across.0,
+                y: o.y + along.1 + across.1,
+            },
+            SourcePx {
+                x: o.x + across.0,
+                y: o.y + across.1,
+            },
+        ]
+    }
+
+    /// Overlap in millimetres. One pixel is `scale width / tile side`.
+    pub fn overlap_mm(&self, scale: &Scale) -> Result<Mm, ImageryError> {
+        let side = self.tile_side()?;
+        let geometry = StripGeometry::new(side, 1)?;
+        Ok(Mm(self.overlap_px * geometry.mm_per_px(scale)))
+    }
+
+    /// Millimetres of one pixel on the strip this window would write.
+    pub fn mm_per_px(&self, scale: &Scale) -> Result<f64, ImageryError> {
+        let side = self.tile_side()?;
+        Ok(StripGeometry::new(side, 1)?.mm_per_px(scale))
+    }
+
+    /// Output length, in source pixels, when `frames` stepped samples are stitched.
+    pub fn strip_length_px(&self, frames: u32) -> f64 {
+        if frames == 0 {
+            0.0
+        } else {
+            f64::from(frames - 1) * self.overlap_px + self.travel_len()
+        }
+    }
+
+    /// How many stepped samples a container of `sample_count` frames yields.
+    pub fn usable_frames(&self, sample_count: u32) -> u32 {
+        if sample_count == 0 || self.frame_step == 0 {
+            0
+        } else {
+            (sample_count - 1) / self.frame_step + 1
+        }
+    }
+
+    fn travel_vec(&self) -> (f64, f64) {
+        (self.travel.x - self.origin.x, self.travel.y - self.origin.y)
+    }
+
+    fn width_vec(&self) -> (f64, f64) {
+        (self.width.x - self.origin.x, self.width.y - self.origin.y)
+    }
+
+    fn check(&self) -> Result<(), ImageryError> {
+        if !finite_point(self.origin) || !finite_point(self.travel) || !finite_point(self.width) {
+            return Err(ImageryError::BadHandle);
+        }
+        if !(self.overlap_px.is_finite() && self.overlap_px > 0.0) {
+            return Err(ImageryError::BadOverlap);
+        }
+        if self.frame_step == 0 {
+            return Err(ImageryError::BadFrameStep);
+        }
+        if self.travel_len() == 0.0 {
+            return Err(ImageryError::EmptyTravel);
+        }
+        if self.width_len() == 0.0 {
+            return Err(ImageryError::EmptyWidth);
+        }
+        Ok(())
+    }
+}
+
+fn finite_point(point: SourcePx) -> bool {
+    point.x.is_finite() && point.y.is_finite()
+}
+
+fn cross(a: (f64, f64), b: (f64, f64)) -> f64 {
+    a.0 * b.1 - a.1 * b.0
+}
+
+fn length(vector: (f64, f64)) -> f64 {
+    vector.0.hypot(vector.1)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -576,5 +831,78 @@ mod tests {
         assert_eq!(samples.stroke_length_mm(&scale, true), Mm(0.0));
         assert_eq!(samples.strokes(false).count(), 1);
         assert_eq!(samples.strokes(true).count(), 0);
+    }
+
+    fn px(x: f64, y: f64) -> SourcePx {
+        SourcePx { x, y }
+    }
+
+    fn window(width: SourcePx) -> CaptureWindow {
+        CaptureWindow::try_new(px(0.0, 0.0), px(100.0, 0.0), width, 10.0, 5).unwrap()
+    }
+
+    #[test]
+    fn rectangle_follows_travel_and_the_width_side() {
+        let upright = window(px(0.0, 50.0));
+        assert_eq!(
+            upright.rectangle(),
+            [px(0.0, 0.0), px(100.0, 0.0), px(100.0, 50.0), px(0.0, 50.0)]
+        );
+        assert!(upright.flipped());
+        assert_eq!(upright.tile_side().unwrap(), 50);
+
+        let other = window(px(0.0, -40.0));
+        assert_eq!(other.rectangle()[3], px(0.0, -40.0));
+        assert!(!other.flipped());
+        assert_eq!(other.tile_side().unwrap(), 40);
+    }
+
+    #[test]
+    fn width_off_the_perpendicular_still_sets_the_height() {
+        let capture = window(px(3.0, 4.0));
+        assert_eq!(capture.tile_side().unwrap(), 5);
+        let corners = capture.rectangle();
+        assert_eq!(corners[0], px(0.0, 0.0));
+        assert_eq!(corners[1], px(100.0, 0.0));
+        assert!((corners[3].y - 5.0).abs() < 1e-9);
+        assert!(corners[3].x.abs() < 1e-9);
+    }
+
+    #[test]
+    fn flip_mirrors_the_width_handle_across_travel() {
+        let mut capture = window(px(0.0, 50.0));
+        assert!(capture.flipped());
+        capture.mirror_width();
+        assert!(!capture.flipped());
+        assert!((capture.width().y + 50.0).abs() < 1e-9);
+        assert!(capture.width().x.abs() < 1e-9);
+        capture.mirror_width();
+        assert!(capture.flipped());
+    }
+
+    #[test]
+    fn overlap_millimetres_use_the_scale_width() {
+        let capture = window(px(0.0, 50.0));
+        let scale = scale(false);
+        assert!((capture.mm_per_px(&scale).unwrap() - 4.0).abs() < 1e-9);
+        assert_eq!(capture.overlap_mm(&scale).unwrap(), Mm(40.0));
+        let geometry = StripGeometry::new(capture.tile_side().unwrap(), 3).unwrap();
+        assert!((geometry.mm_per_px(&scale) - capture.mm_per_px(&scale).unwrap()).abs() < 1e-12);
+    }
+
+    #[test]
+    fn a_zero_travel_or_overlap_is_refused() {
+        assert!(matches!(
+            CaptureWindow::try_new(px(0.0, 0.0), px(0.0, 0.0), px(0.0, 10.0), 10.0, 1),
+            Err(ImageryError::EmptyTravel)
+        ));
+        assert!(matches!(
+            CaptureWindow::try_new(px(0.0, 0.0), px(10.0, 0.0), px(0.0, 10.0), 0.0, 1),
+            Err(ImageryError::BadOverlap)
+        ));
+        assert!(matches!(
+            CaptureWindow::try_new(px(0.0, 0.0), px(10.0, 0.0), px(0.0, 10.0), 10.0, 0),
+            Err(ImageryError::BadFrameStep)
+        ));
     }
 }

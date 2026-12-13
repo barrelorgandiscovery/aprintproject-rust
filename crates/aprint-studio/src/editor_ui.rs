@@ -112,6 +112,78 @@ pub fn tool_button(ui: &mut egui::Ui, selected: bool, icon: char, label: &str) -
     )
 }
 
+/// egui paints the toolbar separator in a slot of this width.
+const SEPARATOR_SPACING: f32 = 6.0;
+
+/// A row of command groups. `id_salt` is unique per toolbar.
+///
+/// Groups stay in the order they are added. A group that does not fit the
+/// space left on the row starts the next line. The separator is drawn between
+/// groups that share a line. A group wider than the window wraps its own controls.
+///
+/// Call [`Toolbar::group`] in the same order every frame.
+pub fn toolbar(ui: &mut egui::Ui, id_salt: &'static str, body: impl FnOnce(&mut Toolbar<'_>)) {
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing =
+            egui::vec2(f32::from(theme::SPACE_SM), f32::from(theme::SPACE_SM));
+        let mut bar = Toolbar {
+            ui,
+            id_salt,
+            index: 0,
+        };
+        body(&mut bar);
+    });
+}
+
+pub struct Toolbar<'a> {
+    ui: &'a mut egui::Ui,
+    id_salt: &'static str,
+    index: usize,
+}
+
+impl Toolbar<'_> {
+    /// One cluster of controls that wraps together.
+    pub fn group(&mut self, body: impl FnOnce(&mut egui::Ui)) {
+        let id = egui::Id::unique((self.id_salt, self.index));
+        self.index += 1;
+        let known = self.ui.data(|data| data.get_temp::<f32>(id));
+        let spacing_x = self.ui.spacing().item_spacing.x;
+        if let Some(width) = known {
+            if !self.at_row_start() {
+                let remaining = self.ui.available_size_before_wrap().x;
+                let needed = width + SEPARATOR_SPACING + spacing_x;
+                if remaining + 0.5 < needed {
+                    self.ui.end_row();
+                }
+            }
+        }
+        if !self.at_row_start() {
+            self.ui.separator();
+        }
+        let wrap_inside = known.is_some_and(|width| width > self.ui.available_width() + 0.5);
+        let layout = egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(wrap_inside);
+        let inner = self
+            .ui
+            .scope_builder(egui::UiBuilder::new().layout(layout), body);
+        let rect = inner.response.rect;
+        let one_row =
+            rect.height() <= self.ui.spacing().interact_size.y + f32::from(theme::SPACE_SM);
+        if one_row && rect.width() > 0.5 {
+            let new_width = rect.width();
+            if known.is_none_or(|old| (old - new_width).abs() > 0.5) {
+                self.ui.data_mut(|data| data.insert_temp(id, new_width));
+                self.ui.ctx().request_repaint();
+            }
+        } else if !one_row {
+            self.ui.end_row();
+        }
+    }
+
+    fn at_row_start(&self) -> bool {
+        (self.ui.cursor().left() - self.ui.max_rect().left()).abs() <= 1.0
+    }
+}
+
 /// A strip of places: which page, or which book. Tabs are flat. The current one carries the accent line.
 pub struct Tabs<'a> {
     ui: &'a mut egui::Ui,
@@ -283,7 +355,9 @@ pub fn state_label(value: &str) -> &str {
 
 #[cfg(test)]
 mod tests {
-    use super::column_count;
+    use eframe::egui;
+
+    use super::{column_count, toolbar};
 
     #[test]
     fn column_count_follows_the_width() {
@@ -291,5 +365,123 @@ mod tests {
         assert_eq!(column_count(800.0, 360.0), 2);
         assert_eq!(column_count(1200.0, 360.0), 3);
         assert_eq!(column_count(2000.0, 360.0), 3);
+    }
+
+    fn settle(width: f32) -> egui::Vec2 {
+        let ctx = egui::Context::default();
+        crate::theme::install(&ctx);
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(width, 400.0),
+            )),
+            ..Default::default()
+        };
+        let mut size = egui::Vec2::ZERO;
+        let mut previous = 0.0_f32;
+        for frame in 0..4 {
+            let mut output = ctx.run_ui(input.clone(), |ui| {
+                toolbar(ui, "test-toolbar", |bar| {
+                    bar.group(|ui| {
+                        wide_button(ui, "One");
+                        wide_button(ui, "Two");
+                    });
+                    bar.group(|ui| {
+                        wide_button(ui, "Three");
+                        wide_button(ui, "Four");
+                    });
+                });
+                size = ui.min_rect().size();
+            });
+            output.textures_delta.clear();
+            if frame == 3 {
+                assert!(
+                    (size.y - previous).abs() < 0.5,
+                    "toolbar height kept changing: {previous} then {}",
+                    size.y
+                );
+            }
+            previous = size.y;
+        }
+        size
+    }
+
+    fn wide_button(ui: &mut egui::Ui, label: &str) {
+        ui.add(egui::Button::new(label).min_size(egui::vec2(100.0, 28.0)));
+    }
+
+    #[test]
+    fn toolbar_stays_one_row_when_the_groups_fit() {
+        let size = settle(600.0);
+        assert!(
+            size.x <= 600.0 + 1.0,
+            "toolbar grew to {} in a 600 window",
+            size.x
+        );
+        assert!(
+            size.y < 40.0,
+            "toolbar wrapped to height {} while the window is wide",
+            size.y
+        );
+    }
+
+    #[test]
+    fn toolbar_wraps_the_group_that_does_not_fit() {
+        let size = settle(320.0);
+        assert!(
+            size.x <= 320.0 + 1.0,
+            "toolbar grew to {} in a 320 window",
+            size.x
+        );
+        assert!(
+            size.y > 50.0,
+            "toolbar stayed on one line at height {}",
+            size.y
+        );
+    }
+
+    #[test]
+    fn toolbar_wraps_inside_a_group_wider_than_the_window() {
+        let ctx = egui::Context::default();
+        crate::theme::install(&ctx);
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(160.0, 400.0),
+            )),
+            ..Default::default()
+        };
+        let mut size = egui::Vec2::ZERO;
+        let mut previous = 0.0_f32;
+        for frame in 0..4 {
+            let mut output = ctx.run_ui(input.clone(), |ui| {
+                toolbar(ui, "tight-toolbar", |bar| {
+                    bar.group(|ui| {
+                        wide_button(ui, "One");
+                        wide_button(ui, "Two");
+                    });
+                });
+                size = ui.min_rect().size();
+            });
+            output.textures_delta.clear();
+            if frame == 3 {
+                assert!(
+                    (size.y - previous).abs() < 0.5,
+                    "toolbar height kept changing: {previous} then {}",
+                    size.y
+                );
+            }
+            previous = size.y;
+        }
+        assert!(
+            size.x <= 160.0 + 1.0,
+            "group grew to {} in a 160 window",
+            size.x
+        );
+        assert!(
+            size.y > 50.0,
+            "group stayed on one line at height {}",
+            size.y
+        );
     }
 }

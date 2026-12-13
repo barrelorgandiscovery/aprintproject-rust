@@ -55,7 +55,7 @@ Note recordings are grouped by pipe stop, using the groups and stops named on th
 - The group key is `DEFAULT`, `{group}-DEFAULT`, or `{group}-{stop}`. `DEFAULT` sounds on every note. `{group}-DEFAULT` sounds on every note of that group. `{group}-{stop}` sounds only while [hearing](hearing.md) has that stop latched.
 - A sample is a WAV. It has a name, a MIDI root note, and an optional loop (start and end). A sample with no loop is legal. The root note and the loop travel in the sample’s file name inside the bundle.
 - Each sample is mapped onto a MIDI range, from a first note to a last note.
-- Each percussion of the scale can have its own WAV. A percussion sample whose MIDI code is not on the scale is ignored.
+- Each percussion of the scale can have its own WAV. A percussion sample whose MIDI code is not on the scale is ignored. A percussion code with no WAV is still heard: [Hearing and exchange](hearing.md) plays the General MIDI drum for that code.
 
 Playback uses a SoundFont (SF2) built from these definitions. [Hearing and exchange](hearing.md) states which preset a hole uses, and the timing.
 

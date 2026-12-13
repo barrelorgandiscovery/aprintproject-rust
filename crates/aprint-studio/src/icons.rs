@@ -87,6 +87,8 @@ pub const SCRIPTS: char = '\u{E1BC}';
 pub const HELP: char = '\u{E3E8}';
 /// Choose the interface language.
 pub const LANGUAGE: char = '\u{E4A2}';
+/// Video to a book image.
+pub const FILM: char = '\u{E792}';
 
 /// Every role the chrome uses. A new mark is added here and in the design-system reference.
 #[cfg_attr(not(test), allow(dead_code))]
@@ -132,6 +134,7 @@ pub const ROLES: &[(&str, char)] = &[
     ("scripts", SCRIPTS),
     ("help", HELP),
     ("language", LANGUAGE),
+    ("film", FILM),
 ];
 
 pub fn install(ctx: &egui::Context) {

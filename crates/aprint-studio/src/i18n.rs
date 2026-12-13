@@ -151,6 +151,7 @@ macro_rules! catalog {
         static NL: Text = Text { $($key: $nl,)* };
         static DE: Text = Text { $($key: $de,)* };
 
+        #[cfg_attr(not(test), allow(dead_code))]
         const ROWS: &[(&str, &str, &str, &str)] = &[
             $( ($en, $fr, $nl, $de), )*
         ];
@@ -166,9 +167,9 @@ catalog! {
     menu_about: { en: "About", fr: "À propos", nl: "Over", de: "Über" }
     about_help: { en: "Help", fr: "Aide", nl: "Hulp", de: "Hilfe" }
 
-    file_new_book: { en: "New book…", fr: "Nouveau livre…", nl: "Nieuw boek…", de: "Neues Buch…" }
+    file_new_book: { en: "New book…", fr: "Nouveau carton d'orgue…", nl: "Nieuw boek…", de: "Neues Buch…" }
     file_import_midi: { en: "Import MIDI…", fr: "Importer un MIDI…", nl: "MIDI importeren…", de: "MIDI importieren…" }
-    file_open_book: { en: "Open book…", fr: "Ouvrir un livre…", nl: "Boek openen…", de: "Buch öffnen…" }
+    file_open_book: { en: "Open book…", fr: "Ouvrir un carton d'orgue…", nl: "Boek openen…", de: "Buch öffnen…" }
     file_save: { en: "Save", fr: "Enregistrer", nl: "Opslaan", de: "Speichern" }
     file_save_2010: { en: "Save as 2010…", fr: "Enregistrer au format 2010…", nl: "Opslaan als 2010…", de: "Als 2010 speichern…" }
     file_open_folder: { en: "Open instrument folder…", fr: "Ouvrir un dossier d'instruments…", nl: "Instrumentmap openen…", de: "Instrumentordner öffnen…" }
@@ -187,9 +188,46 @@ catalog! {
     tools_instrument: { en: "Instrument editor…", fr: "Éditeur d'instrument…", nl: "Instrumentbewerker…", de: "Instrumenteditor…" }
     tools_model_editor: { en: "Model Editor", fr: "Éditeur de modèle", nl: "Modelbewerker", de: "Modelleditor" }
     tools_recognition: { en: "Recognition", fr: "Reconnaissance", nl: "Herkenning", de: "Erkennung" }
+    tools_scripts: { en: "Script", fr: "Script", nl: "Script", de: "Skript" }
+    script_pick: { en: "Choose a script, or press New.", fr: "Choisissez un script, ou appuyez sur Nouveau.", nl: "Kies een script, of druk op Nieuw.", de: "Wählen Sie ein Skript, oder drücken Sie Neu." }
+    script_run_hint: { en: "Run applies the change to the open book, as one undo.", fr: "Exécuter applique le changement au carton d'orgue ouvert, en une annulation.", nl: "Uitvoeren past de wijziging toe op het open boek, als één keer ongedaan maken.", de: "Ausführen wendet die Änderung auf das offene Buch an, als ein Rückgängig." }
+    script_source: { en: "Source", fr: "Source", nl: "Bron", de: "Quelle" }
+    script_find: { en: "Find", fr: "Chercher", nl: "Zoeken", de: "Suchen" }
+    script_find_none: { en: "No script has this name.", fr: "Aucun script n'a ce nom.", nl: "Geen script heeft deze naam.", de: "Kein Skript hat diesen Namen." }
+    script_edit: { en: "Edit", fr: "Modifier", nl: "Bewerken", de: "Bearbeiten" }
+    script_hide_source: { en: "Hide source", fr: "Masquer la source", nl: "Bron verbergen", de: "Quelle ausblenden" }
+    script_name: { en: "Name", fr: "Nom", nl: "Naam", de: "Name" }
+    script_open_folder: { en: "Open an instrument folder first.", fr: "Ouvrez d'abord un dossier d'instruments.", nl: "Open eerst een instrumentmap.", de: "Öffnen Sie zuerst einen Instrumentordner." }
+    script_check: { en: "Check", fr: "Vérifier", nl: "Controleren", de: "Prüfen" }
+    script_run: { en: "Run", fr: "Exécuter", nl: "Uitvoeren", de: "Ausführen" }
+    script_new: { en: "New", fr: "Nouveau", nl: "Nieuw", de: "Neu" }
+    script_new_name: { en: "New script", fr: "Nouveau script", nl: "Nieuw script", de: "Neues Skript" }
+    script_delete: { en: "Delete", fr: "Supprimer", nl: "Verwijderen", de: "Löschen" }
+    script_delete_confirm: { en: "Delete this script?", fr: "Supprimer ce script ?", nl: "Dit script verwijderen?", de: "Dieses Skript löschen?" }
+    script_close: { en: "Close", fr: "Fermer", nl: "Sluiten", de: "Schließen" }
+    script_output: { en: "Output", fr: "Sortie", nl: "Uitvoer", de: "Ausgabe" }
+    script_compiled: { en: "Compiled.", fr: "Compilé.", nl: "Gecompileerd.", de: "Kompiliert." }
+    script_ran: { en: "The script ran.", fr: "Le script a été exécuté.", nl: "Het script is uitgevoerd.", de: "Das Skript wurde ausgeführt." }
+    script_replaced: { en: "Replaced {count} holes.", fr: "{count} trous remplacés.", nl: "{count} gaten vervangen.", de: "{count} Löcher ersetzt." }
+    script_fields_changed: { en: "The fields changed. Run again to use them.", fr: "Les champs ont changé. Exécutez à nouveau pour les utiliser.", nl: "De velden zijn gewijzigd. Voer opnieuw uit om ze te gebruiken.", de: "Die Felder haben sich geändert. Führen Sie erneut aus, um sie zu verwenden." }
+    script_overwrite_ask: { en: "A script named {name} is already saved. Save again to overwrite it.", fr: "Un script nommé {name} est déjà enregistré. Enregistrez à nouveau pour l'écraser.", nl: "Een script met de naam {name} is al opgeslagen. Sla opnieuw op om het te overschrijven.", de: "Ein Skript namens {name} ist bereits gespeichert. Speichern Sie erneut, um es zu überschreiben." }
+    script_saved_status: { en: "Saved {name}.", fr: "Enregistré : {name}.", nl: "Opgeslagen: {name}.", de: "Gespeichert: {name}." }
+    script_deleted: { en: "Deleted {name}.", fr: "Supprimé : {name}.", nl: "Verwijderd: {name}.", de: "Gelöscht: {name}." }
+    script_compile_failed: { en: "Could not compile: {err}", fr: "Compilation impossible : {err}", nl: "Compileren mislukt: {err}", de: "Kompilieren fehlgeschlagen: {err}" }
+    script_run_failed: { en: "Could not run: {err}", fr: "Exécution impossible : {err}", nl: "Uitvoeren mislukt: {err}", de: "Ausführen fehlgeschlagen: {err}" }
+    script_could_not: { en: "Could not save the script: {err}", fr: "Impossible d'enregistrer le script : {err}", nl: "Het script opslaan is mislukt: {err}", de: "Das Skript konnte nicht gespeichert werden: {err}" }
+    script_read_failed: { en: "Could not read the script: {err}", fr: "Impossible de lire le script : {err}", nl: "Het script lezen is mislukt: {err}", de: "Das Skript konnte nicht gelesen werden: {err}" }
+    script_list_failed: { en: "Could not list scripts: {err}", fr: "Impossible de lister les scripts : {err}", nl: "Scripts tonen is mislukt: {err}", de: "Skripte konnten nicht aufgelistet werden: {err}" }
+    script_need_integer: { en: "{name} needs a whole number.", fr: "{name} doit être un nombre entier.", nl: "{name} moet een geheel getal zijn.", de: "{name} muss eine ganze Zahl sein." }
+    script_need_decimal: { en: "{name} needs a number.", fr: "{name} doit être un nombre.", nl: "{name} moet een getal zijn.", de: "{name} muss eine Zahl sein." }
+    script_need_instrument: { en: "{name} needs an instrument.", fr: "{name} doit indiquer un instrument.", nl: "{name} heeft een instrument nodig.", de: "{name} braucht ein Instrument." }
+    script_instrument_empty: { en: "Choose", fr: "Choisir", nl: "Kiezen", de: "Wählen" }
+    script_stopped: { en: "Stopped. The book was not changed.", fr: "Arrêté. Le carton d'orgue n'a pas été modifié.", nl: "Gestopt. Het boek is niet gewijzigd.", de: "Gestoppt. Das Buch wurde nicht geändert." }
+    script_timed_out: { en: "The script ran for more than 5 seconds. The book was not changed.", fr: "Le script a duré plus de 5 secondes. Le carton d'orgue n'a pas été modifié.", nl: "Het script duurde meer dan 5 seconden. Het boek is niet gewijzigd.", de: "Das Skript lief länger als 5 Sekunden. Das Buch wurde nicht geändert." }
+    script_book_changed: { en: "The book changed while the script ran, so the edit was not applied.", fr: "Le carton d'orgue a changé pendant l'exécution, donc la modification n'a pas été appliquée.", nl: "Het boek is gewijzigd tijdens het uitvoeren, dus de bewerking is niet toegepast.", de: "Das Buch hat sich während der Ausführung geändert, daher wurde die Änderung nicht angewendet." }
     view_fit: { en: "Fit", fr: "Ajuster", nl: "Passend", de: "Einpassen" }
     view_reference_edge: { en: "Reference edge", fr: "Talon", nl: "Referentierand", de: "Referenzkante" }
-    view_reference_edge_hover: { en: "Shows the reference edge at the start of the book, on the bottom when the scale is inverted.", fr: "Montre le talon au début du livre, en bas quand la gamme est inversée.", nl: "Toont de referentierand aan het begin van het boek, onderaan als de schaal omgekeerd is.", de: "Zeigt die Referenzkante am Anfang des Buchs, unten wenn die Skala umgekehrt ist." }
+    view_reference_edge_hover: { en: "Shows the reference edge at the start of the book, on the bottom when the scale is inverted.", fr: "Montre le talon au début du carton d'orgue, en bas quand la gamme est inversée.", nl: "Toont de referentierand aan het begin van het boek, onderaan als de schaal omgekeerd is.", de: "Zeigt die Referenzkante am Anfang des Buchs, unten wenn die Skala umgekehrt ist." }
     reference_mark: { en: "Reference", fr: "Talon", nl: "Referentie", de: "Referenz" }
     view_color_stop: { en: "Color by pipe stop", fr: "Couleur par jeu", nl: "Kleur per register", de: "Farbe nach Register" }
     view_color_pitch: { en: "Color by pitch", fr: "Couleur par hauteur", nl: "Kleur per toonhoogte", de: "Farbe nach Tonhöhe" }
@@ -221,7 +259,7 @@ catalog! {
     tool_select: { en: "Drag a rectangle around the holes to select.", fr: "Glissez un rectangle autour des trous pour les sélectionner.", nl: "Sleep een rechthoek om de gaten om ze te selecteren.", de: "Ein Rechteck um die Löcher ziehen, um sie auszuwählen." }
     tool_space: { en: "Drag to insert or close a gap. Holes at or after the press move.", fr: "Glissez pour insérer ou fermer un intervalle. Les trous à partir du point pressé se déplacent.", nl: "Sleep om een tussenruimte in te voegen of te sluiten. Gaten op of na het punt schuiven mee.", de: "Ziehen, um eine Lücke einzufügen oder zu schließen. Löcher ab der Druckstelle verschieben sich." }
     tool_scale: { en: "Drag to stretch every hole's start and length.", fr: "Glissez pour étirer le début et la longueur de chaque trou.", nl: "Sleep om het begin en de lengte van elk gat te rekken.", de: "Ziehen, um Anfang und Länge jedes Lochs zu strecken." }
-    tool_play_at_time: { en: "Drag along the book to hear the holes open at that time. Release to stop.", fr: "Glissez le long du livre pour entendre les trous ouverts à cet instant. Relâchez pour arrêter.", nl: "Sleep langs het boek om de gaten op dat tijdstip te horen. Laat los om te stoppen.", de: "Entlang des Buchs ziehen, um die dort offenen Löcher zu hören. Loslassen zum Stoppen." }
+    tool_play_at_time: { en: "Drag along the book to hear the holes open at that time. Release to stop.", fr: "Glissez le long du carton d'orgue pour entendre les trous ouverts à cet instant. Relâchez pour arrêter.", nl: "Sleep langs het boek om de gaten op dat tijdstip te horen. Laat los om te stoppen.", de: "Entlang des Buchs ziehen, um die dort offenen Löcher zu hören. Loslassen zum Stoppen." }
     tool_zoom: { en: "Drag a rectangle to zoom in, or hold Shift to zoom out.", fr: "Glissez un rectangle pour zoomer, ou maintenez Maj pour le zoom arrière.", nl: "Sleep een rechthoek om in te zoomen, of houd Shift ingedrukt om uit te zoomen.", de: "Ein Rechteck ziehen zum Vergrößern, oder Umschalt halten zum Verkleinern." }
     preferences_title: { en: "Preferences", fr: "Préférences", nl: "Voorkeuren", de: "Einstellungen" }
     preferences_labels: { en: "Labels", fr: "Libellés", nl: "Labels", de: "Beschriftungen" }
@@ -229,12 +267,14 @@ catalog! {
     preferences_command_labels: { en: "Show labels on commands", fr: "Afficher les libellés des commandes", nl: "Labels bij opdrachten tonen", de: "Befehlsbeschriftungen anzeigen" }
     preferences_tool_labels: { en: "Show labels on tools", fr: "Afficher les libellés des outils", nl: "Labels bij gereedschap tonen", de: "Werkzeugbeschriftungen anzeigen" }
 
-    dialog_open_book: { en: "Open book", fr: "Ouvrir un livre", nl: "Boek openen", de: "Buch öffnen" }
+    dialog_open_book: { en: "Open book", fr: "Ouvrir un carton d'orgue", nl: "Boek openen", de: "Buch öffnen" }
     dialog_save_2010: { en: "Save as 2010", fr: "Enregistrer au format 2010", nl: "Opslaan als 2010", de: "Als 2010 speichern" }
-    dialog_save_book: { en: "Save book", fr: "Enregistrer le livre", nl: "Boek opslaan", de: "Buch speichern" }
+    dialog_save_book: { en: "Save book", fr: "Enregistrer le carton d'orgue", nl: "Boek opslaan", de: "Buch speichern" }
     dialog_folder: { en: "Instrument folder", fr: "Dossier d'instruments", nl: "Instrumentmap", de: "Instrumentordner" }
     dialog_import_midi: { en: "Import MIDI", fr: "Importer un MIDI", nl: "MIDI importeren", de: "MIDI importieren" }
-    filter_book: { en: "Book", fr: "Livre", nl: "Boek", de: "Buch" }
+    file_window_open: { en: "The file window is already open.", fr: "La fenêtre de fichier est déjà ouverte.", nl: "Het bestandsvenster is al open.", de: "Das Dateifenster ist bereits geöffnet." }
+    could_not_start_file_window: { en: "Could not open the file window: {err}", fr: "Impossible d'ouvrir la fenêtre de fichier : {err}", nl: "Kan het bestandsvenster niet openen: {err}", de: "Konnte das Dateifenster nicht öffnen: {err}" }
+    filter_book: { en: "Book", fr: "Carton d'orgue", nl: "Boek", de: "Buch" }
     transpose_title: { en: "Transpose", fr: "Transposer", nl: "Transponeren", de: "Transponieren" }
     semitones: { en: "Semitones", fr: "Demi-tons", nl: "Halve tonen", de: "Halbtöne" }
     apply: { en: "Apply", fr: "Appliquer", nl: "Toepassen", de: "Anwenden" }
@@ -243,27 +283,27 @@ catalog! {
     import: { en: "Import", fr: "Importer", nl: "Importeren", de: "Importieren" }
     export: { en: "Export", fr: "Exporter", nl: "Exporteren", de: "Exportieren" }
 
-    welcome_native: { en: "Create a new book from the File menu, or open a book or an instrument folder.", fr: "Créez un nouveau livre par le menu Fichier, ou ouvrez un livre ou un dossier d'instruments.", nl: "Maak een nieuw boek via het menu Bestand, of open een boek of een instrumentmap.", de: "Legen Sie ein neues Buch über das Menü Datei an, oder öffnen Sie ein Buch oder einen Instrumentordner." }
-    new_book_title: { en: "New book", fr: "Nouveau livre", nl: "Nieuw boek", de: "Neues Buch" }
-    new_book_instrument_hint: { en: "The book is built on this instrument's scale.", fr: "Le livre est construit sur la gamme de cet instrument.", nl: "Het boek wordt op de schaal van dit instrument gebouwd.", de: "Das Buch wird auf der Skala dieses Instruments aufgebaut." }
+    welcome_native: { en: "Create a new book from the File menu, or open a book or an instrument folder.", fr: "Créez un nouveau carton d'orgue par le menu Fichier, ou ouvrez un carton d'orgue ou un dossier d'instruments.", nl: "Maak een nieuw boek via het menu Bestand, of open een boek of een instrumentmap.", de: "Legen Sie ein neues Buch über das Menü Datei an, oder öffnen Sie ein Buch oder einen Instrumentordner." }
+    new_book_title: { en: "New book", fr: "Nouveau carton d'orgue", nl: "Nieuw boek", de: "Neues Buch" }
+    new_book_instrument_hint: { en: "The book is built on this instrument's scale.", fr: "Le carton d'orgue est construit sur la gamme de cet instrument.", nl: "Het boek wordt op de schaal van dit instrument gebouwd.", de: "Das Buch wird auf der Skala dieses Instruments aufgebaut." }
     new_book_pick: { en: "Choose an instrument.", fr: "Choisissez un instrument.", nl: "Kies een instrument.", de: "Wählen Sie ein Instrument." }
-    new_book_book: { en: "Book", fr: "Livre", nl: "Boek", de: "Buch" }
-    new_book_book_hint: { en: "These fields are stored with the book.", fr: "Ces champs sont enregistrés avec le livre.", nl: "Deze velden worden bij het boek bewaard.", de: "Diese Felder werden mit dem Buch gespeichert." }
+    new_book_book: { en: "Book", fr: "Carton d'orgue", nl: "Boek", de: "Buch" }
+    new_book_book_hint: { en: "These fields are stored with the book.", fr: "Ces champs sont enregistrés avec le carton d'orgue.", nl: "Deze velden worden bij het boek bewaard.", de: "Diese Felder werden mit dem Buch gespeichert." }
     field_title: { en: "Title", fr: "Titre", nl: "Titel", de: "Titel" }
     field_author: { en: "Author", fr: "Auteur", nl: "Auteur", de: "Autor" }
     field_arranger: { en: "Arranger", fr: "Arrangeur", nl: "Arrangeur", de: "Arrangeur" }
     field_genre: { en: "Genre", fr: "Genre", nl: "Genre", de: "Genre" }
-    new_book_construct_hint: { en: "These parameters are copied onto the new book. The instrument file stays as it is.", fr: "Ces paramètres sont copiés sur le nouveau livre. Le fichier d'instrument reste inchangé.", nl: "Deze parameters worden op het nieuwe boek gekopieerd. Het instrumentbestand blijft zoals het is.", de: "Diese Parameter werden auf das neue Buch kopiert. Die Instrumentdatei bleibt unverändert." }
-    create_book: { en: "Create book", fr: "Créer le livre", nl: "Boek maken", de: "Buch erstellen" }
+    new_book_construct_hint: { en: "These parameters are copied onto the new book. The instrument file stays as it is.", fr: "Ces paramètres sont copiés sur le nouveau carton d'orgue. Le fichier d'instrument reste inchangé.", nl: "Deze parameters worden op het nieuwe boek gekopieerd. Het instrumentbestand blijft zoals het is.", de: "Diese Parameter werden auf das neue Buch kopiert. Die Instrumentdatei bleibt unverändert." }
+    create_book: { en: "Create book", fr: "Créer le carton d'orgue", nl: "Boek maken", de: "Buch erstellen" }
     created_book: { en: "Created {name}.", fr: "Créé : {name}.", nl: "Gemaakt: {name}.", de: "Angelegt: {name}." }
-    welcome_web: { en: "Open a book from the File menu, or drop a .book file.", fr: "Ouvrez un livre par le menu Fichier, ou déposez un fichier .book.", nl: "Open een boek via het menu Bestand, of zet een .book-bestand neer.", de: "Öffnen Sie ein Buch über das Menü Datei, oder legen Sie eine .book-Datei ab." }
-    open_book_first: { en: "Open a book first.", fr: "Ouvrez d'abord un livre.", nl: "Open eerst een boek.", de: "Öffnen Sie zuerst ein Buch." }
+    welcome_web: { en: "Open a book from the File menu, or drop a .book file.", fr: "Ouvrez un carton d'orgue par le menu Fichier, ou déposez un fichier .book.", nl: "Open een boek via het menu Bestand, of zet een .book-bestand neer.", de: "Öffnen Sie ein Buch über das Menü Datei, oder legen Sie eine .book-Datei ab." }
+    open_book_first: { en: "Open a book first.", fr: "Ouvrez d'abord un carton d'orgue.", nl: "Open eerst een boek.", de: "Öffnen Sie zuerst ein Buch." }
     open_folder_first: { en: "Open an instrument folder first.", fr: "Ouvrez d'abord un dossier d'instruments.", nl: "Open eerst een instrumentmap.", de: "Öffnen Sie zuerst einen Instrumentordner." }
-    open_folder_to_hear: { en: "Open an instrument folder to hear the book's instrument.", fr: "Ouvrez un dossier d'instruments pour entendre l'instrument du livre.", nl: "Open een instrumentmap om het instrument van het boek te horen.", de: "Öffnen Sie einen Instrumentordner, um das Instrument des Buchs zu hören." }
+    open_folder_to_hear: { en: "Open an instrument folder to hear the book's instrument.", fr: "Ouvrez un dossier d'instruments pour entendre l'instrument du carton d'orgue.", nl: "Open een instrumentmap om het instrument van het boek te horen.", de: "Öffnen Sie einen Instrumentordner, um das Instrument des Buchs zu hören." }
     open_folder_to_save: { en: "Open an instrument folder to save a scale.", fr: "Ouvrez un dossier d'instruments pour enregistrer une gamme.", nl: "Open een instrumentmap om een schaal op te slaan.", de: "Öffnen Sie einen Instrumentordner, um eine Skala zu speichern." }
     folder_is_desktop: { en: "The instrument folder is part of the desktop studio.", fr: "Le dossier d'instruments fait partie du studio pour ordinateur.", nl: "De instrumentmap hoort bij de studio op de computer.", de: "Der Instrumentordner gehört zum Desktop-Studio." }
     choose_midi: { en: "Choose a MIDI file.", fr: "Choisissez un fichier MIDI.", nl: "Kies een MIDI-bestand.", de: "Wählen Sie eine MIDI-Datei." }
-    open_book_or_scale: { en: "Open a book or a scale before importing MIDI.", fr: "Ouvrez un livre ou une gamme avant d'importer un MIDI.", nl: "Open een boek of een schaal voordat u MIDI importeert.", de: "Öffnen Sie ein Buch oder eine Skala, bevor Sie MIDI importieren." }
+    open_book_or_scale: { en: "Open a book or a scale before importing MIDI.", fr: "Ouvrez un carton d'orgue ou une gamme avant d'importer un MIDI.", nl: "Open een boek of een schaal voordat u MIDI importeert.", de: "Öffnen Sie ein Buch oder eine Skala, bevor Sie MIDI importieren." }
     select_scale_or_instrument: { en: "Select a scale or an instrument.", fr: "Sélectionnez une gamme ou un instrument.", nl: "Selecteer een schaal of een instrument.", de: "Wählen Sie eine Skala oder ein Instrument." }
     select_instrument_or_scale: { en: "Select an instrument or a scale.", fr: "Sélectionnez un instrument ou une gamme.", nl: "Selecteer een instrument of een schaal.", de: "Wählen Sie ein Instrument oder eine Skala." }
     restored_scales: { en: "Restored shipped scales.", fr: "Gammes fournies restaurées.", nl: "Meegeleverde schalen hersteld.", de: "Mitgelieferte Skalen wiederhergestellt." }
@@ -296,7 +336,7 @@ catalog! {
     nothing_to_cut: { en: "Nothing to cut.", fr: "Rien à couper.", nl: "Niets om weg te knippen.", de: "Nichts auszuschneiden." }
     added_hole: { en: "Added a hole.", fr: "Trou ajouté.", nl: "Gat toegevoegd.", de: "Loch hinzugefügt." }
     no_hole_added: { en: "No hole was added.", fr: "Aucun trou n'a été ajouté.", nl: "Er is geen gat toegevoegd.", de: "Es wurde kein Loch hinzugefügt." }
-    shifted_book: { en: "Shifted the book.", fr: "Livre décalé.", nl: "Boek verschoven.", de: "Buch verschoben." }
+    shifted_book: { en: "Shifted the book.", fr: "Carton d'orgue décalé.", nl: "Boek verschoven.", de: "Buch verschoben." }
     no_hole_moved: { en: "No hole moved.", fr: "Aucun trou n'a bougé.", nl: "Geen gat verplaatst.", de: "Kein Loch wurde verschoben." }
     scaled_times: { en: "Scaled hole times.", fr: "Durées des trous mises à l'échelle.", nl: "Tijden van de gaten geschaald.", de: "Lochzeiten skaliert." }
     times_unchanged: { en: "Times were unchanged.", fr: "Les durées n'ont pas changé.", nl: "De tijden zijn niet veranderd.", de: "Die Zeiten sind unverändert." }
@@ -311,7 +351,7 @@ catalog! {
     no_scales: { en: "No scales.", fr: "Aucune gamme.", nl: "Geen schalen.", de: "Keine Skalen." }
     scripts_and_transforms: { en: "Scripts and transformations", fr: "Scripts et transformations", nl: "Scripts en transformaties", de: "Skripte und Transformationen" }
     none_in_repository: { en: "None in this repository.", fr: "Aucun dans ce dépôt.", nl: "Geen in deze verzameling.", de: "Keine in diesem Bestand." }
-    show_book_scale: { en: "Show book scale", fr: "Afficher la gamme du livre", nl: "Schaal van het boek tonen", de: "Skala des Buchs zeigen" }
+    show_book_scale: { en: "Show book scale", fr: "Afficher la gamme du carton d'orgue", nl: "Schaal van het boek tonen", de: "Skala des Buchs zeigen" }
     speed: { en: "Speed", fr: "Vitesse", nl: "Snelheid", de: "Geschwindigkeit" }
     save_scale: { en: "Save scale", fr: "Enregistrer la gamme", nl: "Schaal opslaan", de: "Skala speichern" }
     pipe_stops: { en: "Pipe stops", fr: "Jeux", nl: "Registers", de: "Register" }
@@ -340,7 +380,7 @@ catalog! {
     saved_2010: { en: "Saved 2010 format to {path}", fr: "Format 2010 enregistré dans {path}", nl: "2010-formaat opgeslagen in {path}", de: "2010-Format gespeichert unter {path}" }
     could_not_open: { en: "Could not open {name}: {err}", fr: "Impossible d'ouvrir {name} : {err}", nl: "Kan {name} niet openen: {err}", de: "Konnte {name} nicht öffnen: {err}" }
     could_not_open_utf8: { en: "Could not open {name}: the file is not UTF-8", fr: "Impossible d'ouvrir {name} : le fichier n'est pas en UTF-8", nl: "Kan {name} niet openen: het bestand is geen UTF-8", de: "Konnte {name} nicht öffnen: die Datei ist kein UTF-8" }
-    could_not_encode: { en: "Could not encode the book: {err}", fr: "Impossible d'encoder le livre : {err}", nl: "Kan het boek niet coderen: {err}", de: "Konnte das Buch nicht kodieren: {err}" }
+    could_not_encode: { en: "Could not encode the book: {err}", fr: "Impossible d'encoder le carton d'orgue : {err}", nl: "Kan het boek niet coderen: {err}", de: "Konnte das Buch nicht kodieren: {err}" }
     could_not_save: { en: "Could not save: {err}", fr: "Impossible d'enregistrer : {err}", nl: "Kan niet opslaan: {err}", de: "Konnte nicht speichern: {err}" }
     could_not_open_folder: { en: "Could not open folder: {err}", fr: "Impossible d'ouvrir le dossier : {err}", nl: "Kan de map niet openen: {err}", de: "Konnte den Ordner nicht öffnen: {err}" }
     could_not_restore: { en: "Could not restore shipped scales: {err}", fr: "Impossible de restaurer les gammes fournies : {err}", nl: "Kan de meegeleverde schalen niet herstellen: {err}", de: "Konnte die mitgelieferten Skalen nicht wiederherstellen: {err}" }
@@ -358,6 +398,20 @@ catalog! {
     playing_problem: { en: "Playing. {msg}", fr: "Lecture. {msg}", nl: "Afspelen. {msg}", de: "Wiedergabe. {msg}" }
     playing_word: { en: "Playing", fr: "Lecture", nl: "Afspelen", de: "Wiedergabe" }
     issues_header: { en: "Issues ({n})", fr: "Problèmes ({n})", nl: "Problemen ({n})", de: "Hinweise ({n})" }
+    issues_hint: { en: "Choose a row to show those holes on the book.", fr: "Choisissez une ligne pour afficher ces trous sur le carton d'orgue.", nl: "Kies een rij om die gaten op het boek te tonen.", de: "Wählen Sie eine Zeile, um diese Löcher auf dem Buch zu zeigen." }
+    issue_hole_help: { en: "This hole is shorter than the scale allows. Lengthen it or delete it.", fr: "Ce trou est plus court que la gamme ne le permet. Allongez-le ou supprimez-le.", nl: "Dit gat is korter dan de schaal toestaat. Maak het langer of verwijder het.", de: "Dieses Loch ist kürzer, als die Skala erlaubt. Verlängern Sie es oder löschen Sie es." }
+    issue_gap_help: { en: "The next hole on this track starts too soon. Move it or merge the two.", fr: "Le trou suivant sur cette piste commence trop tôt. Déplacez-le ou fusionnez les deux.", nl: "Het volgende gat op dit spoor begint te vroeg. Verplaats het of voeg de twee samen.", de: "Das nächste Loch auf dieser Spur beginnt zu früh. Verschieben Sie es oder führen Sie beide zusammen." }
+    issue_overlap_help: { en: "Two holes on this track share the same time. Trim one or merge them.", fr: "Deux trous de cette piste occupent le même temps. Raccourcissez-en un ou fusionnez-les.", nl: "Twee gaten op dit spoor delen dezelfde tijd. Kort er een in of voeg ze samen.", de: "Zwei Löcher auf dieser Spur belegen dieselbe Zeit. Kürzen Sie eines oder führen Sie sie zusammen." }
+    this_book: { en: "This book", fr: "Ce carton d'orgue", nl: "Dit boek", de: "Dieses Buch" }
+    this_book_hint: { en: "The scale, the length, and the instrument of the open book.", fr: "La gamme, la longueur et l'instrument du carton d'orgue ouvert.", nl: "De schaal, de lengte en het instrument van het open boek.", de: "Die Skala, die Länge und das Instrument des offenen Buchs." }
+    book_holes: { en: "Holes", fr: "Trous", nl: "Gaten", de: "Löcher" }
+    book_instrument: { en: "Instrument", fr: "Instrument", nl: "Instrument", de: "Instrument" }
+    hearing: { en: "Hearing", fr: "Écoute", nl: "Weergave", de: "Wiedergabe" }
+    hearing_other: { en: "{hearing}. The file names {file}.", fr: "{hearing}. Le fichier nomme {file}.", nl: "{hearing}. Het bestand noemt {file}.", de: "{hearing}. Die Datei nennt {file}." }
+    book_stays_silent: { en: "This book names no instrument, so it stays silent.", fr: "Ce carton d'orgue ne nomme aucun instrument, il reste donc silencieux.", nl: "Dit boek noemt geen instrument en blijft dus stil.", de: "Dieses Buch nennt kein Instrument und bleibt daher stumm." }
+    selection_section: { en: "Selection", fr: "Sélection", nl: "Selectie", de: "Auswahl" }
+    selection_hint: { en: "Shown in blue on the book.", fr: "Affichée en bleu sur le carton d'orgue.", nl: "Blauw weergegeven op het boek.", de: "Blau auf dem Buch gezeigt." }
+    selection_one: { en: "One hole is selected.", fr: "Un trou est sélectionné.", nl: "Eén gat is geselecteerd.", de: "Ein Loch ist ausgewählt." }
     issue_line: { en: "{kind}: {ids}", fr: "{kind} : {ids}", nl: "{kind}: {ids}", de: "{kind}: {ids}" }
     selected_holes: { en: "Selected {n} holes", fr: "{n} trous sélectionnés", nl: "{n} gaten geselecteerd", de: "{n} Löcher ausgewählt" }
     selected_holes_sentence: { en: "Selected {n} holes.", fr: "{n} trous sélectionnés.", nl: "{n} gaten geselecteerd.", de: "{n} Löcher ausgewählt." }
@@ -373,7 +427,7 @@ catalog! {
     minimum_gap: { en: "minimum gap {mm}", fr: "intervalle minimal {mm}", nl: "minimale tussenruimte {mm}", de: "minimale Lücke {mm}" }
     window_studio: { en: "APrint Studio — {name}{mark}", fr: "APrint Studio — {name}{mark}", nl: "APrint Studio — {name}{mark}", de: "APrint Studio — {name}{mark}" }
     window_studio_empty: { en: "APrint Studio{mark}", fr: "APrint Studio{mark}", nl: "APrint Studio{mark}", de: "APrint Studio{mark}" }
-    open_book_hint: { en: "Open a book from the File menu.", fr: "Ouvrez un livre par le menu Fichier.", nl: "Open een boek via het menu Bestand.", de: "Öffnen Sie ein Buch über das Menü Datei." }
+    open_book_hint: { en: "Open a book from the File menu.", fr: "Ouvrez un carton d'orgue par le menu Fichier.", nl: "Open een boek via het menu Bestand.", de: "Öffnen Sie ein Buch über das Menü Datei." }
 
     page_general: { en: "General", fr: "Général", nl: "Algemeen", de: "Allgemein" }
     page_scale: { en: "Scale", fr: "Gamme", nl: "Schaal", de: "Skala" }
@@ -452,13 +506,13 @@ catalog! {
     hint_first_track: { en: "Distance from the left edge of the paper to track 0.", fr: "Distance du bord gauche du papier à la piste 0.", nl: "Afstand van de linkerrand van het papier tot spoor 0.", de: "Abstand vom linken Papierrand zu Spur 0." }
     hint_between: { en: "Distance from one track axis to the next.", fr: "Distance d'un axe de piste au suivant.", nl: "Afstand van de ene spooras naar de volgende.", de: "Abstand von einer Spurachse zur nächsten." }
     hint_perforation: { en: "Width of a hole across the paper.", fr: "Largeur d'un trou en travers du papier.", nl: "Breedte van een gat dwars op het papier.", de: "Breite eines Lochs quer zum Papier." }
-    hint_speed: { en: "How fast the book moves.", fr: "Vitesse de défilement du livre.", nl: "Hoe snel het boek beweegt.", de: "Wie schnell sich das Buch bewegt." }
+    hint_speed: { en: "How fast the book moves.", fr: "Vitesse de défilement du carton d'orgue.", nl: "Hoe snel het boek beweegt.", de: "Wie schnell sich das Buch bewegt." }
     hole_checks: { en: "Hole checks", fr: "Contrôles des trous", nl: "Gatcontroles", de: "Lochprüfungen" }
-    hole_checks_hint: { en: "The book window reports holes that break these limits.", fr: "La fenêtre du livre signale les trous qui dépassent ces limites.", nl: "Het boekvenster meldt gaten die deze grenzen overschrijden.", de: "Das Buchfenster meldet Löcher, die diese Grenzen verletzen." }
+    hole_checks_hint: { en: "The book window reports holes that break these limits.", fr: "La fenêtre du carton d'orgue signale les trous qui dépassent ces limites.", nl: "Het boekvenster meldt gaten die deze grenzen overschrijden.", de: "Das Buchfenster meldet Löcher, die diese Grenzen verletzen." }
     minimum_hole_length: { en: "Minimum hole length", fr: "Longueur minimale d'un trou", nl: "Minimale gatlengte", de: "Minimale Lochlänge" }
-    minimum_hole_hint: { en: "A shorter hole is reported in the book window.", fr: "Un trou plus court est signalé dans la fenêtre du livre.", nl: "Een korter gat wordt gemeld in het boekvenster.", de: "Ein kürzeres Loch wird im Buchfenster gemeldet." }
+    minimum_hole_hint: { en: "A shorter hole is reported in the book window.", fr: "Un trou plus court est signalé dans la fenêtre du carton d'orgue.", nl: "Een korter gat wordt gemeld in het boekvenster.", de: "Ein kürzeres Loch wird im Buchfenster gemeldet." }
     minimum_gap_label: { en: "Minimum gap", fr: "Intervalle minimal", nl: "Minimale tussenruimte", de: "Minimale Lücke" }
-    minimum_gap_hint: { en: "A smaller gap between two holes on the same track is reported in the book window.", fr: "Un intervalle plus petit entre deux trous de la même piste est signalé dans la fenêtre du livre.", nl: "Een kleinere tussenruimte tussen twee gaten op hetzelfde spoor wordt gemeld in het boekvenster.", de: "Eine kleinere Lücke zwischen zwei Löchern derselben Spur wird im Buchfenster gemeldet." }
+    minimum_gap_hint: { en: "A smaller gap between two holes on the same track is reported in the book window.", fr: "Un intervalle plus petit entre deux trous de la même piste est signalé dans la fenêtre du carton d'orgue.", nl: "Een kleinere tussenruimte tussen twee gaten op hetzelfde spoor wordt gemeld in het boekvenster.", de: "Eine kleinere Lücke zwischen zwei Löchern derselben Spur wird im Buchfenster gemeldet." }
     pipe_stops_hint: { en: "A note track can belong to a group. A register track turns a stop on or off.", fr: "Une piste de note peut appartenir à un groupe. Une piste de registre allume ou éteint un jeu.", nl: "Een nootspoor kan bij een groep horen. Een registerspoor zet een register aan of uit.", de: "Eine Notenspur kann zu einer Gruppe gehören. Eine Registerspur schaltet ein Register ein oder aus." }
     no_groups: { en: "No pipe-stop groups yet. Add one below.", fr: "Pas encore de groupe de jeux. Ajoutez-en un ci-dessous.", nl: "Nog geen registergroepen. Voeg er hieronder een toe.", de: "Noch keine Registergruppen. Fügen Sie unten eine hinzu." }
     group_name: { en: "Group name", fr: "Nom du groupe", nl: "Groepsnaam", de: "Gruppenname" }
@@ -477,7 +531,7 @@ catalog! {
     add_pipe_group_hover: { en: "Add a pipe-stop group.", fr: "Ajouter un groupe de jeux.", nl: "Een registergroep toevoegen.", de: "Eine Registergruppe hinzufügen." }
     type_group_first: { en: "Type a group name first.", fr: "Saisissez d'abord un nom de groupe.", nl: "Typ eerst een groepsnaam.", de: "Geben Sie zuerst einen Gruppennamen ein." }
     tracks: { en: "Tracks", fr: "Pistes", nl: "Sporen", de: "Spuren" }
-    tracks_hint: { en: "Track 0 is the first row of the book.", fr: "La piste 0 est la première rangée du livre.", nl: "Spoor 0 is de eerste rij van het boek.", de: "Spur 0 ist die erste Reihe des Buchs." }
+    tracks_hint: { en: "Track 0 is the first row of the book.", fr: "La piste 0 est la première rangée du carton d'orgue.", nl: "Spoor 0 is de eerste rij van het boek.", de: "Spur 0 ist die erste Reihe des Buchs." }
     insert_track: { en: "Insert empty track", fr: "Insérer une piste vide", nl: "Leeg spoor invoegen", de: "Leere Spur einfügen" }
     insert_track_hover: { en: "Insert an empty track after the selected one.", fr: "Insérer une piste vide après celle qui est sélectionnée.", nl: "Een leeg spoor invoegen na het geselecteerde.", de: "Eine leere Spur nach der ausgewählten einfügen." }
     track_limit: { en: "A scale has at most 300 tracks.", fr: "Une gamme a au plus 300 pistes.", nl: "Een schaal heeft hoogstens 300 sporen.", de: "Eine Skala hat höchstens 300 Spuren." }
@@ -510,7 +564,7 @@ catalog! {
     length: { en: "Length", fr: "Longueur", nl: "Lengte", de: "Länge" }
     length_hint: { en: "How long the hole stays open, in millimetres.", fr: "Durée d'ouverture du trou, en millimètres.", nl: "Hoe lang het gat open blijft, in millimeters.", de: "Wie lange das Loch offen bleibt, in Millimetern." }
     more_about: { en: "More about this scale", fr: "Plus sur cette gamme", nl: "Meer over deze schaal", de: "Mehr zu dieser Skala" }
-    more_about_hint: { en: "Contact, progress, and extra properties. Inverted view places the reference edge on the book.", fr: "Contact, avancement et propriétés supplémentaires. La vue inversée place le talon sur le livre.", nl: "Contact, voortgang en extra eigenschappen. De omgekeerde weergave plaatst de referentierand op het boek.", de: "Kontakt, Fortschritt und weitere Eigenschaften. Die umgekehrte Ansicht setzt die Referenzkante auf das Buch." }
+    more_about_hint: { en: "Contact, progress, and extra properties. Inverted view places the reference edge on the book.", fr: "Contact, avancement et propriétés supplémentaires. La vue inversée place le talon sur le carton d'orgue.", nl: "Contact, voortgang en extra eigenschappen. De omgekeerde weergave plaatst de referentierand op het boek.", de: "Kontakt, Fortschritt und weitere Eigenschaften. Die umgekehrte Ansicht setzt die Referenzkante auf das Buch." }
     contact: { en: "Contact", fr: "Contact", nl: "Contact", de: "Kontakt" }
     contact_hover: { en: "Who to reach about this scale.", fr: "Qui contacter au sujet de cette gamme.", nl: "Wie te bereiken over deze schaal.", de: "Wen man zu dieser Skala erreichen kann." }
     state: { en: "State", fr: "État", nl: "Status", de: "Status" }
@@ -521,7 +575,7 @@ catalog! {
     rendering: { en: "Rendering", fr: "Rendu", nl: "Weergave", de: "Darstellung" }
     rendering_hover: { en: "Name of a rendering stored with the scale.", fr: "Nom d'un rendu stocké avec la gamme.", nl: "Naam van een weergave die bij de schaal hoort.", de: "Name einer mit der Skala gespeicherten Darstellung." }
     inverted_view: { en: "Inverted view", fr: "Vue inversée", nl: "Omgekeerde weergave", de: "Umgekehrte Ansicht" }
-    inverted_hover: { en: "Puts the reference edge at the bottom of the book. Off, that edge stays at the top.", fr: "Place le talon en bas du livre. Sinon, ce bord reste en haut.", nl: "Zet de referentierand onderaan het boek. Uit blijft die rand bovenaan.", de: "Setzt die Referenzkante an den unteren Rand des Buchs. Aus bleibt diese Kante oben." }
+    inverted_hover: { en: "Puts the reference edge at the bottom of the book. Off, that edge stays at the top.", fr: "Place le talon en bas du carton d'orgue. Sinon, ce bord reste en haut.", nl: "Zet de referentierand onderaan het boek. Uit blijft die rand bovenaan.", de: "Setzt die Referenzkante an den unteren Rand des Buchs. Aus bleibt diese Kante oben." }
     extra_properties: { en: "Extra properties", fr: "Propriétés supplémentaires", nl: "Extra eigenschappen", de: "Weitere Eigenschaften" }
     extra_properties_hint: { en: "Kept with the scale when you save.", fr: "Conservées avec la gamme quand vous enregistrez.", nl: "Blijven bij de schaal als u opslaat.", de: "Bleiben bei der Skala, wenn Sie speichern." }
     remove: { en: "Remove", fr: "Retirer", nl: "Verwijderen", de: "Entfernen" }
@@ -595,9 +649,9 @@ catalog! {
     remove_script: { en: "Remove script", fr: "Retirer le script", nl: "Script verwijderen", de: "Skript entfernen" }
     remove_script_hover: { en: "Remove this script from the bundle.", fr: "Retirer ce script du paquet.", nl: "Dit script uit de bundel verwijderen.", de: "Dieses Skript aus dem Bündel entfernen." }
     add_import_script: { en: "Add import script", fr: "Ajouter un script d'import", nl: "Importscript toevoegen", de: "Importskript hinzufügen" }
-    add_import_hover: { en: "A script that reads MIDI into a book.", fr: "Un script qui lit un MIDI vers un livre.", nl: "Een script dat MIDI in een boek leest.", de: "Ein Skript, das MIDI in ein Buch liest." }
+    add_import_hover: { en: "A script that reads MIDI into a book.", fr: "Un script qui lit un MIDI vers un carton d'orgue.", nl: "Een script dat MIDI in een boek leest.", de: "Ein Skript, das MIDI in ein Buch liest." }
     add_export_script: { en: "Add export script", fr: "Ajouter un script d'export", nl: "Exportscript toevoegen", de: "Exportskript hinzufügen" }
-    add_export_hover: { en: "A script that writes a book out to MIDI.", fr: "Un script qui écrit un livre vers un MIDI.", nl: "Een script dat een boek naar MIDI schrijft.", de: "Ein Skript, das ein Buch nach MIDI schreibt." }
+    add_export_hover: { en: "A script that writes a book out to MIDI.", fr: "Un script qui écrit un carton d'orgue vers un MIDI.", nl: "Een script dat een boek naar MIDI schrijft.", de: "Ein Skript, das ein Buch nach MIDI schreibt." }
     picture_alt: { en: "Instrument picture", fr: "Image de l'instrument", nl: "Instrumentafbeelding", de: "Instrumentbild" }
 
     unsaved_open: { en: "This instrument has unsaved edits. Open again to discard them.", fr: "Cet instrument a des modifications non enregistrées. Ouvrez encore pour les abandonner.", nl: "Dit instrument heeft niet-opgeslagen wijzigingen. Open nogmaals om ze te verwerpen.", de: "Dieses Instrument hat ungespeicherte Änderungen. Erneut öffnen, um sie zu verwerfen." }
@@ -645,7 +699,7 @@ catalog! {
     recog_turned_file: { en: "The strip runs as it was scanned. The first tile is on the left.", fr: "La bande suit le fichier. La première tuile est à gauche.", nl: "De strook volgt het bestand. De eerste tegel staat links.", de: "Der Streifen folgt der Datei. Die erste Kachel ist links." }
     recog_turn_failed: { en: "The strip could not be turned.", fr: "La bande n'a pas pu être retournée.", nl: "De strook kon niet worden omgedraaid.", de: "Der Streifen konnte nicht gewendet werden." }
     recog_truth_holes: { en: "{n} truth holes on this strip", fr: "{n} trous de référence sur cette bande", nl: "{n} waarheidsgaten op deze strook", de: "{n} Referenzlöcher auf diesem Streifen" }
-    recog_no_truth: { en: "No truth book was loaded.", fr: "Aucun livre de référence n'a été chargé.", nl: "Er is geen waarheidsboek geladen.", de: "Es wurde kein Referenzbuch geladen." }
+    recog_no_truth: { en: "No truth book was loaded.", fr: "Aucun carton d'orgue de référence n'a été chargé.", nl: "Er is geen waarheidsboek geladen.", de: "Es wurde kein Referenzbuch geladen." }
     recog_labels: { en: "Labels", fr: "Étiquettes", nl: "Labels", de: "Markierungen" }
     recog_labels_hint: { en: "Paint a hole and some paper. Green is a hole and red is paper.", fr: "Peignez un trou et du papier. Le vert est un trou, le rouge est le papier.", nl: "Schilder een gat en wat papier. Groen is een gat en rood is papier.", de: "Malen Sie ein Loch und etwas Papier. Grün ist ein Loch, rot ist Papier." }
     recog_hole: { en: "Hole", fr: "Trou", nl: "Gat", de: "Loch" }
@@ -662,18 +716,18 @@ catalog! {
     recog_scale: { en: "Scale", fr: "Gamme", nl: "Schaal", de: "Skala" }
     recog_scale_hint: { en: "The gamme places the tracks. An inverted gamme draws track 0 on the other edge.", fr: "La gamme place les pistes. Une gamme inversée dessine la piste 0 sur l'autre bord.", nl: "De schaal plaatst de sporen. Een omgekeerde schaal tekent spoor 0 aan de andere rand.", de: "Die Skala setzt die Spuren. Eine umgekehrte Skala zeichnet Spur 0 an den anderen Rand." }
     recog_instrument: { en: "Instrument", fr: "Instrument", nl: "Instrument", de: "Instrument" }
-    recog_from_book: { en: "From the carton book", fr: "Depuis le livre du carton", nl: "Uit het kartonboek", de: "Aus dem Kartonbuch" }
+    recog_from_book: { en: "From the carton book", fr: "Depuis le carton d'orgue", nl: "Uit het kartonboek", de: "Aus dem Kartonbuch" }
     recog_open_gamme: { en: "Open gamme…", fr: "Ouvrir une gamme…", nl: "Schaal openen…", de: "Skala öffnen…" }
     recog_inverted: { en: "Inverted view", fr: "Vue inversée", nl: "Omgekeerde weergave", de: "Umgekehrte Ansicht" }
-    recog_book: { en: "Book", fr: "Livre", nl: "Boek", de: "Buch" }
+    recog_book: { en: "Book", fr: "Carton d'orgue", nl: "Boek", de: "Buch" }
     recog_book_hint: { en: "Gold holes sit on the carton. Drag a hole to move it, or drag empty paper to add one.", fr: "Les trous dorés sont sur le carton. Glissez un trou pour le déplacer, ou glissez sur le papier vide pour en ajouter un.", nl: "Gouden gaten liggen op het karton. Sleep een gat om het te verplaatsen, of sleep op leeg papier om er een toe te voegen.", de: "Goldene Löcher liegen auf dem Karton. Ziehen Sie ein Loch, um es zu verschieben, oder ziehen Sie auf leeres Papier, um eines hinzuzufügen." }
     recog_edit: { en: "Edit holes", fr: "Éditer les trous", nl: "Gaten bewerken", de: "Löcher bearbeiten" }
-    recog_holes_in_book: { en: "{n} holes in the book", fr: "{n} trous dans le livre", nl: "{n} gaten in het boek", de: "{n} Löcher im Buch" }
-    recog_save: { en: "Save book", fr: "Enregistrer le livre", nl: "Boek opslaan", de: "Buch speichern" }
-    recog_open_studio: { en: "Open in the book window", fr: "Ouvrir dans la fenêtre du livre", nl: "Openen in het boekvenster", de: "Im Buchfenster öffnen" }
-    recog_open_studio_hover: { en: "Opens this book in the main window, with the usual tools.", fr: "Ouvre ce livre dans la fenêtre principale, avec les outils habituels.", nl: "Opent dit boek in het hoofdvenster, met de gewone gereedschappen.", de: "Öffnet dieses Buch im Hauptfenster, mit den üblichen Werkzeugen." }
-    recog_open_studio_empty: { en: "The book has no holes yet.", fr: "Le livre n'a pas encore de trou.", nl: "Het boek heeft nog geen gaten.", de: "Das Buch hat noch keine Löcher." }
-    recog_opened_here: { en: "Opened {name} in the book window.", fr: "Ouvert dans la fenêtre du livre : {name}.", nl: "Geopend in het boekvenster: {name}.", de: "Im Buchfenster geöffnet: {name}." }
+    recog_holes_in_book: { en: "{n} holes in the book", fr: "{n} trous dans le carton d'orgue", nl: "{n} gaten in het boek", de: "{n} Löcher im Buch" }
+    recog_save: { en: "Save book", fr: "Enregistrer le carton d'orgue", nl: "Boek opslaan", de: "Buch speichern" }
+    recog_open_studio: { en: "Open in the book window", fr: "Ouvrir dans la fenêtre du carton d'orgue", nl: "Openen in het boekvenster", de: "Im Buchfenster öffnen" }
+    recog_open_studio_hover: { en: "Opens this book in the main window, with the usual tools.", fr: "Ouvre ce carton d'orgue dans la fenêtre principale, avec les outils habituels.", nl: "Opent dit boek in het hoofdvenster, met de gewone gereedschappen.", de: "Öffnet dieses Buch im Hauptfenster, mit den üblichen Werkzeugen." }
+    recog_open_studio_empty: { en: "The book has no holes yet.", fr: "Le carton d'orgue n'a pas encore de trou.", nl: "Het boek heeft nog geen gaten.", de: "Das Buch hat noch keine Löcher." }
+    recog_opened_here: { en: "Opened {name} in the book window.", fr: "Ouvert dans la fenêtre du carton d'orgue : {name}.", nl: "Geopend in het boekvenster: {name}.", de: "Im Buchfenster geöffnet: {name}." }
     recog_in_studio: { en: "Opened {name} from recognition.", fr: "Ouvert depuis la reconnaissance : {name}.", nl: "Geopend vanuit de herkenning: {name}.", de: "Aus der Erkennung geöffnet: {name}." }
     recog_nothing_undo: { en: "Nothing to undo.", fr: "Rien à annuler.", nl: "Niets om ongedaan te maken.", de: "Nichts rückgängig zu machen." }
     recog_train: { en: "Train", fr: "Apprendre", nl: "Trainen", de: "Trainieren" }
@@ -738,24 +792,64 @@ catalog! {
     recog_view_upright: { en: "upright", fr: "droite", nl: "rechtop", de: "aufrecht" }
     recog_open_scale: { en: "Open scale", fr: "Ouvrir une gamme", nl: "Schaal openen", de: "Skala öffnen" }
     recog_scale_failed: { en: "The scale could not be opened.", fr: "La gamme n'a pas pu être ouverte.", nl: "De schaal kon niet worden geopend.", de: "Die Skala konnte nicht geöffnet werden." }
-    recog_save_title: { en: "Save book", fr: "Enregistrer le livre", nl: "Boek opslaan", de: "Buch speichern" }
+    recog_save_title: { en: "Save book", fr: "Enregistrer le carton d'orgue", nl: "Boek opslaan", de: "Buch speichern" }
     recog_saved: { en: "Saved {n} holes to {path}.", fr: "{n} trous enregistrés dans {path}.", nl: "{n} gaten opgeslagen in {path}.", de: "{n} Löcher gespeichert in {path}." }
-    recog_save_failed: { en: "The book could not be saved.", fr: "Le livre n'a pas pu être enregistré.", nl: "Het boek kon niet worden opgeslagen.", de: "Das Buch konnte nicht gespeichert werden." }
+    recog_save_failed: { en: "The book could not be saved.", fr: "Le carton d'orgue n'a pas pu être enregistré.", nl: "Het boek kon niet worden opgeslagen.", de: "Das Buch konnte nicht gespeichert werden." }
     recog_removed: { en: "Removed one hole. {n} remain.", fr: "Un trou retiré. Il en reste {n}.", nl: "Eén gat verwijderd. {n} blijven over.", de: "Ein Loch entfernt. {n} bleiben." }
     recog_read: { en: "Read {n} holes.", fr: "{n} trous lus.", nl: "{n} gaten gelezen.", de: "{n} Löcher gelesen." }
     recog_read_f1: { en: "Read {n} holes. F1 {f1}.", fr: "{n} trous lus. F1 {f1}.", nl: "{n} gaten gelezen. F1 {f1}.", de: "{n} Löcher gelesen. F1 {f1}." }
-    recog_stamped: { en: "Stamped {n} hole pixels from the truth book.", fr: "{n} pixels de trou tamponnés depuis le livre de référence.", nl: "{n} gatpixels gestempeld uit het waarheidsboek.", de: "{n} Lochpixel aus dem Referenzbuch gestempelt." }
+    recog_stamped: { en: "Stamped {n} hole pixels from the truth book.", fr: "{n} pixels de trou tamponnés depuis le carton d'orgue de référence.", nl: "{n} gatpixels gestempeld uit het waarheidsboek.", de: "{n} Lochpixel aus dem Referenzbuch gestempelt." }
     recog_marked: { en: "Marked {n} unmarked track pixels as paper.", fr: "{n} pixels de piste non marqués marqués comme papier.", nl: "{n} ongemarkeerde spoorpixels als papier gemarkeerd.", de: "{n} unmarkierte Spurpixel als Papier markiert." }
     recog_cleared: { en: "Labels cleared. Paint a hole and some paper, then train.", fr: "Étiquettes effacées. Peignez un trou et du papier, puis apprenez.", nl: "Labels gewist. Schilder een gat en wat papier, en train dan.", de: "Markierungen gelöscht. Malen Sie ein Loch und etwas Papier, dann trainieren Sie." }
     recog_not_track: { en: "That row is not on a track.", fr: "Cette ligne n'est pas sur une piste.", nl: "Die rij ligt niet op een spoor.", de: "Diese Zeile liegt nicht auf einer Spur." }
-    recog_moved: { en: "Moved a hole. {n} in the book.", fr: "Trou déplacé. {n} dans le livre.", nl: "Gat verplaatst. {n} in het boek.", de: "Loch verschoben. {n} im Buch." }
-    recog_added: { en: "Added a hole. {n} in the book.", fr: "Trou ajouté. {n} dans le livre.", nl: "Gat toegevoegd. {n} in het boek.", de: "Loch hinzugefügt. {n} im Buch." }
+    recog_moved: { en: "Moved a hole. {n} in the book.", fr: "Trou déplacé. {n} dans le carton d'orgue.", nl: "Gat verplaatst. {n} in het boek.", de: "Loch verschoben. {n} im Buch." }
+    recog_added: { en: "Added a hole. {n} in the book.", fr: "Trou ajouté. {n} dans le carton d'orgue.", nl: "Gat toegevoegd. {n} in het boek.", de: "Loch hinzugefügt. {n} im Buch." }
     recog_f1: { en: "F1  {value}", fr: "F1  {value}", nl: "F1  {value}", de: "F1  {value}" }
     recog_tracks: { en: "{name} · {n} tracks", fr: "{name} · {n} pistes", nl: "{name} · {n} sporen", de: "{name} · {n} Spuren" }
     recog_carton_line: { en: "{name} · {scale} · {n} tracks", fr: "{name} · {scale} · {n} pistes", nl: "{name} · {scale} · {n} sporen", de: "{name} · {scale} · {n} Spuren" }
     recog_of: { en: "{matched} of {truth}", fr: "{matched} sur {truth}", nl: "{matched} van {truth}", de: "{matched} von {truth}" }
     recog_score_line: { en: "{f1}   {matched} of {truth}", fr: "{f1}   {matched} sur {truth}", nl: "{f1}   {matched} van {truth}", de: "{f1}   {matched} von {truth}" }
     recog_set_f1: { en: "Set F1  {value}", fr: "F1 de l'ensemble  {value}", nl: "Set-F1  {value}", de: "Satz-F1  {value}" }
+    capture_menu: { en: "Book image", fr: "Image de livre", nl: "Boekafbeelding", de: "Buchbild" }
+    capture_title: { en: "Video to book image", fr: "Vidéo vers image de livre", nl: "Video naar boekafbeelding", de: "Video zum Buchbild" }
+    capture_open: { en: "Open video", fr: "Ouvrir une vidéo", nl: "Video openen", de: "Video öffnen" }
+    capture_open_mapping: { en: "Open mapping", fr: "Ouvrir un calage", nl: "Uitsnede openen", de: "Ausschnitt öffnen" }
+    capture_save_mapping: { en: "Save mapping", fr: "Enregistrer le calage", nl: "Uitsnede opslaan", de: "Ausschnitt speichern" }
+    capture_film: { en: "Film", fr: "Film", nl: "Film", de: "Film" }
+    capture_film_hint: { en: "Drag the handles. Scroll to zoom, and drag the picture to move it.", fr: "Glissez les poignées. La molette zoome, et glisser l'image la déplace.", nl: "Sleep de handvatten. Scrollen zoomt, en de afbeelding slepen verplaatst haar.", de: "Ziehen Sie die Griffe. Das Rad zoomt, und Ziehen verschiebt das Bild." }
+    capture_window: { en: "Window", fr: "Fenêtre", nl: "Venster", de: "Fenster" }
+    capture_window_hint: { en: "Origin, travel, and width. Flip swaps which edge is the top of the strip.", fr: "Origine, avancement et largeur. Retourner échange le bord qui est en haut de la bande.", nl: "Oorsprong, verschuiving en breedte. Omkeren wisselt welke rand bovenaan de strook staat.", de: "Ursprung, Vorschub und Breite. Wenden tauscht, welche Kante oben auf dem Streifen liegt." }
+    capture_flip: { en: "Flip", fr: "Retourner", nl: "Omkeren", de: "Wenden" }
+    capture_origin: { en: "Origin", fr: "Origine", nl: "Oorsprong", de: "Ursprung" }
+    capture_travel: { en: "Travel", fr: "Avancement", nl: "Verschuiving", de: "Vorschub" }
+    capture_width_handle: { en: "Width", fr: "Largeur", nl: "Breedte", de: "Breite" }
+    capture_scale: { en: "Scale and advance", fr: "Gamme et avancement", nl: "Schaal en verschuiving", de: "Skala und Vorschub" }
+    capture_scale_hint: { en: "The instrument sets the tracks and the millimetres of one pixel. It does not resample the picture.", fr: "L'instrument fixe les pistes et les millimètres d'un pixel. Il ne rééchantillonne pas l'image.", nl: "Het instrument bepaalt de sporen en de millimeters van één pixel. Het herberekent de afbeelding niet.", de: "Das Instrument setzt die Spuren und die Millimeter eines Pixels. Es tastet das Bild nicht neu ab." }
+    capture_instrument: { en: "Instrument", fr: "Instrument", nl: "Instrument", de: "Instrument" }
+    capture_frame_step: { en: "Frame step (frames)", fr: "Pas d'image (images)", nl: "Beeldstap (beelden)", de: "Bildabstand (Bilder)" }
+    capture_overlap: { en: "Overlap (px)", fr: "Chevauchement (px)", nl: "Overlap (px)", de: "Überlappung (px)" }
+    capture_write: { en: "Write book image", fr: "Écrire l'image de livre", nl: "Boekafbeelding schrijven", de: "Buchbild schreiben" }
+    capture_no_video: { en: "Open a video first.", fr: "Ouvrez d'abord une vidéo.", nl: "Open eerst een video.", de: "Öffnen Sie zuerst ein Video." }
+    capture_waiting: { en: "Waiting for the first frame.", fr: "En attente de la première image.", nl: "Wachten op het eerste beeld.", de: "Warten auf das erste Bild." }
+    capture_no_instrument: { en: "Choose an instrument.", fr: "Choisissez un instrument.", nl: "Kies een instrument.", de: "Wählen Sie ein Instrument." }
+    capture_no_instruments: { en: "There is no instrument in the folder.", fr: "Il n'y a pas d'instrument dans le dossier.", nl: "Er is geen instrument in de map.", de: "Im Ordner ist kein Instrument." }
+    capture_reduce: { en: "The strip is {px} pixels tall. Reduce it to 800 before writing?", fr: "La bande fait {px} pixels de haut. La réduire à 800 avant d'écrire ?", nl: "De strook is {px} pixels hoog. Terugbrengen naar 800 voor het schrijven?", de: "Der Streifen ist {px} Pixel hoch. Vor dem Schreiben auf 800 verkleinern?" }
+    capture_reduce_yes: { en: "Reduce to 800", fr: "Réduire à 800", nl: "Terugbrengen naar 800", de: "Auf 800 verkleinern" }
+    capture_reduce_no: { en: "Keep this height", fr: "Garder cette hauteur", nl: "Deze hoogte houden", de: "Diese Höhe behalten" }
+    capture_cancel: { en: "Cancel", fr: "Annuler", nl: "Annuleren", de: "Abbrechen" }
+    capture_cancelled: { en: "Writing cancelled. The partial file was removed.", fr: "Écriture annulée. Le fichier partiel a été retiré.", nl: "Schrijven geannuleerd. Het onvolledige bestand is verwijderd.", de: "Schreiben abgebrochen. Die unvollständige Datei wurde entfernt." }
+    capture_preview_empty: { en: "The strip appears here after the first frame.", fr: "La bande apparaît ici après la première image.", nl: "De strook verschijnt hier na het eerste beeld.", de: "Der Streifen erscheint hier nach dem ersten Bild." }
+    capture_open_prompt: { en: "Open a video to place the window.", fr: "Ouvrez une vidéo pour placer la fenêtre.", nl: "Open een video om het venster te plaatsen.", de: "Öffnen Sie ein Video, um das Fenster zu setzen." }
+    capture_frame: { en: "Frame {n} of {total}", fr: "Image {n} sur {total}", nl: "Beeld {n} van {total}", de: "Bild {n} von {total}" }
+    capture_status: { en: "Tile side {px} px · {mm} mm/px · {length} mm", fr: "Côté de tuile {px} px · {mm} mm/px · {length} mm", nl: "Tegelzijde {px} px · {mm} mm/px · {length} mm", de: "Kachelseite {px} px · {mm} mm/px · {length} mm" }
+    capture_overlap_mm: { en: "{mm} mm", fr: "{mm} mm", nl: "{mm} mm", de: "{mm} mm" }
+    capture_writing: { en: "Writing frame {n} of {total}.", fr: "Écriture de l'image {n} sur {total}.", nl: "Beeld {n} van {total} wordt geschreven.", de: "Bild {n} von {total} wird geschrieben." }
+    capture_wrote: { en: "Wrote {name} and opened an empty book.", fr: "{name} écrit, et un livre vide est ouvert.", nl: "{name} geschreven en een leeg boek geopend.", de: "{name} geschrieben und ein leeres Buch geöffnet." }
+    capture_codec: { en: "This video is {codec}. Open an H.264 file.", fr: "Cette vidéo est {codec}. Ouvrez un fichier H.264.", nl: "Deze video is {codec}. Open een H.264-bestand.", de: "Dieses Video ist {codec}. Öffnen Sie eine H.264-Datei." }
+    capture_video_failed: { en: "The video could not be read. {err}", fr: "La vidéo n'a pas pu être lue. {err}", nl: "De video kon niet worden gelezen. {err}", de: "Das Video konnte nicht gelesen werden. {err}" }
+    capture_saved: { en: "Saved the window next to {name}.", fr: "Fenêtre enregistrée à côté de {name}.", nl: "Venster opgeslagen naast {name}.", de: "Fenster neben {name} gespeichert." }
+    capture_write_failed: { en: "The book image could not be written. {err}", fr: "L'image de livre n'a pas pu être écrite. {err}", nl: "De boekafbeelding kon niet worden geschreven. {err}", de: "Das Buchbild konnte nicht geschrieben werden. {err}" }
+    capture_mapping_failed: { en: "The mapping could not be read. {err}", fr: "Le calage n'a pas pu être lu. {err}", nl: "De uitsnede kon niet worden gelezen. {err}", de: "Der Ausschnitt konnte nicht gelesen werden. {err}" }
 }
 
 #[cfg(test)]

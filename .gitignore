@@ -1,2 +1,5 @@
 # Cargo build output (workspace root and any nested crate)
 target/
+
+# mdBook output for the scripting guide
+docs/scripting/book/

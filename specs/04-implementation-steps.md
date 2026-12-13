@@ -111,15 +111,15 @@ When the first real extension arrives, its feature is added to `default` in the 
 
 **Exit.** `cargo test --workspace` passes. The studio runs with an empty registry. The test shows a registered extension id.
 
-## Phase 9 — scripts
+## Phase 9 — book scripts
 
-After the first cut. Add this crate only when the script extension is implemented, and add its feature to `default` in that same change.
+After the first cut. Follow [Book scripts](07-book-scripts.md). Add `aprint-script` only in that work, and add its feature to `default` in the same change.
 
-Add `aprint-script`. It uses the Lua engine already in `aprint-pipeline` ([Script engine](05-script-engine.md)). A console script sees the open book and the commands from phase 8 (and the edit commands). The console runs on a worker and returns a `Command` list, applied on the session thread. A script that fails leaves the book unchanged. Timeout is part of the call.
+The engine is the Lua state already in `aprint-pipeline` ([Script engine](05-script-engine.md)). A book script is `scripts/*.lua` in the repository that holds the instruments. The book dock edits and runs the text on a copy of the open book. A successful `replace_holes` or `replace_selection` is one undo step on the session thread. `window_open` queues a new book and leaves this window unchanged unless the script also returned a replace. A script that fails, times out at 5 seconds, or is stopped leaves the book unchanged.
 
-Quick scripts are Lua files in a folder under the personal directory, listed and launched from the studio.
+The three example files (`Shift holes.lua`, `Short holes.lua`, `Merge overlaps.lua`) are committed under `data/repository/scripts/`.
 
-**Exit.** A script that merges overlaps, run from `aprint script file.lua book.xml`, matches the phase 8 command test.
+**Exit.** `aprint script` on `Merge overlaps.lua` and a two-hole fixture matches the phase 8 merge test. Undo in the book window restores the holes after Shift holes.
 
 ## Phase 10 — search
 
@@ -156,7 +156,7 @@ Taken one crate at a time, each with its own exit test, in the order a user asks
 3. **Paper** — SVG of the visible book from `geom`, then PDF if needed.
 4. **Audio files beyond WAV** — Ogg or MP3 after the license line in [Libraries](02-libraries.md) is updated.
 5. **Scan** — folder of images, then a camera, merge into one strip.
-6. **Recognition** — follow [Recognition](functionnalities/recognition.md). The kernel imagery types are in place. Next are the wasm-safe video frames (`aprint-frames`), the `.bookimage` reader, the background on the book, and the `aprint-recognize` trainer. The recognition crate starts only after the bake-off gate in that document accepts a method. Contribution files under `~/aprint_contributions` are opt-in through `APRINT_CONTRIBUTIONS` and are not copied into the repository. The check is a book opened in the phase 5 view, with the photograph or the straightened video behind the holes and those holes still editable.
+6. **Recognition** — follow [Recognition](functionnalities/recognition.md). The kernel imagery types, the `.bookimage` reader and writer, native H.264 frames, and [F-78](functionnalities/recognition.md) are in place: Tools → Book image writes a strip and opens an empty book with that strip behind the tracks. Still ahead are a command that attaches any existing `.bookimage`, WebCodecs for the wasm studio, hole recognition on the strip [F-78](functionnalities/recognition.md) wrote, and the `aprint-recognition` crate. That crate starts only after the bake-off gate in the recognition document accepts a method. The standalone trainer is already a binary of the studio. Contribution files under `~/aprint_contributions` are opt-in through `APRINT_CONTRIBUTIONS` and are not copied into the repository. The check is a book opened in the phase 5 view, with the photograph or the straightened video behind the holes and those holes still editable.
 7. **Video** — a movie of playback. Last, because it depends on the canvas and the player both being stable.
 
 ## Working agreements

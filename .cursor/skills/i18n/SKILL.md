@@ -58,7 +58,7 @@ Use the same word in every window.
 
 | English | French | Dutch | German |
 |---|---|---|---|
-| book | livre | boek | Buch |
+| book | carton d'orgue | boek | Buch |
 | scale | gamme | schaal | Skala |
 | track | piste | spoor | Spur |
 | hole | trou | gat | Loch |

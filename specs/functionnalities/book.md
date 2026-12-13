@@ -88,4 +88,4 @@ The map used by [F-32](hearing.md) and by [F-44](scripts.md) sends each source t
 
 Overlap uses [F-04](objects.md). Each hole that meets another hole on its own track is listed, so a pair appears twice. This version fills that list when a MIDI file is imported. The book window’s constraint check lists holes that are too short and gaps that are too short, and it asks extensions for further issues. A single click thickens that issue’s outline. A double click scrolls the issue to the center and shows the error layer. The hole selection stays as it was.
 
-The script-console button sits on the editing toolbar once [F-46](scripts.md) exists. The punch path is [F-49](machines.md). Print and print preview are buttons on the playback toolbar.
+The script-console button sits on the editing toolbar once [F-46](scripts.md) exists. The dock, the Lua files, and the undo step are specified in [Book scripts](../07-book-scripts.md). The punch path is [F-49](machines.md). Print and print preview are buttons on the playback toolbar.

@@ -45,6 +45,8 @@ Type, set on `Style::text_styles`:
 
 `Spacing`: `item_spacing` (8, 8), `button_padding` (10, 6), `interact_size.y` 28, `window_margin` 12. Widget `expansion` is 0. Widget `corner_radius` is 2. Section frames and the error plate use 4. The 10 and the 6 in `button_padding` are hit area. They are not priority gaps.
 
+A floating window title bar uses `title_frame`: horizontal `space_md`, vertical `space_xs`. The window body keeps `window_margin`. The title stays `Heading`.
+
 Install both startup paths (`studio::run`, `instrument_app::run`):
 
 ```rust
@@ -166,10 +168,13 @@ Phosphor Regular, TrueType, MIT (`crates/aprint-studio/assets/icons/Phosphor.ttf
 | Scripts tab | `SCRIPTS` | code | U+E1BC |
 | Help | `HELP` | question | U+E3E8 |
 | Language | `LANGUAGE` | translate | U+E4A2 |
+| Video to a book image | `FILM` | film-strip | U+E792 |
 
 `DRUMS` is four pads. Phosphor Regular has no drum. The tab word is "Drums".
 
 A toolbar mode is a raised button. The active mode uses the selection fill, the accent stroke, and radius 2. A tab has no frame. `tab_bar` draws a 1 px hairline along the bottom of the strip and a 2 px accent line under the current tab, on the window fill. Book tabs are the `books` top panel, separator off, bottom margin 0, so that line is the edge above the canvas.
+
+`editor_ui::toolbar` is a wrapping row of `Toolbar::group` clusters. The wrap decision uses each group's width from the previous frame (`Id::unique` of the toolbar salt and the group index), then asks for another frame when that width changes. A group that does not fit the space left on the row calls `end_row` before it is placed, so the separator is not drawn at the start of the new line. The separator slot is egui's 6 px, plus `item_spacing` after it. A group wider than `available_width` is laid out with `main_wrap`, and a wrapped group ends the row so the next group starts at the left. The tests `toolbar_stays_one_row_when_the_groups_fit`, `toolbar_wraps_the_group_that_does_not_fit`, and `toolbar_wraps_inside_a_group_wider_than_the_window` lock that.
 
 ## Eighteen criteria
 

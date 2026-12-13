@@ -1,0 +1,12 @@
+[package]
+name = "aprint-scan"
+description = "Stitch a video capture window into a book image"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+aprint-formats = { path = "../aprint-formats" }
+aprint-kernel.workspace = true
+thiserror.workspace = true

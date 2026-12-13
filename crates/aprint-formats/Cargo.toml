@@ -10,6 +10,8 @@ aprint-kernel = { path = "../aprint-kernel" }
 thiserror = { workspace = true }
 quick-xml = "0.37"
 midly = "0.5"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
 
 [dev-dependencies]
 aprint-kernel = { path = "../aprint-kernel" }

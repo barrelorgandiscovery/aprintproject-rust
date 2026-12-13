@@ -49,7 +49,7 @@ The table follows `spec/description-fonctionnelle.md`. “When” is the phase i
 | Scale editor, print a scale, instrument library | GUI scale and instrument packages | After the book canvas |
 | Personal folder of scales and instruments, restore shipped scales, filter the list | `Repository2`, storage managers | Repository crate |
 | Sync that folder with the web warehouse | `gaerepositoryclient` | Later HTTP crate |
-| Groovy console and quick scripts | `QuickScriptManager`, official scripts under `bundle/` | Built-in commands first, then a Lua console |
+| Groovy console and quick scripts | `QuickScriptManager`, official scripts under `bundle/` | Built-in commands first, then a Lua console. The files are `scripts/*.lua` in the instrument repository. See [Book scripts](07-book-scripts.md) |
 | Model editor (MIDI in, concentrator, distributor, open a window, script block) | `model.Model`, `ModelEditor` | Later `aprint-pipeline`. The operations exist as functions before any graph editor |
 | Search books in the work folder | Lucene, `BookIndexing`, `SearchPanel` | Search crate (`tantivy`) |
 | Punch / laser / CAD from the book window, and standalone PerfoCommander | `aprint-punch-extension`, `aprint-machine-control-gui` | Punch crate, file export before serial |

@@ -261,14 +261,12 @@ fn clamp_px_per_mm(value: f64) -> f64 {
 /// `(x0_mm, y0_mm)`.
 pub fn zoom_box(
     view: &mut ViewTransform,
-    x0_mm: f64,
-    y0_mm: f64,
-    x1_mm: f64,
-    y1_mm: f64,
-    view_w_px: f64,
-    view_h_px: f64,
+    corners_mm: (f64, f64, f64, f64),
+    view_px: (f64, f64),
     zoom_out: bool,
 ) {
+    let (x0_mm, y0_mm, x1_mm, y1_mm) = corners_mm;
+    let (view_w_px, view_h_px) = view_px;
     if ![x0_mm, y0_mm, x1_mm, y1_mm, view_w_px, view_h_px]
         .iter()
         .all(|value| value.is_finite())
@@ -681,7 +679,7 @@ mod tests {
             origin_y_mm: 0.0,
             px_per_mm: 2.0,
         };
-        zoom_box(&mut view, 10.0, 10.0, 30.0, 20.0, 200.0, 100.0, false);
+        zoom_box(&mut view, (10.0, 10.0, 30.0, 20.0), (200.0, 100.0), false);
         assert!((view.px_per_mm - 10.0).abs() < 1e-9);
         let (x, y) = view.mm_to_screen(20.0, 15.0);
         assert!((x - 100.0).abs() < 1e-6);
@@ -694,7 +692,7 @@ mod tests {
             origin_y_mm: 0.0,
             px_per_mm: 2.0,
         };
-        zoom_box(&mut out, 10.0, 10.0, 30.0, 20.0, 200.0, 100.0, true);
+        zoom_box(&mut out, (10.0, 10.0, 30.0, 20.0), (200.0, 100.0), true);
         assert!((out.px_per_mm - 0.4).abs() < 1e-9);
         assert!((100.0 * out.px_per_mm - 40.0).abs() < 1e-6);
         assert!((50.0 * out.px_per_mm - 20.0).abs() < 1e-6);
@@ -711,7 +709,7 @@ mod tests {
             px_per_mm: 2.0,
         };
         let (x_mm, y_mm) = view.screen_to_mm(30.0, 12.0);
-        zoom_box(&mut view, x_mm, y_mm, x_mm, y_mm, 200.0, 100.0, false);
+        zoom_box(&mut view, (x_mm, y_mm, x_mm, y_mm), (200.0, 100.0), false);
         assert!((view.px_per_mm - 4.0).abs() < 1e-9);
         let after = view.screen_to_mm(30.0, 12.0);
         assert!((x_mm - after.0).abs() < 1e-6);
@@ -723,7 +721,7 @@ mod tests {
             px_per_mm: 2.0,
         };
         let (x_mm, y_mm) = view.screen_to_mm(30.0, 12.0);
-        zoom_box(&mut view, x_mm, y_mm, x_mm, y_mm, 200.0, 100.0, true);
+        zoom_box(&mut view, (x_mm, y_mm, x_mm, y_mm), (200.0, 100.0), true);
         assert!((view.px_per_mm - 1.0).abs() < 1e-9);
         let after = view.screen_to_mm(30.0, 12.0);
         assert!((x_mm - after.0).abs() < 1e-6);
@@ -737,7 +735,7 @@ mod tests {
             origin_y_mm: 0.0,
             px_per_mm: 64.0,
         };
-        zoom_box(&mut view, 0.0, 0.0, 0.125, 0.125, 200.0, 100.0, false);
+        zoom_box(&mut view, (0.0, 0.0, 0.125, 0.125), (200.0, 100.0), false);
         assert!((view.px_per_mm - 500.0).abs() < 1e-9);
         let center = view.mm_to_screen(0.0625, 0.0625);
         assert!((center.0 - 100.0).abs() < 1e-6);
@@ -748,11 +746,11 @@ mod tests {
             origin_y_mm: 0.0,
             px_per_mm: 0.125,
         };
-        zoom_box(&mut out, 0.0, 0.0, 64.0, 64.0, 200.0, 100.0, true);
+        zoom_box(&mut out, (0.0, 0.0, 64.0, 64.0), (200.0, 100.0), true);
         assert!((out.px_per_mm - 0.05).abs() < 1e-9);
 
-        let before = view.clone();
-        zoom_box(&mut view, f64::NAN, 0.0, 1.0, 1.0, 200.0, 100.0, false);
+        let before = view;
+        zoom_box(&mut view, (f64::NAN, 0.0, 1.0, 1.0), (200.0, 100.0), false);
         assert!((view.px_per_mm - before.px_per_mm).abs() < 1e-12);
         assert!((view.origin_x_mm - before.origin_x_mm).abs() < 1e-12);
     }

@@ -119,16 +119,21 @@ A toolbar and a tab are different controls. They do not share a widget.
 | Job | A mode or a command on the work in front of you | Which document, or which page |
 | Widget | `tool_button` for a mode. `command_button` for a command. `primary_command` for the one primary. | `Tabs::tab` inside `tab_bar` |
 | Look | Raised: fill plus the hairline. The active mode uses the selection fill, the accent stroke, and radius 2. | No frame. A hairline runs along the bottom of the strip. The current tab uses the window fill and a 2 px accent line on that hairline. |
-| Gap | `space_sm` between controls. A separator between a mode group, a command group, and status. | `space_xs` between tabs, so they read as one strip. `space_lg` between a toolbar and the tab strip under it. |
+| Gap | `space_sm` between controls and between wrapped rows. A separator between groups that share a line. | `space_xs` between tabs, so they read as one strip. `space_lg` between a toolbar and the tab strip under it. |
+| Narrow window | `editor_ui::toolbar`. A group that does not fit the rest of the row starts the next line. | Tabs stay one strip. |
 
-Book tabs are their own strip, on the edge above the canvas. They are not items in the tool row. Instrument pages are tabs under the file toolbar. Play is the primary of the transport. Stop is a command. Play at time is a mode, after a separator.
+Draw a toolbar with `toolbar` and one `Toolbar::group` per cluster. Call the groups in the same order every frame, and give each toolbar its own `id_salt`. The book tools are the modes, then zoom, then undo, redo, and clear selection. The transport is Play, Rewind, and Stop, then Play at time, then the clock and the title. The recognition view is Pan and Zoom, then zoom in, zoom out, and fit.
+
+A wide window stays one row. When the row runs out, the next group starts the following line. Groups that share a line keep the separator between them. `space_sm` is the gap between those rows. A group wider than the window wraps its own controls. Buttons keep their size and their labels. Do not hide the rest in an overflow menu, and do not shrink a button to make the row fit.
+
+Book tabs are their own strip, on the edge above the canvas. They are not items in the tool row. Instrument pages are tabs under the file toolbar. Play is the primary of the transport, in the first transport group, so it stays on the first line. Stop is a command. Play at time is a mode, in the next group.
 
 ## Bastien and Scapin
 
 The eighteen elementary criteria (INRIA RT-0156, version 2.1) are the review. Apply them to the screen you are changing. Definitions and the French names are in [reference.md](reference.md).
 
 1. **Prompting.** Label, unit, format, status, and the next action are written on the screen.
-2. **Grouping by location.** One task per `section`. The gap matches the space table. The destructive control is not beside the primary.
+2. **Grouping by location.** One task per `section`. The gap matches the space table. The destructive control is not beside the primary. A toolbar group stays together when the row wraps.
 3. **Grouping by format.** The same kind of control looks the same. Only the primary is filled accent. Only errors use the error color. A toolbar mode, a toolbar command, and a tab do not share a shape.
 4. **Immediate feedback.** The control or `status_line` changes in the same frame as the action (selection, playing, saved, validation).
 5. **Legibility.** Body text is the body style. Weak small text is for hints, never for an action or a field label. Do not put gray text on a nearby gray.

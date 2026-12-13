@@ -1988,12 +1988,8 @@ impl TrainerApp {
             let shift = ui.input(|input| input.modifiers.shift);
             zoom_box(
                 &mut self.view,
-                drag.x0,
-                drag.y0,
-                drag.x1,
-                drag.y1,
-                f64::from(rect.width()),
-                f64::from(rect.height()),
+                (drag.x0, drag.y0, drag.x1, drag.y1),
+                (f64::from(rect.width()), f64::from(rect.height())),
                 shift,
             );
             self.clamp_view();
@@ -2450,71 +2446,73 @@ impl TrainerApp {
     fn view_toolbar(&mut self, ui: &mut egui::Ui) {
         let text = i18n::t();
         let labels = crate::preferences::current();
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = f32::from(theme::SPACE_SM);
-            let pan = editor_ui::tool_button(
-                ui,
-                self.view_tool == ViewTool::Pan,
-                crate::icons::PAN,
-                tool_word(labels.tool_labels, text.pan),
-            );
-            let pan = finish_tool(pan, labels.tool_labels, text.pan, text.tool_pan);
-            if pan.clicked() {
-                self.view_tool = if self.view_tool == ViewTool::Pan {
-                    ViewTool::Paint
-                } else {
-                    ViewTool::Pan
-                };
-            }
-            let zoom = editor_ui::tool_button(
-                ui,
-                self.view_tool == ViewTool::Zoom,
-                crate::icons::ZOOM_BOX,
-                tool_word(labels.tool_labels, text.zoom),
-            );
-            let zoom = finish_tool(zoom, labels.tool_labels, text.zoom, text.tool_zoom);
-            if zoom.clicked() {
-                self.view_tool = if self.view_tool == ViewTool::Zoom {
-                    ViewTool::Paint
-                } else {
-                    ViewTool::Zoom
-                };
-            }
-            ui.separator();
-            if editor_ui::command_button(
-                ui,
-                crate::icons::ZOOM_IN,
-                tool_word(labels.command_labels, text.zoom_in),
-            )
-            .clicked()
-            {
-                self.view.px_per_mm = (self.view.px_per_mm * 1.25).clamp(0.05, 80.0);
-                self.clamp_view();
-                self.dirty = true;
-                self.status = text.zoomed_in.into();
-            }
-            if editor_ui::command_button(
-                ui,
-                crate::icons::ZOOM_OUT,
-                tool_word(labels.command_labels, text.zoom_out),
-            )
-            .clicked()
-            {
-                self.view.px_per_mm = (self.view.px_per_mm / 1.25).clamp(0.05, 80.0);
-                self.clamp_view();
-                self.dirty = true;
-                self.status = text.zoomed_out.into();
-            }
-            if editor_ui::command_button(
-                ui,
-                crate::icons::FIT,
-                tool_word(labels.command_labels, text.view_fit),
-            )
-            .clicked()
-            {
-                self.fit_view = true;
-                self.dirty = true;
-            }
+        editor_ui::toolbar(ui, "recognition-view", |bar| {
+            bar.group(|ui| {
+                let pan = editor_ui::tool_button(
+                    ui,
+                    self.view_tool == ViewTool::Pan,
+                    crate::icons::PAN,
+                    tool_word(labels.tool_labels, text.pan),
+                );
+                let pan = finish_tool(pan, labels.tool_labels, text.pan, text.tool_pan);
+                if pan.clicked() {
+                    self.view_tool = if self.view_tool == ViewTool::Pan {
+                        ViewTool::Paint
+                    } else {
+                        ViewTool::Pan
+                    };
+                }
+                let zoom = editor_ui::tool_button(
+                    ui,
+                    self.view_tool == ViewTool::Zoom,
+                    crate::icons::ZOOM_BOX,
+                    tool_word(labels.tool_labels, text.zoom),
+                );
+                let zoom = finish_tool(zoom, labels.tool_labels, text.zoom, text.tool_zoom);
+                if zoom.clicked() {
+                    self.view_tool = if self.view_tool == ViewTool::Zoom {
+                        ViewTool::Paint
+                    } else {
+                        ViewTool::Zoom
+                    };
+                }
+            });
+            bar.group(|ui| {
+                if editor_ui::command_button(
+                    ui,
+                    crate::icons::ZOOM_IN,
+                    tool_word(labels.command_labels, text.zoom_in),
+                )
+                .clicked()
+                {
+                    self.view.px_per_mm = (self.view.px_per_mm * 1.25).clamp(0.05, 80.0);
+                    self.clamp_view();
+                    self.dirty = true;
+                    self.status = text.zoomed_in.into();
+                }
+                if editor_ui::command_button(
+                    ui,
+                    crate::icons::ZOOM_OUT,
+                    tool_word(labels.command_labels, text.zoom_out),
+                )
+                .clicked()
+                {
+                    self.view.px_per_mm = (self.view.px_per_mm / 1.25).clamp(0.05, 80.0);
+                    self.clamp_view();
+                    self.dirty = true;
+                    self.status = text.zoomed_out.into();
+                }
+                if editor_ui::command_button(
+                    ui,
+                    crate::icons::FIT,
+                    tool_word(labels.command_labels, text.view_fit),
+                )
+                .clicked()
+                {
+                    self.fit_view = true;
+                    self.dirty = true;
+                }
+            });
         });
     }
 }

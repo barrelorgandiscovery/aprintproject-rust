@@ -40,8 +40,8 @@ The wizard starts by asking which of the three activities to run.
 
 - **Merge a folder.** The user picks the images, sets the overlap, can detect the overlap, saves or loads those settings, picks an instrument, and writes the merged image.
 - **Camera.** The user picks the folder that will receive the pictures, chooses the camera and the trigger, then starts, stops, and can erase the pictures.
-- **Video.** The user picks a video file, then the same merge step as a folder.
+- **Video.** The user picks a video file. The window, the travel direction, the overlap, and the book image are [F-78](recognition.md). That tool is already on the native studio, under Tools → Book image. The scan wizard, when it exists, opens the same tool. Folder merge does not apply to that film.
 
 ## Recognition
 
-Disk recognition, book-edge recognition, the background image, and recognition on the open book are [Recognition](recognition.md) (F-55, F-56, F-73 through F-76). The entry point that startup does not load stays out.
+Disk recognition, book-edge recognition, the background image, and recognition on the open book are [Recognition](recognition.md) (F-55, F-56, F-73 through F-77). A video becomes a book image in [F-78](recognition.md). The entry point that startup does not load stays out.

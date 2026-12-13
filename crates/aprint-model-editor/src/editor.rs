@@ -336,10 +336,8 @@ impl ModelEditor {
             if theme::danger(ui, !self.selected.is_empty(), text.remove).clicked() {
                 self.remove_selected();
             }
-            if running {
-                if theme::command(ui, true, crate::icons::STOP, text.stop).clicked() {
-                    self.cancel.store(true, Ordering::Relaxed);
-                }
+            if running && theme::command(ui, true, crate::icons::STOP, text.stop).clicked() {
+                self.cancel.store(true, Ordering::Relaxed);
             }
             if theme::primary_command(ui, !running, crate::icons::RUN, text.run).clicked() {
                 self.start_run();
@@ -557,7 +555,7 @@ impl ModelEditor {
         let mut apply = false;
         let mut fill = false;
         let mut cancel = false;
-        egui::Window::new(title)
+        theme::floating(title, ctx)
             .id(window_id("model-config", self.window_id))
             .open(&mut open)
             .resizable(true)
@@ -703,7 +701,7 @@ impl ModelEditor {
         let mut open = true;
         let mut replace = false;
         let mut cancel = false;
-        egui::Window::new(text.replace_title)
+        theme::floating(text.replace_title, ctx)
             .id(window_id("model-overwrite", self.window_id))
             .open(&mut open)
             .resizable(false)
@@ -1668,6 +1666,99 @@ fn type_label(text: &i18n::Text, data: DataType) -> &'static str {
     }
 }
 
+fn file_path_field(ui: &mut egui::Ui, value: &mut String, browse: &str, book: bool) {
+    let width = ui.available_width();
+    ui.allocate_ui_with_layout(
+        egui::vec2(width, ui.spacing().interact_size.y),
+        egui::Layout::right_to_left(egui::Align::Center),
+        |ui| {
+            let label =
+                crate::icons::labeled(ui, crate::icons::OPEN, browse, egui::Color32::PLACEHOLDER);
+            if ui.button(label).clicked() {
+                let mut dialog = rfd::FileDialog::new();
+                if book {
+                    dialog = dialog.add_filter("Book", &["book"]);
+                }
+                if let Some(path) = dialog.pick_file() {
+                    *value = full_path(&path);
+                }
+            }
+            ui.add(egui::TextEdit::singleline(value).desired_width(ui.available_width()));
+        },
+    );
+}
+
+/// The path a file dialog returns, as an absolute path.
+fn full_path(path: &Path) -> String {
+    let absolute = path
+        .canonicalize()
+        .unwrap_or_else(|_| std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf()));
+    absolute.display().to_string()
+}
+
+fn labeled(ui: &mut egui::Ui, label: &str, body: impl FnOnce(&mut egui::Ui)) {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = f32::from(theme::SPACE_XS);
+        ui.label(label);
+        body(ui);
+    });
+}
+
+fn name_combo(ui: &mut egui::Ui, salt: &str, current: &mut String, names: &[String], empty: &str) {
+    let shown = if current.is_empty() {
+        empty
+    } else {
+        current.as_str()
+    };
+    egui::ComboBox::from_id_salt(salt)
+        .selected_text(shown)
+        .show_ui(ui, |ui| {
+            if ui.selectable_label(current.is_empty(), empty).clicked() {
+                current.clear();
+            }
+            for name in names {
+                ui.selectable_value(current, name.clone(), name);
+            }
+        });
+}
+
+fn type_combo(ui: &mut egui::Ui, data: &mut DataType, text: &i18n::Text) {
+    let types = [
+        (DataType::Text, text.type_text),
+        (DataType::Integer, text.type_integer),
+        (DataType::Decimal, text.type_decimal),
+        (DataType::Bool, text.type_bool),
+        (DataType::Scale, text.type_scale),
+        (DataType::Book, text.type_book),
+        (DataType::File, text.type_file),
+        (DataType::Holes, text.type_holes),
+        (DataType::Midi, text.type_midi),
+    ];
+    let shown = types
+        .iter()
+        .find(|(ty, _)| ty == data)
+        .map(|(_, label)| *label)
+        .unwrap_or(text.type_text);
+    egui::ComboBox::from_id_salt("model-type")
+        .selected_text(shown)
+        .show_ui(ui, |ui| {
+            for (ty, label) in types {
+                ui.selectable_value(data, ty, label);
+            }
+        });
+}
+
+fn window_id(salt: &str, id: u64) -> egui::Id {
+    egui::Id::unique((salt, id))
+}
+
+fn with_extension(path: PathBuf) -> PathBuf {
+    match path.extension().and_then(|ext| ext.to_str()) {
+        Some(ext) if ext.eq_ignore_ascii_case("model") => path,
+        _ => path.with_extension("model"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{config_line, full_path, graph_to_snarl, positions, snarl_to_graph, ModelEditor};
@@ -1874,98 +1965,5 @@ mod tests {
         })
         .drop_without_applying_deltas();
         used
-    }
-}
-
-fn file_path_field(ui: &mut egui::Ui, value: &mut String, browse: &str, book: bool) {
-    let width = ui.available_width();
-    ui.allocate_ui_with_layout(
-        egui::vec2(width, ui.spacing().interact_size.y),
-        egui::Layout::right_to_left(egui::Align::Center),
-        |ui| {
-            let label =
-                crate::icons::labeled(ui, crate::icons::OPEN, browse, egui::Color32::PLACEHOLDER);
-            if ui.button(label).clicked() {
-                let mut dialog = rfd::FileDialog::new();
-                if book {
-                    dialog = dialog.add_filter("Book", &["book"]);
-                }
-                if let Some(path) = dialog.pick_file() {
-                    *value = full_path(&path);
-                }
-            }
-            ui.add(egui::TextEdit::singleline(value).desired_width(ui.available_width()));
-        },
-    );
-}
-
-/// The path a file dialog returns, as an absolute path.
-fn full_path(path: &Path) -> String {
-    let absolute = path
-        .canonicalize()
-        .unwrap_or_else(|_| std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf()));
-    absolute.display().to_string()
-}
-
-fn labeled(ui: &mut egui::Ui, label: &str, body: impl FnOnce(&mut egui::Ui)) {
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = f32::from(theme::SPACE_XS);
-        ui.label(label);
-        body(ui);
-    });
-}
-
-fn name_combo(ui: &mut egui::Ui, salt: &str, current: &mut String, names: &[String], empty: &str) {
-    let shown = if current.is_empty() {
-        empty
-    } else {
-        current.as_str()
-    };
-    egui::ComboBox::from_id_salt(salt)
-        .selected_text(shown)
-        .show_ui(ui, |ui| {
-            if ui.selectable_label(current.is_empty(), empty).clicked() {
-                current.clear();
-            }
-            for name in names {
-                ui.selectable_value(current, name.clone(), name);
-            }
-        });
-}
-
-fn type_combo(ui: &mut egui::Ui, data: &mut DataType, text: &i18n::Text) {
-    let types = [
-        (DataType::Text, text.type_text),
-        (DataType::Integer, text.type_integer),
-        (DataType::Decimal, text.type_decimal),
-        (DataType::Bool, text.type_bool),
-        (DataType::Scale, text.type_scale),
-        (DataType::Book, text.type_book),
-        (DataType::File, text.type_file),
-        (DataType::Holes, text.type_holes),
-        (DataType::Midi, text.type_midi),
-    ];
-    let shown = types
-        .iter()
-        .find(|(ty, _)| ty == data)
-        .map(|(_, label)| *label)
-        .unwrap_or(text.type_text);
-    egui::ComboBox::from_id_salt("model-type")
-        .selected_text(shown)
-        .show_ui(ui, |ui| {
-            for (ty, label) in types {
-                ui.selectable_value(data, ty, label);
-            }
-        });
-}
-
-fn window_id(salt: &str, id: u64) -> egui::Id {
-    egui::Id::unique((salt, id))
-}
-
-fn with_extension(path: PathBuf) -> PathBuf {
-    match path.extension().and_then(|ext| ext.to_str()) {
-        Some(ext) if ext.eq_ignore_ascii_case("model") => path,
-        _ => path.with_extension("model"),
     }
 }

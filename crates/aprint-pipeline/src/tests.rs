@@ -610,6 +610,155 @@ fn midi_distributor_keeps_notes_in_range_and_channel() {
 }
 
 #[test]
+fn a_script_imports_a_kar_file_and_writes_a_translated_line() {
+    let dir = std::env::temp_dir().join(format!("aprint-kar-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("dir");
+    let source_path = dir.join("song.kar");
+    let out_path = dir.join("song-fr.kar");
+    std::fs::write(&source_path, crate::midi_events::sample_kar()).expect("midi");
+    let (_fake, host) = fake(OpenOutcome::Shown);
+    let source = r#"
+        function ports()
+            return {
+                { name = "file", direction = "in", type = "file", optional = false },
+                { name = "out", direction = "in", type = "text", optional = false },
+                { name = "holes", direction = "out", type = "holes", optional = false },
+                { name = "missed", direction = "out", type = "integer", optional = false },
+                { name = "missed_shifted", direction = "out", type = "integer", optional = false },
+            }
+        end
+        function run(inputs)
+            local song = midi_read(inputs.file)
+            local scale = repository_scale("duo")
+            print(song:title(), song:karaoke(), song:notes()[1].name, song:lyrics()[3].text)
+            local translated = {}
+            for i, line in ipairs(song:lyrics()) do
+                translated[i] = line.text
+            end
+            translated[3] = "Bon"
+            midi_write(midi_lyrics(song, translated), inputs.out)
+            local punched, missed = midi_holes(song, scale, 0)
+            local _, missed_shifted = midi_holes(song, scale, 2)
+            return { holes = punched, missed = #missed, missed_shifted = #missed_shifted }
+        end
+    "#;
+    let mut inputs = std::collections::HashMap::new();
+    inputs.insert(
+        "file".into(),
+        crate::value::Value::File(source_path.clone()),
+    );
+    inputs.insert(
+        "out".into(),
+        crate::value::Value::Text(out_path.display().to_string()),
+    );
+    let produced = crate::script::execute(source, &inputs, &host).expect("script");
+    assert_eq!(produced.printed, vec!["Hello\ttrue\tC5\tHel".to_string()]);
+    let holes = match produced.values.get("holes") {
+        Some(crate::value::Value::Holes(holes)) => holes.clone(),
+        other => panic!("holes: {other:?}"),
+    };
+    assert_eq!(holes.len(), 1);
+    assert_eq!(holes[0].track, TrackIndex(0));
+    assert_eq!(holes[0].start, TimeUs(0));
+    assert_eq!(holes[0].length, TimeUs(500_000));
+    assert!(matches!(
+        produced.values.get("missed"),
+        Some(crate::value::Value::Integer(1))
+    ));
+    assert!(matches!(
+        produced.values.get("missed_shifted"),
+        Some(crate::value::Value::Integer(1))
+    ));
+    let written = std::fs::read(&out_path).expect("written");
+    let again = crate::midi_events::read_midi(&written).expect("reread");
+    assert_eq!(again.lyrics()[2].text, "Bon");
+    assert_eq!(again.title(), "Hello");
+    assert_eq!(again.notes().len(), 2);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_script_receives_the_midi_port_with_its_lyrics() {
+    let dir = std::env::temp_dir().join(format!("aprint-midi-port-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("dir");
+    let path = dir.join("song.kar");
+    std::fs::write(&path, crate::midi_events::sample_kar()).expect("midi");
+    let (_fake, host) = fake(OpenOutcome::Shown);
+    let mut graph = Graph::default();
+    let entry = graph.add_node(
+        Kind::Terminal {
+            name: "Input Midi File".into(),
+            data: DataType::File,
+            entry: true,
+            text: path.display().to_string(),
+        },
+        0.0,
+        0.0,
+    );
+    let reader = graph.add_node(Kind::MidiFile, 160.0, 0.0);
+    let script = graph.add_node(
+        Kind::Script {
+            source: r#"
+                function ports()
+                    return {
+                        { name = "song", direction = "in", type = "midi", optional = false },
+                        { name = "out", direction = "out", type = "midi", optional = false },
+                    }
+                end
+                function run(inputs)
+                    print(inputs.song:lyric_count(), inputs.song:title(), inputs.song:karaoke())
+                    return { out = inputs.song }
+                end
+            "#
+            .into(),
+        },
+        320.0,
+        0.0,
+    );
+    let distributor = graph.add_node(
+        Kind::MidiDistributor {
+            first: 60,
+            last: 60,
+            channels: "0".into(),
+        },
+        500.0,
+        0.0,
+    );
+    let sink = graph.add_node(
+        Kind::Terminal {
+            name: "C5".into(),
+            data: DataType::Holes,
+            entry: false,
+            text: String::new(),
+        },
+        700.0,
+        0.0,
+    );
+    connect(&mut graph, entry, "value", reader, "file", &host).unwrap();
+    connect(&mut graph, reader, "events", script, "song", &host).unwrap();
+    connect(&mut graph, script, "out", distributor, "midi", &host).unwrap();
+    connect(&mut graph, distributor, "60", sink, "value", &host).unwrap();
+    let report = run(&graph, &host, &AtomicBool::new(false));
+    assert!(
+        report
+            .lines
+            .iter()
+            .any(|line| line == &Line::Printed("4\tHello\ttrue".into())),
+        "{:?}",
+        report.lines
+    );
+    assert_eq!(
+        report
+            .previews
+            .iter()
+            .find(|(id, _)| *id == sink)
+            .map(|(_, text)| text.as_str()),
+        Some("1 holes")
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn a_folder_host_keeps_the_book_when_no_window_is_attached() {
     let host = share(FolderHost::new(None));
     let mut graph = Graph::default();
@@ -791,6 +940,135 @@ fn note_on(delta: u32, channel: midly::num::u4, key: u8) -> midly::TrackEvent<'s
             },
         },
     }
+}
+
+#[test]
+fn a_book_script_check_names_the_line_and_does_not_run() {
+    let err = crate::check_book_script("function run(\n").expect_err("syntax");
+    assert!(err.contains("script"), "{err}");
+    let report = crate::check_book_script(
+        r#"
+        function parameters()
+            return { { name = "shift_us", label = "Shift", type = "integer", default = 5 } }
+        end
+        function run(book, parameters)
+            error("must not run during check")
+        end
+        "#,
+    )
+    .expect("check");
+    assert_eq!(report.parameters.len(), 1);
+    assert_eq!(report.parameters[0].name, "shift_us");
+    assert!(crate::check_book_script("function title() return 'x' end").is_err());
+}
+
+#[test]
+fn a_book_script_shifts_holes_and_a_failure_returns_no_effect() {
+    let gamut = scale("Organ", &[60, 62]);
+    let mut book = Book::new(gamut, "Tune");
+    book.add_hole(Hole::new(TrackIndex(0), TimeUs(0), TimeUs(1000)))
+        .unwrap();
+    book.add_hole(Hole::new(TrackIndex(0), TimeUs(500), TimeUs(1000)))
+        .unwrap();
+    let host = share(FolderHost::default());
+    let source = r#"
+        function parameters()
+            return { { name = "shift_us", type = "integer", default = 10 } }
+        end
+        function run(book, parameters)
+            local shifted = {}
+            for _, note in ipairs(book:holes()) do
+                shifted[#shifted + 1] = hole(note:track(), note:start() + parameters.shift_us, note:length())
+            end
+            print("moved", #shifted)
+            return { replace_holes = shifted }
+        end
+    "#;
+    let report = crate::check_book_script(source).expect("check");
+    let ran =
+        crate::run_book_script(source, &book, &[], None, &report.parameters, &host).expect("run");
+    assert_eq!(ran.printed, vec!["moved\t2".to_string()]);
+    let crate::BookEffect::ReplaceHoles(holes) = ran.effect else {
+        panic!("expected holes");
+    };
+    assert_eq!(holes[0].start, TimeUs(10));
+    assert_eq!(holes[1].start, TimeUs(510));
+
+    let broken = "function run() error('nope') end";
+    let err = crate::run_book_script(broken, &book, &[], None, &[], &host).expect_err("run");
+    assert!(err.contains("nope"), "{err}");
+
+    let select = "function run() return { replace_selection = { hole(0, 0, 10) } } end";
+    let err = crate::run_book_script(select, &book, &[], None, &[], &host).expect_err("selection");
+    assert!(err.contains("selection"), "{err}");
+}
+
+#[test]
+fn a_stopped_book_script_returns_no_effect() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    let gamut = scale("Organ", &[60]);
+    let book = Book::new(gamut, "Tune");
+    let host = share(FolderHost::default());
+    let cancel = Arc::new(AtomicBool::new(true));
+    let source = "function run() while true do end end";
+    let err = crate::run_book_script_limited(
+        source,
+        &book,
+        &[],
+        None,
+        &[],
+        &host,
+        crate::BookScriptLimit {
+            cancel: &cancel,
+            budget: Duration::from_secs(5),
+        },
+    )
+    .expect_err("stop");
+    assert!(err.contains("stopped"), "{err}");
+    cancel.store(false, Ordering::Relaxed);
+    let err = crate::run_book_script_limited(
+        source,
+        &book,
+        &[],
+        None,
+        &[],
+        &host,
+        crate::BookScriptLimit {
+            cancel: &cancel,
+            budget: Duration::from_millis(0),
+        },
+    )
+    .expect_err("budget");
+    assert!(err.contains("5 seconds"), "{err}");
+}
+
+#[test]
+fn holes_merge_matches_the_kernel_merge() {
+    let gamut = scale("Organ", &[60]);
+    let mut book = Book::new(gamut, "Tune");
+    let first = Hole::new(TrackIndex(0), TimeUs(0), TimeUs(1000));
+    let second = Hole::new(TrackIndex(0), TimeUs(1000), TimeUs(500));
+    book.add_hole(first).unwrap();
+    book.add_hole(second).unwrap();
+    let mut merged = book.clone();
+    aprint_kernel::merge_overlaps(&mut merged).unwrap();
+    let host = share(FolderHost::default());
+    let source = r#"
+        function run(book)
+            return { replace_holes = holes_merge(book:holes()) }
+        end
+    "#;
+    let ran = crate::run_book_script(source, &book, &[], None, &[], &host).expect("merge");
+    let crate::BookEffect::ReplaceHoles(holes) = ran.effect else {
+        panic!("expected holes");
+    };
+    let kept: Vec<_> = merged.holes().into_iter().map(|(_, hole)| hole).collect();
+    assert_eq!(holes, kept);
+    assert_eq!(holes.len(), 1);
+    assert_eq!(holes[0].length, TimeUs(1500));
 }
 
 fn note_off(delta: u32, channel: midly::num::u4, key: u8) -> midly::TrackEvent<'static> {

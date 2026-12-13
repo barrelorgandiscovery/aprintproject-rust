@@ -11,7 +11,7 @@ use crate::theme;
 
 /// What the new-book window did this frame.
 pub enum NewBookOutcome {
-    Create(Book),
+    Create(Box<Book>),
     Cancel,
 }
 
@@ -102,7 +102,7 @@ impl NewBook {
             };
             if create.clicked() {
                 if let (Some(name), Some(scale)) = (&self.instrument, &self.scale) {
-                    outcome = Some(NewBookOutcome::Create(assemble(
+                    outcome = Some(NewBookOutcome::Create(Box::new(assemble(
                         name,
                         &self.title,
                         &self.author,
@@ -110,7 +110,7 @@ impl NewBook {
                         &self.genre,
                         &self.description,
                         scale.clone(),
-                    )));
+                    ))));
                 }
             }
             if ui.button(text.cancel).clicked() {

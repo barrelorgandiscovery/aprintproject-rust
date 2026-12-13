@@ -1719,9 +1719,7 @@ fn midi_for_pointer(keys: &[PianoKey], pos: egui::Pos2) -> Option<u8> {
         return Some(midi);
     }
     let whites: Vec<_> = keys.iter().filter(|key| !key.black).collect();
-    let Some(first) = whites.first() else {
-        return None;
-    };
+    let first = whites.first()?;
     if pos.x <= first.rect.left() {
         return Some(first.midi);
     }
@@ -1844,7 +1842,7 @@ fn black_range_bar(key: &PianoKey, chosen: bool) -> egui::Rect {
 }
 
 fn white_caption(midi: u8, width: f32) -> Option<String> {
-    if is_black_key(midi) || (width < 22.0 && midi % 12 != 0) {
+    if is_black_key(midi) || (width < 22.0 && !midi.is_multiple_of(12)) {
         return None;
     }
     Some(aprint_kernel::midi_label(i32::from(midi)))
@@ -2104,7 +2102,7 @@ mod tests {
 
     fn encode_jpeg(width: u32, height: u32, red: u8) -> Vec<u8> {
         let mut rgb = vec![0_u8; (width * height * 3) as usize];
-        for pixel in rgb.chunks_exact_mut(3) {
+        for pixel in rgb.as_chunks_mut::<3>().0 {
             pixel[0] = red;
             pixel[1] = 16;
             pixel[2] = 16;

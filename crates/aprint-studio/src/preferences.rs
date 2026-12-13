@@ -223,6 +223,8 @@ fn migrate(doc: &mut Map<String, Value>) -> bool {
     }
     let mut schema = schema;
     let mut changed = false;
+    // `SCHEMA` is 0 until the first migration. The comparison is the upgrade path.
+    #[allow(clippy::absurd_extreme_comparisons)]
     while schema < SCHEMA {
         MIGRATIONS[schema as usize](doc);
         schema += 1;

@@ -12,6 +12,8 @@ members = [
   "crates/aprint-pipeline",
   "crates/aprint-model-editor",
   "crates/aprint-recognize",
+  "crates/aprint-scan",
+  "crates/aprint-frames",
 ]
 
 [workspace.package]

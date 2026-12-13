@@ -4,9 +4,10 @@
 //! not stored on the hole and [`aprint_formats::write_book`] never sees them.
 
 mod accelerators;
+#[cfg(not(target_arch = "wasm32"))]
+mod capture;
 mod display_metrics;
 mod editor_ui;
-#[cfg(target_arch = "wasm32")]
 mod files;
 mod i18n;
 mod icons;
@@ -20,6 +21,8 @@ mod preferences;
 #[cfg(not(target_arch = "wasm32"))]
 mod recognition;
 mod scale_editor;
+#[cfg(not(target_arch = "wasm32"))]
+mod script_desk;
 mod studio;
 mod theme;
 mod view;

@@ -4,7 +4,7 @@
 
 Source reviewed: `aprint-recognition-extension` in `/home/use/aprintproject`, version **2022.12.1384**. Two entry points load at startup: disk recognition and book recognition, both from the welcome screen, plus a dock on the open carton (the cardboard book). A third entry point, a recognition-project browser, is listed and not loaded. It is not a target. The algorithm that classifies pixels is Fiji Trainable Weka Segmentation: two classes, a balanced random forest, the plugin’s default local filters. Fiji, ImageJ, and Weka do not become dependencies. The replacement and the bake-off that chooses it are [Libraries](#library) and [Validation before the recognizer](#validation-before-the-recognizer).
 
-The pictures are photographs of that carton. The scan wizard ([F-53](machines.md), [F-54](machines.md)) is one way to produce them. A video of the same carton is another ([F-77](#video)). This extension reads a picture that already exists, shows it on the book, and lets the person mark holes and paper while the book’s own holes stay editable.
+The pictures are photographs of that carton. The scan wizard ([F-53](machines.md), [F-54](machines.md)) is one way to produce them. A video of the same carton is another ([F-78](#video-to-book-image)). This extension reads a picture that already exists, shows it on the book, and lets the person mark holes and paper while the book’s own holes stay editable.
 
 | Id | Function | Slice |
 |---|---|---|
@@ -14,7 +14,8 @@ The pictures are photographs of that carton. The scan wizard ([F-53](machines.md
 | F-75 | Mark the edges of a carton photograph and open an empty book with the straightened strip | Later |
 | F-56 | On the open book, mark samples, run recognition, and see candidate holes without changing the book | Later |
 | F-76 | Keep candidates at least as long as the minimum width, as one undo step. Events stay | Later |
-| F-77 | Take a video of the carton as the picture. Frames are straightened into the same strip, then recognized and edited as holes | Later |
+| F-77 | Recognize holes on the book image a video was straightened into, and edit those holes | Later |
+| F-78 | Map a window and a travel direction on a video, and write a normalized book image on a scale | Later |
 
 ## The strip image
 
@@ -26,19 +27,49 @@ The book file does not store the image. Closing the image removes it from the wi
 
 ## Video
 
-[F-77](#video). A video can be the source of the same three steps as a still photograph: find the edges, straighten the carton onto the strip, then recognize holes. The result is a [`StripGeometry`](../../crates/aprint-kernel/src/imagery.rs) and a list of holes. The person edits those holes with the book tools. The film itself is not a layer on the book.
+[F-77](#video). Hole recognition on a film starts from the book image [F-78](#video-to-book-image) wrote. It does not place the capture window again, and it does not search for edges on every frame. The result is a [`StripGeometry`](../../crates/aprint-kernel/src/imagery.rs) and a list of holes. The person edits those holes with the book tools. The film itself is not a layer on the book.
 
 The studio does not link ffmpeg or OpenCV. Those libraries do not build for the wasm studio.
 
 | Piece | Where it runs | Crate |
 |---|---|---|
 | Read the MP4: video size, timescale, and each encoded sample | Native and wasm. Pure Rust, no codec | `mp4` |
-| Decode H.264 samples to pixels | wasm: the browser WebCodecs `VideoDecoder`, using the codec string and the `avcC` record the demuxer already read. The wasm binary contains no codec | `web-sys` |
-| Decode the same samples to pixels | Native studio and the standalone trainer | `openh264` (BSD) |
+| Decode H.264 samples to pixels | Native studio and the native trainer. `openh264` is built from source, so the build does not download Cisco’s binary | `openh264` (BSD) |
+| Decode the same samples in the browser | Not linked in this cut. When a wasm window needs pixels, the browser WebCodecs `VideoDecoder` uses the codec string and the `avcC` record the demuxer already read. The wasm binary contains no codec | `web-sys` |
 
-Both decoders return one frame shape: index, presentation time in seconds, width, height, and packed pixels. Edge detection and the rest of the pipeline call that shape and do not know which decoder ran. The contribution clips that were checked are H.264 (`valdo/video/SIUS LE CIEL DE PARIS.mp4` is 640×480). A file whose video codec is not H.264 is refused with the codec name. Audio is ignored.
+The native decoder returns one frame shape: index, presentation time in seconds, width, height, and packed pixels. Edge detection and the rest of the pipeline call that shape and do not know which decoder ran. The contribution clips that were checked are H.264 (`valdo/video/SIUS LE CIEL DE PARIS.mp4` is 640×480). A file whose video codec is not H.264 is refused with the codec name. Audio is ignored. [F-78](#video-to-book-image) calls this native decoder.
 
-WebCodecs is asynchronous and exists only in the browser. The native trainer uses `openh264` so a test can decode a frame without a window. A pure-Rust decoder that also claims wasm (`threers-codec`) was set aside: it is a 0.1 crate and it asks for a Rust version this workspace does not use. The browser decoder is the wasm path.
+WebCodecs is asynchronous and exists only in the browser. It is the wasm path, and this cut does not call it: the wasm build parses the container and stops. The native trainer uses `openh264` so a test can decode a frame without a window. A pure-Rust decoder that also claims wasm (`threers-codec`) was set aside: it is a 0.1 crate and it asks for a Rust version this workspace does not use.
+
+## Video to a book image
+
+[F-78](#video-to-book-image). The native studio does this. Tools → Book image opens one window, not a wizard. The wasm studio does not offer it. The film fills the left side, tall enough to place the handles on the picture. A short strip sits under the playhead. The decisions sit on the right, top to bottom: the window, the scale and the advance, then the write. Labels are English, French, Dutch, and German.
+
+**Open video** reads one file. The tool reads the container index, decodes the first frame, and shows that frame before any later frame is decoded. A codec other than H.264 is refused with the codec name. Audio is ignored. A frame step, default 5 and at least 1, keeps sample 0 and then every step-th sample. The playhead scrubs those stepped frames and shows which one is on screen.
+
+Until a mapping is opened, the first frame carries a starting window: the origin near the upper left, travel along that row toward the right, and the width handle below the origin. The overlap starts at 52 source pixels. The person then moves the handles.
+
+Three handles sit on the frame. **Origin** is one corner of the capture window. **Travel** is the direction the carton advances, and its length is how much carton one frame contributes, in source pixels. **Width** is the carton width in source pixels. The window drawn on the frame is the rectangle perpendicular to travel, with that width as its height, and an arrow along travel. It is not a free quadrilateral. Which side of the travel vector the width handle sits on flips the strip. **Flip** moves the width handle to the other side of that vector, which is the same choice as dragging it across. Scroll zooms the frame about the pointer. Dragging the picture pans it. Dragging a handle redraws the rectangle and the arrow on the current frame. The paint path does not average pixels.
+
+Each kept frame is turned so travel is horizontal and the width side points down. A source pixel is copied from the nearest pixel inside that rectangle. A sample that falls outside the frame is not painted. The next frame starts one overlap further along the strip. Where two frames cover the same output pixel, the colour is the mean of the samples that landed there. An output pixel no frame covers is white. The last tile is a full square, and the unused part of it is white.
+
+The overlap is a distance in source pixels along travel. The frame step and the overlap both show their unit. Once a scale is chosen, the overlap is also shown in millimetres: `overlap pixels × scale width / tile side`.
+
+The person picks an instrument from the open folder. The strip draws that scale’s tracks. Changing the instrument does not resample the pixels. The inverted-view flag does what the book window does with it, which is to move the reference edge and leave the track axis where the scale put it. It does not mirror the JPEG. Image flip is only **Flip**.
+
+The normalized strip has time horizontal and the carton width vertical. The tile side is the width-handle length in pixels, rounded, and at least 1. One pixel is `scale width / tile side`, from [`StripGeometry`](../../crates/aprint-kernel/src/imagery.rs). A status line shows that side, the millimetres per pixel, and the length implied by the stepped frames and the overlap.
+
+A tile side above 800 pixels asks before writing, the same threshold as [F-75](#book-edges). **Reduce to 800** is the primary answer. **Keep this height** writes the strip at the width-handle length. Cancel writes nothing. Reducing multiplies travel, overlap, and tile side by one factor, `800 / tile side`, so a pixel stays square and one pixel is still `scale width / tile side` on the new side.
+
+The handles, the rectangle, and the arrow are drawn on the frame the screen already has. Moving them does not decode the film again. While they move, the lower view is that one frame warped into its place, at about the height of the preview rather than the full tile. Once they have stopped, a worker replaces it with a few frames around the playhead, averaged the same way. It does not stitch the whole film for the preview, and a newer change abandons an average that has not finished. **Write book image** is the full strip: every stepped frame, at the tile side.
+
+**Write book image** is the one primary action. It stays disabled, with the reason, until the video, the first frame, the three handles, and an instrument are set. No instrument in the folder is its own reason. The person chooses a path. The file is a `.bookimage`; the extension is added when it is missing. The tool writes every stepped frame into square JPEG tiles, then writes a `.book` of the same name on that instrument, with the file stem as the title, the instrument name on the book, and no holes. It opens that book. The paper is at least `tile count × scale width` long, so the whole strip is on the page. Each tile is one scale-width square, drawn under the track lanes and under the holes, and only the tiles in view are decoded ([F-74](#background-on-the-open-book)). Each of those tiles counts as one shape. The book file does not contain the JPEG. The strip stays with that book: another open book does not show it. A command that attaches an existing `.bookimage` to a book the person already has is still [F-73](#background-on-the-open-book).
+
+The handles, frame step, overlap, flip, video path, and instrument are stored beside the `.bookimage`, in `{name}.bookimage.capture`, so the tool can reopen them. The file is text, version 1, one field on each line: `origin_x`, `origin_y`, `travel_x`, `travel_y`, `width_x`, `width_y`, `overlap_px`, `frame_step`, `flipped` (`0` or `1`), then `video` and `instrument` as the rest of their lines. **Open mapping** reads that file, selects the instrument by name, and opens the video. **Save mapping** writes it and does not build the strip. It is not a second primary action.
+
+Cancel, and closing the window during a write, stop the write and delete the partial zip. That file is not opened.
+
+Camera capture and merging a folder stay [F-53](machines.md) and [F-54](machines.md). A four-corner keystone is not this function. Overlap is the number above. It is not measured with keypoints.
 
 ## What the editor reuses
 
@@ -49,6 +80,7 @@ The types live in `aprint-kernel` (`imagery`). They hold no pixels and open no f
 | Type | Role |
 |---|---|
 | `StripGeometry` | Tile side, tile count, millimetres per pixel, which tiles cover a view |
+| `CaptureWindow` | Origin, travel, and width handles, the frame step, and the overlap. No pixels. Flip is which side of travel the width handle is on |
 | `track_band_percent` | Training band (perforation width) or reader band (inter-track slot), flipped when the scale is inverted |
 | `StripEdges` | The two edge polylines, in strip millimetres, and the reverse-reference flag. `across_at` interpolates both edges |
 | `Sample` / `SampleSet` | A stroke is a `Hole`. A rectangle is a millimetre box. `can_train` requires one paper sample and one hole sample. The stroke-length label sums strokes only |
@@ -138,7 +170,7 @@ It does not own the window, the undo stack, or the JPEG bytes of a `.bookimage`.
 
 The types in [What the editor reuses](#what-the-editor-reuses) are already in `aprint-kernel`. Reading the zip is still `aprint-formats`: open a `.bookimage`, report `StripGeometry` from the first tile’s side and the entry count, and return one JPEG by index (`image_{index:04}.jpg`). Writing a `.bookimage` from a single photograph (the TIFF path of [F-75](#book-edges)) lives there too. The studio decodes the JPEGs the index names, caches a few textures, and paints them in `paint_book` under the holes. A tile the index did not name is not decoded.
 
-Video demux and the two decoders are a later `aprint-frames` crate. It returns frames and does not depend on the kernel. The recognition crate turns those frames into a strip. `aprint-frames` compiles for wasm with the WebCodecs backend and for native with `openh264`. The kernel does not depend on it. This crate is the reader. `aprint-video` remains the scrolling-book movie export and does not decode carton clips.
+Video demux and native H.264 decode are `aprint-frames`. It returns frames and does not depend on the kernel. Opening a file reads the sample index and does not decode a picture. A later call decodes only the sample it names, from the previous keyframe when the decoder is not already sitting on that sample. [F-78](#video-to-book-image) is `aprint-scan`: it turns those frames into square tiles and reads and writes the capture file. It does not depend on egui. `aprint-formats` owns the zip, including a writer that adds one JPEG at a time and deletes the file if it is dropped before it finishes. The native studio calls both crates. They are not features of `aprint-app`. The wasm build of `aprint-frames` parses the same container and does not decode. WebCodecs is still the decoder for a browser window, and it is not linked in this cut. The kernel does not depend on either crate. `aprint-video` remains the scrolling-book movie export and does not decode carton clips.
 
 [F-73](#background-on-the-open-book) and [F-74](#background-on-the-open-book) can land before `aprint-recognition` exists. They are the part the book uses with no model.
 
@@ -153,8 +185,8 @@ The Java method is a balanced random forest on local pixel filters (Trainable We
 | Shipped runtime, if a native library is refused | `smartcore` random forest (Apache-2.0) | The same features, trained in Rust. Slower to fit. No Python in the product |
 | Threshold method | `image`, already allowed for instrument pictures | Grey level and the run-length reader. No model |
 | Video container | `mp4`, pure Rust, MIT | Demux on native and on wasm. No pixels |
-| Video pixels, wasm | WebCodecs through `web-sys` | The browser decodes the H.264 samples. No codec in the wasm binary |
-| Video pixels, native | `openh264`, BSD | The standalone trainer and the native studio. Same samples as the wasm path |
+| Video pixels, wasm | WebCodecs through `web-sys` | The browser decodes the H.264 samples. No codec in the wasm binary. Not linked in this cut |
+| Video pixels, native | `openh264`, BSD, built from source | The standalone trainer and the native studio. The build does not download Cisco’s binary |
 | Held back | A small U-Net, also exported to ONNX and run with `ort` | Tried only when the forest loses the gate on the hard fixtures |
 | Left out | Fiji, ImageJ, Weka, OpenCV, ffmpeg | The first three are the Java stack. OpenCV and ffmpeg do not build for the wasm studio |
 
@@ -228,10 +260,10 @@ If the forest fails, train the U-Net on the same samples and the same gate. If t
 ### Order of work
 
 1. Kernel imagery. Done. `cargo test -p aprint-kernel` covers the visible tiles, the inverted training band, a hole that crosses a tile, `finish` at the end of the strip, the minimum length, `replace_all_holes` leaving events in place, and edge interpolation.
-2. `aprint-frames`. Demux a committed one-frame H.264 file on native and on wasm. Native decode checks the painted size. The wasm build parses the same bytes and does not call WebCodecs in `cargo test`. An ignored test decodes one frame of `valdo/video` when `APRINT_CONTRIBUTIONS` is set.
-3. `aprint-formats` reads and writes a three-tile `.bookimage`. A test asks for tile 1 and receives that JPEG only. An ignored test opens `bob/jevaisvalser.bookimage` from the contribution library.
-4. The book window paints those tiles under the holes ([F-73](#background-on-the-open-book), [F-74](#background-on-the-open-book)). Hit-testing and undo still apply to the book. Sample strokes and candidate holes go through `hole_rect_mm` and `hit_hole`. The HUD counts one shape per visible tile. This is checked in the window, with the display budgets in the display-performance skill.
+2. `aprint-frames`. In place for the native decoder. Opening a file reports the sample count before any picture is decoded. Native decode returns the painted size of the sample that was asked for. The wasm build parses the same container and does not call a decoder. An ignored test decodes one frame of `valdo/video` when `APRINT_CONTRIBUTIONS` is set. WebCodecs is the browser decoder when a wasm window needs pixels, and it is not linked yet.
+3. `aprint-formats` reads and writes a `.bookimage`. The writer can add one tile at a time and removes the file if the write does not finish. `aprint-scan` stitches three synthetic frames, writes them, and reads tile 1 back through that reader. An ignored test opens `bob/jevaisvalser.bookimage` from the contribution library.
+4. The book window paints the strip [F-78](#video-to-book-image) just wrote, under the track lanes and under the holes ([F-74](#background-on-the-open-book)). Tiles are decoded off the paint timer, and the HUD counts one shape per visible tile. Hit-testing and undo still apply to the book. A command that opens any `.bookimage` on a book the person already has is still [F-73](#background-on-the-open-book). Sample strokes and candidate holes go through `hole_rect_mm` and `hit_hole`.
 5. `aprint-recognize`, the standalone trainer. The grey-threshold player is in place: a terminal session retunes the cutoff on one picture, and `--once` prints a single result. The window `aprint-recognize-gui`, a binary of the studio crate, paints labels, fits a pixel network by backpropagation, and scores the loaded tiles. Synthetic fixtures with `--truth` and `--min-f1` are next, then the ignored contribution commands.
 6. The bake-off, outside the workspace crates. The gate is recorded here.
 7. `aprint-recognition`: threshold, the accepted model, disk unwrap, edge warp, and video frames fed through the same reader. Tests use the fixtures and do not open a window.
-8. The dock and the two wizards, plus opening a video as [F-77](#video). Validate is one undo step, events unchanged, and a candidate under the minimum stays out of the book.
+8. The dock and the two wizards. [F-78](#video-to-book-image) already writes the book image from the native studio. [F-77](#video) recognizes that strip. Validate is one undo step, events unchanged, and a candidate under the minimum stays out of the book.

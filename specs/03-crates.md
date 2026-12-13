@@ -24,12 +24,12 @@ aprint-punch          punch plan, G-code, CAD, serial
 aprint-mcp            rmcp server over the session
 ```
 
-Also later, same rule (own crate, default feature, registered by `aprint-app`):
+Also named here. `aprint-scan` and `aprint-frames` are workspace crates now. The native studio depends on them directly, and they are not features of `aprint-app`. The others stay later: own crate, default feature, registered by `aprint-app`.
 
 | Crate | Contents |
 |---|---|
-| `aprint-scan` | Acquire images, preview, merge a strip |
-| `aprint-frames` | MP4 demux (`mp4`) and H.264 frames. WebCodecs on wasm, `openh264` on native. Returns frames. Does not depend on the kernel |
+| `aprint-scan` | In place for a video: warp the capture window, average the overlap, and write the capture file. No egui. Camera capture and folder merge are still [F-53](functionnalities/machines.md) and [F-54](functionnalities/machines.md) |
+| `aprint-frames` | In place. MP4 demux (`mp4`) and, on native, H.264 through `openh264` built from source. Returns frames. Does not depend on the kernel. Wasm parses the container and does not decode. WebCodecs is the browser decoder and is not linked yet |
 | `aprint-recognition` | Disk unwrap, book-edge warp, threshold and the accepted hole model. Calls the kernel reader. `aprint-recognize` scores a strip in the terminal. `aprint-recognize-gui`, a binary of the studio crate, paints labels and fits a pixel network on those tiles. The strip image is kernel geometry plus a `.bookimage` reader in `aprint-formats`. See [Recognition](functionnalities/recognition.md) |
 | `aprint-pipeline` | The model editor, over functions that already exist |
 | `aprint-warehouse` | HTTP sync of the instrument folder |
@@ -52,7 +52,7 @@ Modules:
 | `check` | minimum length, minimum gap, overlap. Returns issues with a hole id and a time |
 | `command` | `Command` values the undo stack stores: add, remove, move, resize, paste, transpose, set tempo, merge overlaps |
 | `geom` | `Scale::time_to_mm`, `mm_to_time`, track axis from index. Punch and the canvas both call these |
-| `imagery` | `StripGeometry`, edge polylines, training samples, `ColumnReader`, `keep_long_enough`, `replace_all_holes`. Holes from the reader are the holes the editor already draws. No pixels, no files. See [Recognition](functionnalities/recognition.md) |
+| `imagery` | `StripGeometry`, edge polylines, `CaptureWindow`, training samples, `ColumnReader`, `keep_long_enough`, `replace_all_holes`. Holes from the reader are the holes the editor already draws. No pixels, no files. See [Recognition](functionnalities/recognition.md) |
 
 `TrackDef` is an enum:
 
@@ -142,7 +142,7 @@ These crates are not part of the first cut. The host registry is. When a crate i
 
 | Crate | Registers | Keeps out of the kernel |
 |---|---|---|
-| `aprint-script` | A console action and the four built-in commands | Lua, same engine as the model editor |
+| `aprint-script` | The `script` extension id and `aprint script file.lua book.xml`. The book dock lives in the studio and calls the pipeline. Files are `scripts/*.lua` in the instrument repository. See [Book scripts](07-book-scripts.md) | Lua, same engine as the model editor |
 | `aprint-search` | A search field on the welcome screen | Tantivy |
 | `aprint-punch` | A book command “prepare punch” and a standalone `perfo` binary | Plans, G-code, `serialport` |
 | `aprint-mcp` | Nothing visible. Starts when the flag is set | `rmcp`, `tokio`, HTTP |

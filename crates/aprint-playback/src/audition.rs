@@ -134,16 +134,18 @@ pub(crate) struct AuditionEngine {
 }
 
 enum EngineKind {
-    Fallback(Fallback),
-    Font {
-        synth: Synth,
-        held: Chord,
-        /// Frames left in the default noise burst, one slot per MIDI code.
-        /// Used when the drum preset has no sample for that code.
-        noise_left: [u32; 128],
-        noise_state: [u32; 128],
-        burst: u32,
-    },
+    Fallback(Box<Fallback>),
+    Font(Box<FontEngine>),
+}
+
+struct FontEngine {
+    synth: Synth,
+    held: Chord,
+    /// Frames left in the default noise burst, one slot per MIDI code.
+    /// Used when the drum preset has no sample for that code.
+    noise_left: [u32; 128],
+    noise_state: [u32; 128],
+    burst: u32,
 }
 
 struct Fallback {
@@ -166,15 +168,15 @@ impl AuditionEngine {
             sample_rate
         };
         let kind = if let Some(bytes) = soundfont {
-            EngineKind::Font {
+            EngineKind::Font(Box::new(FontEngine {
                 synth: open_synth(bytes, rate as f32, 0.4)?,
                 held: Chord::default(),
                 noise_left: [0; 128],
                 noise_state: [0; 128],
                 burst: (0.05 * f64::from(rate)) as u32,
-            }
+            }))
         } else {
-            EngineKind::Fallback(Fallback::new(rate))
+            EngineKind::Fallback(Box::new(Fallback::new(rate)))
         };
         Ok(Self { kind })
     }
@@ -182,16 +184,22 @@ impl AuditionEngine {
     pub(crate) fn render(&mut self, chord: Chord, stereo: &mut [f32]) {
         match &mut self.kind {
             EngineKind::Fallback(fallback) => fallback.render(chord, stereo),
-            EngineKind::Font {
-                synth,
-                held,
-                noise_left,
-                noise_state,
-                burst,
-            } => {
-                sync_font(synth, held, chord, noise_left, noise_state, *burst);
-                synth.render(stereo);
-                add_drum_noise(stereo, noise_left, noise_state, *burst);
+            EngineKind::Font(font) => {
+                sync_font(
+                    &mut font.synth,
+                    &mut font.held,
+                    chord,
+                    &mut font.noise_left,
+                    &mut font.noise_state,
+                    font.burst,
+                );
+                font.synth.render(stereo);
+                add_drum_noise(
+                    stereo,
+                    &mut font.noise_left,
+                    &mut font.noise_state,
+                    font.burst,
+                );
             }
         }
     }

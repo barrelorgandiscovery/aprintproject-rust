@@ -8,6 +8,8 @@ pub const SPACE_XS: i8 = 4;
 pub const SPACE_SM: i8 = 8;
 pub const SPACE_MD: i8 = 12;
 pub const SPACE_LG: i8 = 16;
+/// Largest step of the spacing scale. No panel uses it yet; the spacing test keeps it.
+#[cfg_attr(not(test), allow(dead_code))]
 pub const SPACE_XL: i8 = 24;
 
 /// Two form columns when the page is at least this wide.
@@ -66,6 +68,19 @@ pub fn visuals() -> egui::Visuals {
     // A scale form is not a table. Odd rows stay the panel color.
     visuals.grid.striped = false;
     visuals
+}
+
+/// Title strip of a floating window.
+///
+/// The body keeps [`apply`]'s window margin. The strip uses `SPACE_XS` above
+/// and below the title, so the bar stays short.
+pub fn title_frame(style: &egui::Style) -> egui::Frame {
+    egui::Frame::window(style).inner_margin(egui::Margin::symmetric(SPACE_MD, SPACE_XS))
+}
+
+/// A floating window with the short title strip.
+pub fn floating<'a>(title: impl egui::IntoAtoms<'a>, ctx: &egui::Context) -> egui::Window<'a> {
+    egui::Window::new(title).title_frame(title_frame(&ctx.global_style()))
 }
 
 pub fn apply(style: &mut egui::Style) {
@@ -131,5 +146,22 @@ mod tests {
         let mut style = egui::Style::default();
         apply(&mut style);
         assert_eq!(style.spacing.scroll.fade.strength, 0.0);
+    }
+
+    #[test]
+    fn title_bar_is_shorter_than_the_window_body() {
+        let mut style = egui::Style {
+            visuals: visuals(),
+            ..Default::default()
+        };
+        apply(&mut style);
+        let title = title_frame(&style);
+        let body = egui::Frame::window(&style);
+        assert_eq!(title.inner_margin.top, SPACE_XS);
+        assert_eq!(title.inner_margin.bottom, SPACE_XS);
+        assert_eq!(title.inner_margin.left, SPACE_MD);
+        assert_eq!(title.inner_margin.right, SPACE_MD);
+        assert!(title.inner_margin.top < body.inner_margin.top);
+        assert_eq!(title.fill, body.fill);
     }
 }

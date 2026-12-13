@@ -22,8 +22,9 @@ pub use command::{
     Edit,
 };
 pub use imagery::{
-    band_rows, keep_long_enough, replace_all_holes, track_band_percent, BandKind, ColumnReader,
-    EdgePoint, ImageryError, RangeInclusiveU32, Sample, SampleSet, StripEdges, StripGeometry,
+    band_rows, keep_long_enough, replace_all_holes, track_band_percent, BandKind, CaptureWindow,
+    ColumnReader, EdgePoint, ImageryError, RangeInclusiveU32, Sample, SampleSet, SourcePx,
+    StripEdges, StripGeometry, DEFAULT_FRAME_STEP, DEFAULT_OVERLAP_PX,
 };
 pub use instrument::Instrument;
 pub use midi::{midi_code, midi_label, MidiCode, MidiNameError};

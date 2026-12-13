@@ -1,4 +1,4 @@
-//! One eframe window: menu, transport, book canvas, and the instrument folder.
+//! One eframe window: menu, transport, book canvas, and the book panel.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -6,12 +6,12 @@ use web_time::Instant;
 
 use aprint_host::Host;
 use aprint_kernel::{
-    add_merged, check, cut_span, merge_overlaps, midi_label, scale_hole_times, shift_holes_from,
-    transpose_semitones, Constraint, Edit, Hole, HoleId, Issue, IssueKind, Mm, Scale, TimeUs,
-    TrackDef, TrackIndex,
+    add_merged, check, cut_span, merge_overlaps, replace_all_holes, scale_hole_times,
+    shift_holes_from, transpose_semitones, Book, Edit, Hole, HoleId, Issue, IssueKind, Mm, Scale,
+    TimeUs, TrackDef, TrackIndex,
 };
 use aprint_playback::{notes_at, soundbank, AudioPlayer, PresetMap, WavZone};
-use aprint_repository::{filter_by_name, InstalledInstrument, InstrumentSample, Library};
+use aprint_repository::{InstalledInstrument, InstrumentSample, Library};
 use eframe::egui;
 
 use crate::display_metrics::{as_count, frame_us_from_cpu, DisplayMetrics, DisplaySample};
@@ -278,11 +278,8 @@ struct StudioApp {
     library: Option<Library>,
     instruments: Vec<InstalledInstrument>,
     scales: Vec<Scale>,
-    name_filter: String,
     selected_instrument: Option<String>,
-    selected_scale: Option<String>,
     working_scale: Option<Scale>,
-    speed: f64,
     view: ViewTransform,
     /// One entry per open book, in the same order as the host documents.
     document_views: Vec<DocumentView>,
@@ -320,9 +317,18 @@ struct StudioApp {
     #[cfg(not(target_arch = "wasm32"))]
     model_tools: crate::model_tool::ModelTools,
     #[cfg(not(target_arch = "wasm32"))]
+    script_desk: crate::script_desk::ScriptDesk,
+    #[cfg(not(target_arch = "wasm32"))]
     recognition: Option<crate::recognition::TrainerApp>,
+    #[cfg(not(target_arch = "wasm32"))]
+    capture: Option<crate::capture::CaptureApp>,
+    /// Book-image tiles for the book that was just written from a video.
+    #[cfg(not(target_arch = "wasm32"))]
+    strip: Option<crate::capture::StripBackground>,
     status: String,
-    #[cfg(target_arch = "wasm32")]
+    /// A file chooser is open on a worker. A second chooser waits, so this
+    /// window can keep answering the compositor.
+    file_dialog: bool,
     files: crate::files::Port,
     display: DisplayMetrics,
     /// Previous frame CPU, excluding the vsync wait.
@@ -355,11 +361,8 @@ impl StudioApp {
             library: None,
             instruments: Vec::new(),
             scales: Vec::new(),
-            name_filter: String::new(),
             selected_instrument: None,
-            selected_scale: None,
             working_scale: None,
-            speed: 30.0,
             view: ViewTransform {
                 origin_x_mm: 0.0,
                 origin_y_mm: 0.0,
@@ -395,13 +398,19 @@ impl StudioApp {
             #[cfg(not(target_arch = "wasm32"))]
             model_tools: crate::model_tool::ModelTools::new(),
             #[cfg(not(target_arch = "wasm32"))]
+            script_desk: crate::script_desk::ScriptDesk::new(),
+            #[cfg(not(target_arch = "wasm32"))]
             recognition: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            capture: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            strip: None,
             status: if cfg!(target_arch = "wasm32") {
                 crate::i18n::t().welcome_web.into()
             } else {
                 crate::i18n::t().welcome_native.into()
             },
-            #[cfg(target_arch = "wasm32")]
+            file_dialog: false,
             files: crate::files::Port::new(),
             display: DisplayMetrics::default(),
             frame_us: None,
@@ -485,6 +494,23 @@ impl StudioApp {
         }
     }
 
+    /// A File-menu command that opens a chooser. It stays on screen, greyed,
+    /// while one chooser is already open.
+    fn file_chooser_command(
+        &self,
+        ui: &mut egui::Ui,
+        icon: char,
+        label: &str,
+        shortcut: Option<&egui::KeyboardShortcut>,
+    ) -> egui::Response {
+        let response = editor_ui::menu_command(ui, !self.file_dialog, icon, label, shortcut);
+        if self.file_dialog {
+            response.on_disabled_hover_text(crate::i18n::t().file_window_open)
+        } else {
+            response
+        }
+    }
+
     fn menus(&mut self, ui: &mut egui::Ui) {
         let text = crate::i18n::t();
         // Commands close the menu on click. View stays open so both color
@@ -510,40 +536,43 @@ impl StudioApp {
                         {
                             self.begin_new_book();
                         }
-                        if editor_ui::command_button(ui, icons::IMPORT, text.file_import_midi)
+                        if self
+                            .file_chooser_command(ui, icons::IMPORT, text.file_import_midi, None)
                             .clicked()
                         {
                             self.pending = Some(Pending::ImportMidi);
                         }
-                        if editor_ui::menu_command(
-                            ui,
-                            true,
-                            icons::BOOK,
-                            text.file_open_book,
-                            Some(&crate::accelerators::OPEN),
-                        )
-                        .clicked()
+                        if self
+                            .file_chooser_command(
+                                ui,
+                                icons::BOOK,
+                                text.file_open_book,
+                                Some(&crate::accelerators::OPEN),
+                            )
+                            .clicked()
                         {
                             self.pending = Some(Pending::OpenBook);
                         }
-                        if editor_ui::menu_command(
-                            ui,
-                            true,
-                            icons::SAVE,
-                            text.file_save,
-                            Some(&crate::accelerators::SAVE),
-                        )
-                        .clicked()
+                        if self
+                            .file_chooser_command(
+                                ui,
+                                icons::SAVE,
+                                text.file_save,
+                                Some(&crate::accelerators::SAVE),
+                            )
+                            .clicked()
                         {
                             self.pending = Some(Pending::Save);
                         }
-                        if editor_ui::command_button(ui, icons::SAVE_AS, text.file_save_2010)
+                        if self
+                            .file_chooser_command(ui, icons::SAVE_AS, text.file_save_2010, None)
                             .clicked()
                         {
                             self.pending = Some(Pending::Save2010);
                         }
                         ui.separator();
-                        if editor_ui::command_button(ui, icons::FOLDER, text.file_open_folder)
+                        if self
+                            .file_chooser_command(ui, icons::FOLDER, text.file_open_folder, None)
                             .clicked()
                         {
                             self.pending = Some(Pending::OpenFolder);
@@ -665,10 +694,20 @@ impl StudioApp {
                             self.model_tools.open_editor();
                         }
                         #[cfg(not(target_arch = "wasm32"))]
+                        if editor_ui::command_button(ui, icons::SCRIPTS, text.tools_scripts)
+                            .clicked()
+                        {
+                            self.script_desk.toggle();
+                        }
+                        #[cfg(not(target_arch = "wasm32"))]
                         if editor_ui::command_button(ui, icons::BOOK, text.tools_recognition)
                             .clicked()
                         {
                             self.open_recognition();
+                        }
+                        #[cfg(not(target_arch = "wasm32"))]
+                        if editor_ui::command_button(ui, icons::FILM, text.capture_menu).clicked() {
+                            self.open_capture();
                         }
                     });
                     egui::menu::MenuButton::new(text.menu_view)
@@ -726,213 +765,258 @@ impl StudioApp {
     fn transport(&mut self, ui: &mut egui::Ui) {
         let text = crate::i18n::t();
         let labels = crate::preferences::current();
-        ui.horizontal(|ui| {
-            let can_play = self.host.active_book().is_some();
-            if finish_command(
-                editor_ui::primary_command(
-                    ui,
-                    can_play,
-                    icons::PLAY,
-                    command_text(labels, text.play),
-                ),
-                labels,
-                text.play,
-            )
-            .clicked()
-            {
-                self.play();
-            }
-            let can_rewind = can_play && !self.playing;
-            let rewind = finish_command(
-                editor_ui::enabled_command(
-                    ui,
-                    can_rewind,
-                    icons::REWIND,
-                    command_text(labels, text.rewind),
-                ),
-                labels,
-                text.rewind,
-            );
-            let rewind = if self.playing {
-                rewind.on_hover_text(text.rewind_while_playing)
-            } else if !can_play {
-                rewind.on_hover_text(text.open_book_first)
-            } else {
-                rewind
-            };
-            if rewind.clicked() {
-                self.rewind();
-            }
-            if finish_command(
-                editor_ui::command_button(ui, icons::STOP, command_text(labels, text.stop)),
-                labels,
-                text.stop,
-            )
-            .clicked()
-            {
-                self.halt_audio();
-                self.status = text.stopped.into();
-            }
-            ui.separator();
-            if finish_tool(
-                editor_ui::tool_button(
-                    ui,
-                    self.tool == Tool::PlayAtTime,
-                    icons::AUDITION,
-                    tool_text(labels, text.play_at_time),
-                ),
-                labels,
-                text.play_at_time,
-                tool_hint(Tool::PlayAtTime),
-            )
-            .clicked()
-            {
-                self.tool = Tool::PlayAtTime;
-            }
-            ui.separator();
-            ui.monospace(format_minutes_seconds(self.shown_us()));
-            if self.playing {
-                ui.label(text.playing);
-            }
-            if let Some(title) = self.host.active_book().map(|book| book.title().to_string()) {
-                if !title.is_empty() {
+        let can_play = self.host.active_book().is_some();
+        let title = self
+            .host
+            .active_book()
+            .map(|book| book.title().to_string())
+            .filter(|title| !title.is_empty());
+        let shown = format_minutes_seconds(self.shown_us());
+        editor_ui::toolbar(ui, "transport", |bar| {
+            bar.group(|ui| {
+                if finish_command(
+                    editor_ui::primary_command(
+                        ui,
+                        can_play,
+                        icons::PLAY,
+                        command_text(labels, text.play),
+                    ),
+                    labels,
+                    text.play,
+                )
+                .clicked()
+                {
+                    self.play();
+                }
+                let can_rewind = can_play && !self.playing;
+                let rewind = finish_command(
+                    editor_ui::enabled_command(
+                        ui,
+                        can_rewind,
+                        icons::REWIND,
+                        command_text(labels, text.rewind),
+                    ),
+                    labels,
+                    text.rewind,
+                );
+                let rewind = if self.playing {
+                    rewind.on_hover_text(text.rewind_while_playing)
+                } else if !can_play {
+                    rewind.on_hover_text(text.open_book_first)
+                } else {
+                    rewind
+                };
+                if rewind.clicked() {
+                    self.rewind();
+                }
+                if finish_command(
+                    editor_ui::command_button(ui, icons::STOP, command_text(labels, text.stop)),
+                    labels,
+                    text.stop,
+                )
+                .clicked()
+                {
+                    self.halt_audio();
+                    self.status = text.stopped.into();
+                }
+            });
+            bar.group(|ui| {
+                if finish_tool(
+                    editor_ui::tool_button(
+                        ui,
+                        self.tool == Tool::PlayAtTime,
+                        icons::AUDITION,
+                        tool_text(labels, text.play_at_time),
+                    ),
+                    labels,
+                    text.play_at_time,
+                    tool_hint(Tool::PlayAtTime),
+                )
+                .clicked()
+                {
+                    self.tool = Tool::PlayAtTime;
+                }
+            });
+            bar.group(|ui| {
+                ui.monospace(&shown);
+                if self.playing {
+                    ui.label(text.playing);
+                }
+                if let Some(title) = &title {
                     ui.label(title);
                 }
-            }
+            });
         });
     }
 
-    fn run_pending(&mut self, ctx: &egui::Context) {
+    fn run_pending(&mut self, ctx: &egui::Context, frame: &eframe::Frame) {
         let Some(pending) = self.pending.take() else {
             return;
         };
+        if self.file_dialog {
+            self.status = crate::i18n::t().file_window_open.into();
+            return;
+        }
         match pending {
-            Pending::OpenBook => self.open_book_dialog(ctx),
-            Pending::Save => self.save(ctx, false),
-            Pending::Save2010 => self.save(ctx, true),
-            Pending::OpenFolder => self.open_folder_dialog(),
-            Pending::ImportMidi => self.import_midi_dialog(ctx),
+            Pending::OpenBook => self.open_book_dialog(ctx, frame),
+            Pending::Save => self.save(ctx, frame, false),
+            Pending::Save2010 => self.save(ctx, frame, true),
+            Pending::OpenFolder => self.open_folder_dialog(ctx, frame),
+            Pending::ImportMidi => self.import_midi_dialog(ctx, frame),
         }
     }
 
     fn toolbar(&mut self, ui: &mut egui::Ui) {
         let text = crate::i18n::t();
         let labels = crate::preferences::current();
-        ui.horizontal(|ui| {
-            for (tool, icon, label) in [
-                (Tool::Pan, icons::PAN, text.pan),
-                (Tool::Create, icons::CREATE, text.create),
-                (Tool::Punch, icons::PUNCH, text.punch),
-                (Tool::Select, icons::SELECT, text.select),
-                (Tool::Space, icons::SPACE, text.space),
-                (Tool::ScaleTimes, icons::STRETCH, text.scale_tool),
-            ] {
+        editor_ui::toolbar(ui, "book-tools", |bar| {
+            bar.group(|ui| {
+                for (tool, icon, label) in [
+                    (Tool::Pan, icons::PAN, text.pan),
+                    (Tool::Create, icons::CREATE, text.create),
+                    (Tool::Punch, icons::PUNCH, text.punch),
+                    (Tool::Select, icons::SELECT, text.select),
+                    (Tool::Space, icons::SPACE, text.space),
+                    (Tool::ScaleTimes, icons::STRETCH, text.scale_tool),
+                ] {
+                    if finish_tool(
+                        editor_ui::tool_button(
+                            ui,
+                            self.tool == tool,
+                            icon,
+                            tool_text(labels, label),
+                        ),
+                        labels,
+                        label,
+                        tool_hint(tool),
+                    )
+                    .clicked()
+                    {
+                        self.tool = tool;
+                    }
+                }
+            });
+            bar.group(|ui| {
                 if finish_tool(
-                    editor_ui::tool_button(ui, self.tool == tool, icon, tool_text(labels, label)),
+                    editor_ui::tool_button(
+                        ui,
+                        self.tool == Tool::ZoomBox,
+                        icons::ZOOM_BOX,
+                        tool_text(labels, text.zoom),
+                    ),
                     labels,
-                    label,
-                    tool_hint(tool),
+                    text.zoom,
+                    tool_hint(Tool::ZoomBox),
                 )
                 .clicked()
                 {
-                    self.tool = tool;
+                    self.tool = Tool::ZoomBox;
                 }
-            }
-            ui.separator();
-            if finish_tool(
-                editor_ui::tool_button(
-                    ui,
-                    self.tool == Tool::ZoomBox,
-                    icons::ZOOM_BOX,
-                    tool_text(labels, text.zoom),
-                ),
-                labels,
-                text.zoom,
-                tool_hint(Tool::ZoomBox),
-            )
-            .clicked()
-            {
-                self.tool = Tool::ZoomBox;
-            }
-            if finish_command(
-                editor_ui::command_button(ui, icons::ZOOM_IN, command_text(labels, text.zoom_in)),
-                labels,
-                text.zoom_in,
-            )
-            .clicked()
-            {
-                self.view.px_per_mm = (self.view.px_per_mm * 1.25).min(80.0);
-            }
-            if finish_command(
-                editor_ui::command_button(ui, icons::ZOOM_OUT, command_text(labels, text.zoom_out)),
-                labels,
-                text.zoom_out,
-            )
-            .clicked()
-            {
-                self.view.px_per_mm = (self.view.px_per_mm / 1.25).max(0.05);
-            }
-            if finish_command(
-                editor_ui::command_button(ui, icons::FIT, command_text(labels, text.view_fit)),
-                labels,
-                text.view_fit,
-            )
-            .clicked()
-            {
-                self.pending_view = PendingView::FitHeight;
-            }
-            ui.separator();
-            if show_accelerator(
-                finish_command(
+                if finish_command(
                     editor_ui::command_button(
                         ui,
-                        icons::UNDO,
-                        command_text(labels, text.edit_undo),
+                        icons::ZOOM_IN,
+                        command_text(labels, text.zoom_in),
                     ),
                     labels,
+                    text.zoom_in,
+                )
+                .clicked()
+                {
+                    self.view.px_per_mm = (self.view.px_per_mm * 1.25).min(80.0);
+                }
+                if finish_command(
+                    editor_ui::command_button(
+                        ui,
+                        icons::ZOOM_OUT,
+                        command_text(labels, text.zoom_out),
+                    ),
+                    labels,
+                    text.zoom_out,
+                )
+                .clicked()
+                {
+                    self.view.px_per_mm = (self.view.px_per_mm / 1.25).max(0.05);
+                }
+                if finish_command(
+                    editor_ui::command_button(ui, icons::FIT, command_text(labels, text.view_fit)),
+                    labels,
+                    text.view_fit,
+                )
+                .clicked()
+                {
+                    self.pending_view = PendingView::FitHeight;
+                }
+            });
+            bar.group(|ui| {
+                if show_accelerator(
+                    finish_command(
+                        editor_ui::command_button(
+                            ui,
+                            icons::UNDO,
+                            command_text(labels, text.edit_undo),
+                        ),
+                        labels,
+                        text.edit_undo,
+                    ),
                     text.edit_undo,
-                ),
-                text.edit_undo,
-                &crate::accelerators::UNDO,
-            )
-            .clicked()
-            {
-                self.undo();
-            }
-            if show_accelerator(
-                finish_command(
-                    editor_ui::command_button(
-                        ui,
-                        icons::REDO,
-                        command_text(labels, text.edit_redo),
+                    &crate::accelerators::UNDO,
+                )
+                .clicked()
+                {
+                    self.undo();
+                }
+                if show_accelerator(
+                    finish_command(
+                        editor_ui::command_button(
+                            ui,
+                            icons::REDO,
+                            command_text(labels, text.edit_redo),
+                        ),
+                        labels,
+                        text.edit_redo,
                     ),
-                    labels,
                     text.edit_redo,
-                ),
-                text.edit_redo,
-                &crate::accelerators::REDO,
-            )
-            .clicked()
-            {
-                self.redo();
-            }
-            if show_accelerator(
-                finish_command(
+                    &crate::accelerators::REDO,
+                )
+                .clicked()
+                {
+                    self.redo();
+                }
+                if show_accelerator(
+                    finish_command(
+                        editor_ui::command_button(
+                            ui,
+                            icons::CLEAR_SELECTION,
+                            command_text(labels, text.clear_selection),
+                        ),
+                        labels,
+                        text.clear_selection,
+                    ),
+                    text.clear_selection,
+                    &crate::accelerators::CLEAR_SELECTION,
+                )
+                .clicked()
+                {
+                    self.selection.clear();
+                }
+            });
+            #[cfg(not(target_arch = "wasm32"))]
+            bar.group(|ui| {
+                if finish_command(
                     editor_ui::command_button(
                         ui,
-                        icons::CLEAR_SELECTION,
-                        command_text(labels, text.clear_selection),
+                        icons::SCRIPTS,
+                        command_text(labels, text.tools_scripts),
                     ),
                     labels,
-                    text.clear_selection,
-                ),
-                text.clear_selection,
-                &crate::accelerators::CLEAR_SELECTION,
-            )
-            .clicked()
-            {
-                self.selection.clear();
-            }
+                    text.tools_scripts,
+                )
+                .clicked()
+                {
+                    self.script_desk.toggle();
+                }
+            });
         });
     }
 
@@ -942,7 +1026,7 @@ impl StudioApp {
         }
         let mut open = true;
         let text = crate::i18n::t();
-        egui::Window::new(text.preferences_title)
+        crate::theme::floating(text.preferences_title, ctx)
             .open(&mut open)
             .collapsible(false)
             .resizable(false)
@@ -1060,26 +1144,19 @@ impl StudioApp {
         self.restore_active_view();
     }
 
-    fn open_book_dialog(&mut self, ctx: &egui::Context) {
+    fn open_book_dialog(&mut self, ctx: &egui::Context, frame: &eframe::Frame) {
+        self.file_dialog = true;
         #[cfg(target_arch = "wasm32")]
         {
+            let _ = frame;
             crate::files::begin_open_book(ctx, self.files.sender());
         }
         #[cfg(not(target_arch = "wasm32"))]
-        {
-            let _ = ctx;
-            let Some(path) = rfd::FileDialog::new()
-                .set_title("Open book")
-                .add_filter("Book", &["book"])
-                .pick_file()
-            else {
-                return;
-            };
-            self.open_book_path(path);
-        }
+        crate::files::begin_open_book(ctx, frame, self.files.sender());
     }
 
-    /// Opens a book from a path. A missing or unreadable file stays in the status line.
+    /// Reads a book on this thread. Used while the window is being created,
+    /// before its event loop can paint. A book chosen later is read on a worker.
     #[cfg(not(target_arch = "wasm32"))]
     fn open_book_path(&mut self, path: PathBuf) {
         match std::fs::read(&path) {
@@ -1087,38 +1164,118 @@ impl StudioApp {
                 let name = path.display().to_string();
                 self.open_book_bytes(&name, &bytes, Some(path));
             }
-            Err(err) => self.status = format!("Could not open {}: {err}", path.display()),
+            Err(err) => {
+                self.status = crate::i18n::fill(
+                    crate::i18n::t().could_not_open,
+                    &[
+                        ("name", &path.display().to_string()),
+                        ("err", &err.to_string()),
+                    ],
+                );
+            }
         }
+    }
+
+    /// Reads a book the user already named, without blocking the event loop.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn queue_book(&self, ctx: &egui::Context, path: PathBuf) {
+        crate::files::begin_read_book(ctx, self.files.sender(), path);
     }
 
     fn open_book_bytes(&mut self, name: &str, bytes: &[u8], path: Option<PathBuf>) {
         let text = match std::str::from_utf8(bytes) {
             Ok(text) => text,
             Err(_) => {
-                self.status = format!("Could not open {name}: the file is not UTF-8");
+                self.status =
+                    crate::i18n::fill(crate::i18n::t().could_not_open_utf8, &[("name", name)]);
                 return;
             }
         };
         match aprint_formats::read_book(text) {
-            Ok(book) => {
-                self.halt_audio();
-                self.adopt_book_scale(&book);
-                self.open_document(book, path);
-                self.host.mark_saved();
-                self.selection.clear();
-                self.gesture = Gesture::None;
-                self.playhead_us = 0;
-                self.audition_holes.clear();
-                self.announce_book_instrument(crate::i18n::fill(
-                    crate::i18n::t().opened_book,
-                    &[("name", &name)],
-                ));
+            Ok(book) => self.adopt_opened_book(name, book, path),
+            Err(err) => {
+                self.status = crate::i18n::fill(
+                    crate::i18n::t().could_not_open,
+                    &[("name", name), ("err", &err.to_string())],
+                );
             }
-            Err(err) => self.status = format!("Could not open {name}: {err}"),
         }
     }
 
-    fn save(&mut self, ctx: &egui::Context, as_2010: bool) {
+    fn adopt_opened_book(&mut self, name: &str, book: aprint_kernel::Book, path: Option<PathBuf>) {
+        self.halt_audio();
+        self.adopt_book_scale(&book);
+        self.open_document(book, path);
+        self.host.mark_saved();
+        self.selection.clear();
+        self.gesture = Gesture::None;
+        self.playhead_us = 0;
+        self.audition_holes.clear();
+        self.announce_book_instrument(crate::i18n::fill(
+            crate::i18n::t().opened_book,
+            &[("name", name)],
+        ));
+    }
+
+    fn save(&mut self, ctx: &egui::Context, frame: &eframe::Frame, as_2010: bool) {
+        if self.host.active_book().is_none() {
+            self.status = crate::i18n::t().open_book_first.into();
+            return;
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = frame;
+            let xml = {
+                let book = self.host.active_book().expect("book");
+                let encoded = if as_2010 {
+                    aprint_formats::write_book_2010(book)
+                } else {
+                    aprint_formats::write_book(book)
+                };
+                match encoded {
+                    Ok(xml) => xml,
+                    Err(err) => {
+                        self.status = crate::i18n::fill(
+                            crate::i18n::t().could_not_encode,
+                            &[("err", &err.to_string())],
+                        );
+                        return;
+                    }
+                }
+            };
+            self.file_dialog = true;
+            crate::files::begin_save(
+                ctx,
+                self.files.sender(),
+                xml,
+                self.suggested_book_name(),
+                as_2010,
+            );
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            if !as_2010 {
+                if let Some(path) = self.host.active_path() {
+                    self.write_book_file(path.to_path_buf(), false);
+                    return;
+                }
+            }
+            self.file_dialog = true;
+            crate::files::begin_save_dialog(
+                ctx,
+                frame,
+                self.files.sender(),
+                self.suggested_book_name(),
+                as_2010,
+            );
+        }
+    }
+
+    /// Encodes and writes the active book, then marks that book saved.
+    /// The chooser that picked `path` has already returned.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn write_book_file(&mut self, path: PathBuf, as_2010: bool) {
+        let path = crate::files::ensure_book_extension(path);
         let xml = {
             let Some(book) = self.host.active_book() else {
                 self.status = crate::i18n::t().open_book_first.into();
@@ -1132,55 +1289,34 @@ impl StudioApp {
             match encoded {
                 Ok(xml) => xml,
                 Err(err) => {
-                    self.status = format!("Could not encode the book: {err}");
+                    self.status = crate::i18n::fill(
+                        crate::i18n::t().could_not_encode,
+                        &[("err", &err.to_string())],
+                    );
                     return;
                 }
             }
         };
-        #[cfg(target_arch = "wasm32")]
-        {
-            crate::files::begin_save(
-                ctx,
-                self.files.sender(),
-                xml,
-                self.suggested_book_name(),
-                as_2010,
-            );
-        }
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            let _ = ctx;
-            self.save_to_path(xml, as_2010);
-        }
-    }
-
-    #[cfg(not(target_arch = "wasm32"))]
-    fn save_to_path(&mut self, xml: String, as_2010: bool) {
-        let path = if as_2010 {
-            pick_save_path("Save as 2010")
-        } else if let Some(path) = self.host.active_path() {
-            Some(path.to_path_buf())
-        } else {
-            pick_save_path("Save book")
-        };
-        let Some(path) = path.map(ensure_book_extension) else {
-            return;
-        };
         match std::fs::write(&path, xml) {
             Ok(()) => {
-                self.host.set_active_path(Some(path.clone()));
+                let shown = path.display().to_string();
+                self.host.set_active_path(Some(path));
                 self.host.mark_saved();
                 self.status = if as_2010 {
-                    format!("Saved 2010 format to {}", path.display())
+                    crate::i18n::fill(crate::i18n::t().saved_2010, &[("path", &shown)])
                 } else {
-                    format!("Saved {}", path.display())
+                    crate::i18n::fill(crate::i18n::t().saved_path, &[("path", &shown)])
                 };
             }
-            Err(err) => self.status = format!("Could not save: {err}"),
+            Err(err) => {
+                self.status = crate::i18n::fill(
+                    crate::i18n::t().could_not_save,
+                    &[("err", &err.to_string())],
+                );
+            }
         }
     }
 
-    #[cfg(target_arch = "wasm32")]
     fn suggested_book_name(&self) -> String {
         let raw = self
             .host
@@ -1195,20 +1331,16 @@ impl StudioApp {
         }
     }
 
-    fn open_folder_dialog(&mut self) {
+    fn open_folder_dialog(&mut self, ctx: &egui::Context, frame: &eframe::Frame) {
         #[cfg(target_arch = "wasm32")]
         {
+            let _ = (ctx, frame);
             self.status = crate::i18n::t().folder_is_desktop.into();
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
-            let Some(path) = rfd::FileDialog::new()
-                .set_title("Instrument folder")
-                .pick_folder()
-            else {
-                return;
-            };
-            self.open_library(&path);
+            self.file_dialog = true;
+            crate::files::begin_open_folder(ctx, frame, self.files.sender());
         }
     }
 
@@ -1217,14 +1349,21 @@ impl StudioApp {
             Ok(library) => {
                 self.library = Some(library);
                 self.reload_library();
-                self.announce_book_instrument(format!(
-                    "Opened {} ({} instruments, {} scales).",
-                    path.display(),
-                    self.instruments.len(),
-                    self.scales.len()
+                self.announce_book_instrument(crate::i18n::fill(
+                    crate::i18n::t().opened_folder,
+                    &[
+                        ("path", &path.display().to_string()),
+                        ("instruments", &self.instruments.len().to_string()),
+                        ("scales", &self.scales.len().to_string()),
+                    ],
                 ));
             }
-            Err(err) => self.status = format!("Could not open folder: {err}"),
+            Err(err) => {
+                self.status = crate::i18n::fill(
+                    crate::i18n::t().could_not_open_folder,
+                    &[("err", &err.to_string())],
+                );
+            }
         }
     }
 
@@ -1267,9 +1406,7 @@ impl StudioApp {
     }
 
     fn adopt_book_scale(&mut self, book: &aprint_kernel::Book) {
-        self.speed = book.scale().speed_mm_s();
         self.working_scale = Some(book.scale().clone());
-        self.selected_scale = None;
     }
 
     fn play(&mut self) {
@@ -1695,70 +1832,10 @@ impl StudioApp {
             }
         };
         let label = installed.instrument.name.clone();
-        self.speed = installed.instrument.scale.speed_mm_s();
         self.working_scale = Some(installed.instrument.scale.clone());
         self.selected_instrument = Some(label.clone());
-        self.selected_scale = None;
         self.host.set_instrument(Some(installed.instrument));
         self.status = format!("Instrument {label}{font_note}");
-    }
-
-    fn choose_scale(&mut self, name: &str) {
-        let Some(scale) = self
-            .scales
-            .iter()
-            .find(|scale| scale.name() == name)
-            .cloned()
-        else {
-            return;
-        };
-        self.speed = scale.speed_mm_s();
-        self.working_scale = Some(scale);
-        self.selected_scale = Some(name.to_string());
-        self.selected_instrument = None;
-    }
-
-    fn show_book_scale(&mut self) {
-        let scale = {
-            let Some(book) = self.host.active_book() else {
-                self.status = crate::i18n::t().open_book_first.into();
-                return;
-            };
-            book.scale().clone()
-        };
-        self.speed = scale.speed_mm_s();
-        self.status = format!("Showing the book scale {}.", scale.name());
-        self.working_scale = Some(scale);
-        self.selected_scale = None;
-    }
-
-    fn save_working_scale(&mut self) {
-        let Some(scale) = self.working_scale.clone() else {
-            self.status = crate::i18n::t().select_scale_or_instrument.into();
-            return;
-        };
-        let rebuilt = match scale_with_speed(&scale, self.speed) {
-            Ok(scale) => scale,
-            Err(err) => {
-                self.status = format!("Could not build the scale: {err}");
-                return;
-            }
-        };
-        let written = {
-            let Some(library) = self.library.as_ref() else {
-                self.status = crate::i18n::t().open_folder_to_save.into();
-                return;
-            };
-            library.write_scale(&rebuilt)
-        };
-        match written {
-            Ok(path) => {
-                self.working_scale = Some(rebuilt);
-                self.status = format!("Saved scale {}", path.display());
-                self.reload_library();
-            }
-            Err(err) => self.status = format!("Could not save the scale: {err}"),
-        }
     }
 
     fn open_instrument_editor(&mut self) {
@@ -1795,6 +1872,137 @@ impl StudioApp {
             .find(|item| item.instrument.name == *name)?
             .bundle_path
             .clone()
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn script_dock(&mut self, ui: &mut egui::Ui) {
+        let book = self.host.active_book().cloned();
+        let mut selected: Vec<(HoleId, Hole)> = book
+            .as_ref()
+            .map(|book| {
+                self.selection
+                    .iter()
+                    .filter_map(|id| book.hole(*id).copied().map(|hole| (*id, hole)))
+                    .collect()
+            })
+            .unwrap_or_default();
+        selected.sort_by_key(|(id, hole)| (hole.track.0, hole.start.0, id.0));
+        let ids: Vec<HoleId> = selected.iter().map(|(id, _)| *id).collect();
+        let holes: Vec<Hole> = selected.into_iter().map(|(_, hole)| hole).collect();
+        let instruments: Vec<(String, Scale)> = self
+            .instruments
+            .iter()
+            .map(|item| (item.instrument.name.clone(), item.instrument.scale.clone()))
+            .collect();
+        let outcome = self.script_desk.show(
+            ui,
+            &crate::script_desk::ScriptInput {
+                library: self.library.as_ref(),
+                book: book.as_ref(),
+                selection: &holes,
+                selected_ids: &ids,
+                instrument: self.selected_instrument.as_deref(),
+                scales: &self.scales,
+                instruments: &instruments,
+                document: self.host.active_index(),
+            },
+        );
+        self.finish_script(outcome);
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn finish_script(&mut self, outcome: crate::script_desk::ScriptOutcome) {
+        if !outcome.apply {
+            if !outcome.status.is_empty() {
+                self.status = outcome.status;
+            }
+            return;
+        }
+        let same = outcome.document == self.host.active_index();
+        let mut applied = true;
+        if !same && !matches!(outcome.effect, aprint_pipeline::BookEffect::None) {
+            self.status = crate::i18n::t().script_book_changed.into();
+            applied = false;
+        } else if same {
+            applied = match &outcome.effect {
+                aprint_pipeline::BookEffect::None => {
+                    if !outcome.status.is_empty() {
+                        self.status = outcome.status.clone();
+                    }
+                    true
+                }
+                aprint_pipeline::BookEffect::ReplaceHoles(holes) => self.apply_script_holes(holes),
+                aprint_pipeline::BookEffect::ReplaceSelection(holes) => {
+                    self.apply_script_selection(&outcome.selection, holes)
+                }
+            };
+        }
+        if !applied {
+            return;
+        }
+        for (book, instrument) in outcome.opened {
+            let prefix = crate::i18n::fill(crate::i18n::t().opened_book, &[("name", &instrument)]);
+            self.open_generated_book(book, instrument, prefix);
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn apply_script_holes(&mut self, holes: &[Hole]) -> bool {
+        let edit = {
+            let Some(book) = self.host.active_book() else {
+                self.status = crate::i18n::t().open_book_first.into();
+                return false;
+            };
+            match replace_all_holes(book, holes) {
+                Ok(edit) => edit,
+                Err(err) => {
+                    self.status = crate::i18n::fill(
+                        crate::i18n::t().script_run_failed,
+                        &[("err", &err.to_string())],
+                    );
+                    return false;
+                }
+            }
+        };
+        let count = holes.len().to_string();
+        let message = crate::i18n::fill(crate::i18n::t().script_replaced, &[("count", &count)]);
+        if self.apply_edit(edit, &message) {
+            self.selection.clear();
+            self.audition_holes.clear();
+            true
+        } else {
+            false
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn apply_script_selection(&mut self, selected: &[HoleId], holes: &[Hole]) -> bool {
+        let staged = {
+            let Some(book) = self.host.active_book() else {
+                self.status = crate::i18n::t().open_book_first.into();
+                return false;
+            };
+            selection_edit(book, selected, holes)
+        };
+        match staged {
+            Ok((edit, ids)) => {
+                let count = ids.len().to_string();
+                let message =
+                    crate::i18n::fill(crate::i18n::t().script_replaced, &[("count", &count)]);
+                if self.apply_edit(edit, &message) {
+                    self.selection = ids.into_iter().collect();
+                    self.audition_holes.clear();
+                    true
+                } else {
+                    false
+                }
+            }
+            Err(err) => {
+                self.status =
+                    crate::i18n::fill(crate::i18n::t().script_run_failed, &[("err", &err)]);
+                false
+            }
+        }
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -1841,7 +2049,7 @@ impl StudioApp {
             .as_ref()
             .map(|app| app.title())
             .unwrap_or_default();
-        egui::Window::new(title)
+        crate::theme::floating(title, ctx)
             .default_size([1520.0, 980.0])
             .open(&mut open)
             .show(ctx, |ui| {
@@ -1858,6 +2066,90 @@ impl StudioApp {
             let instrument = book.meta().instrument_name.clone();
             let prefix = crate::i18n::fill(crate::i18n::t().recog_in_studio, &[("name", &title)]);
             self.open_generated_book(book, instrument, prefix);
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn open_capture(&mut self) {
+        if self.capture.is_some() {
+            return;
+        }
+        self.capture = Some(crate::capture::CaptureApp::open(self.capture_instruments()));
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn capture_instruments(&self) -> Vec<(String, aprint_kernel::Scale)> {
+        self.instruments
+            .iter()
+            .map(|item| (item.instrument.name.clone(), item.instrument.scale.clone()))
+            .collect()
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn capture_window(&mut self, ctx: &egui::Context) {
+        if self.capture.is_none() {
+            return;
+        }
+        let instruments = self.capture_instruments();
+        if let Some(app) = &mut self.capture {
+            app.set_instruments(instruments);
+        }
+        let mut open = true;
+        let title = self
+            .capture
+            .as_ref()
+            .map(|app| app.title())
+            .unwrap_or_default();
+        let screen = ctx.viewport_rect().size();
+        let size = [
+            (screen.x - 24.0).clamp(960.0, 1680.0),
+            (screen.y - 48.0).clamp(720.0, 1200.0),
+        ];
+        crate::theme::floating(title, ctx)
+            .id(egui::Id::unique("aprint-book-image"))
+            .default_size(size)
+            .min_height(640.0)
+            .open(&mut open)
+            .show(ctx, |ui| {
+                if let Some(app) = &mut self.capture {
+                    app.show(ui);
+                }
+            });
+        let written = self.capture.as_mut().and_then(|app| app.take_result());
+        if !open {
+            self.capture = None;
+        }
+        if let Some(result) = written {
+            let name = result.bookimage.display().to_string();
+            self.strip = Some(crate::capture::StripBackground::new(
+                result.book_path.clone(),
+                result.bookimage,
+                result.tile_px,
+                result.tile_count,
+            ));
+            self.queue_book(ctx, result.book_path);
+            self.pending_view = PendingView::FitHeight;
+            self.status = crate::i18n::fill(crate::i18n::t().capture_wrote, &[("name", &name)]);
+        }
+    }
+
+    /// Decodes at most one book-image tile that meets the view, outside the paint timer.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn prepare_strip(&mut self, ctx: &egui::Context, size: egui::Vec2) {
+        let matches = self
+            .strip
+            .as_ref()
+            .is_some_and(|strip| self.host.active_path() == Some(strip.book_path.as_path()));
+        if !matches {
+            return;
+        }
+        let width_mm = self
+            .host
+            .active_book()
+            .map(|book| book.scale().width().0)
+            .unwrap_or(0.0);
+        if let Some(strip) = &mut self.strip {
+            strip.prepare(ctx, self.view, size, width_mm);
         }
     }
 
@@ -1886,7 +2178,7 @@ impl StudioApp {
         let mut open = true;
         let mut outcome = None;
         let folder_open = self.library.is_some();
-        egui::Window::new(crate::i18n::t().new_book_title)
+        crate::theme::floating(crate::i18n::t().new_book_title, ctx)
             .id(egui::Id::unique("aprint-new-book"))
             .open(&mut open)
             .default_size([960.0, 720.0])
@@ -1897,6 +2189,7 @@ impl StudioApp {
             });
         match outcome {
             Some(crate::new_book::NewBookOutcome::Create(book)) => {
+                let book = *book;
                 let title = book.title().to_string();
                 let instrument = book.meta().instrument_name.clone();
                 let prefix = crate::i18n::fill(crate::i18n::t().created_book, &[("name", &title)]);
@@ -1924,9 +2217,7 @@ impl StudioApp {
         self.audition_holes.clear();
         self.choose_instrument(&instrument);
         if let Some(scale) = self.host.active_book().map(|book| book.scale().clone()) {
-            self.speed = scale.speed_mm_s();
             self.working_scale = Some(scale);
-            self.selected_scale = None;
         }
         self.announce_book_instrument(prefix);
     }
@@ -1937,7 +2228,7 @@ impl StudioApp {
         };
         let mut open = true;
         let title = editor.title();
-        egui::Window::new(title)
+        crate::theme::floating(title, ctx)
             .id(egui::Id::unique("aprint-instrument-editor"))
             .open(&mut open)
             .default_size([980.0, 680.0])
@@ -1975,15 +2266,16 @@ impl StudioApp {
         egui::ScrollArea::vertical()
             .auto_shrink([false; 2])
             .show(ui, |ui| {
+                let gap = f32::from(crate::theme::SPACE_LG);
                 self.issues_ui(ui);
-                ui.separator();
-                self.extensions_ui(ui);
-                ui.separator();
-                self.library_ui(ui);
-                ui.separator();
-                self.scale_ui(ui);
+                ui.add_space(gap);
+                self.book_facts_ui(ui);
+                if !self.selection.is_empty() {
+                    ui.add_space(gap);
+                    self.selection_ui(ui);
+                }
                 if self.color_by_pitch {
-                    ui.separator();
+                    ui.add_space(gap);
                     self.pitch_legend(ui);
                 }
             });
@@ -1992,187 +2284,181 @@ impl StudioApp {
     fn issues_ui(&mut self, ui: &mut egui::Ui) {
         let text = crate::i18n::t();
         let issues = self.host.active_book().map(check).unwrap_or_default();
-        egui::CollapsingHeader::new(crate::i18n::fill(
-            text.issues_header,
-            &[("n", &issues.len().to_string())],
-        ))
-        .default_open(true)
-        .show(ui, |ui| {
-            if issues.is_empty() {
-                ui.label(text.no_issues);
-                return;
-            }
+        let title = crate::i18n::fill(text.issues_header, &[("n", &issues.len().to_string())]);
+        if issues.is_empty() {
+            ui.strong(title);
+            return;
+        }
+        folding_section(ui, "book-issues", &title, text.issues_hint, |ui| {
             for issue in &issues {
-                if ui.button(issue_text(issue)).clicked() {
+                if ui.button(issue_name(issue)).clicked() {
                     self.scroll_to = issue.holes.first().copied();
                     self.selection = issue.holes.iter().copied().collect();
                 }
+                editor_ui::hint_line(ui, issue_help(issue));
             }
         });
     }
 
-    fn extensions_ui(&self, ui: &mut egui::Ui) {
-        let ids = self.host.extension_ids();
-        let commands = self.host.book_commands();
+    fn book_facts_ui(&self, ui: &mut egui::Ui) {
         let text = crate::i18n::t();
-        egui::CollapsingHeader::new(text.extensions)
-            .default_open(true)
-            .show(ui, |ui| {
-                if ids.is_empty() {
-                    ui.label(text.none_paren);
-                } else {
-                    for id in ids {
-                        ui.label(id);
-                    }
-                }
-                for command in commands {
-                    ui.label(format!("{} ({})", command.label, command.id));
-                }
-            });
+        let Some(summary) = self.book_summary() else {
+            folding_section(
+                ui,
+                "book-facts",
+                text.this_book,
+                text.open_book_first,
+                |_| {},
+            );
+            return;
+        };
+        let hearing = self.hearing_line();
+        folding_section(
+            ui,
+            "book-facts",
+            text.this_book,
+            text.this_book_hint,
+            |ui| {
+                fact_line(ui, text.scale_section, &summary.scale);
+                fact_line(ui, text.speed, &summary.speed);
+                fact_line(ui, text.length, &summary.length);
+                fact_line(ui, text.book_holes, &summary.holes);
+                fact_line(ui, text.book_instrument, &summary.instrument);
+                fact_line(ui, text.hearing, &hearing);
+            },
+        );
     }
 
-    fn library_ui(&mut self, ui: &mut egui::Ui) {
-        let text = crate::i18n::t();
-        egui::CollapsingHeader::new(text.instruments)
-            .default_open(true)
-            .show(ui, |ui| {
-                ui.label(text.filter);
-                ui.text_edit_singleline(&mut self.name_filter);
-                let filter = self.name_filter.clone();
-                let instrument_names: Vec<String> = filter_by_name(
-                    &self.instruments,
-                    |item| item.instrument.name.as_str(),
-                    &filter,
-                )
-                .into_iter()
-                .map(|item| item.instrument.name.clone())
-                .collect();
-                let scale_names: Vec<String> =
-                    filter_by_name(&self.scales, |scale| scale.name(), &filter)
-                        .into_iter()
-                        .map(|scale| scale.name().to_string())
-                        .collect();
-                let mut instrument_click = None;
-                let mut scale_click = None;
-                ui.label(text.instruments);
-                if instrument_names.is_empty() {
-                    ui.label(text.no_instruments);
-                }
-                if ui.button(text.edit_instrument).clicked() {
-                    self.open_instrument_editor();
-                }
-                for name in &instrument_names {
-                    let selected = self.selected_instrument.as_deref() == Some(name.as_str());
-                    if ui.selectable_label(selected, name).clicked() {
-                        instrument_click = Some(name.clone());
-                    }
-                }
-                ui.label(text.scales);
-                if scale_names.is_empty() {
-                    ui.label(text.no_scales);
-                }
-                for name in &scale_names {
-                    let selected = self.selected_scale.as_deref() == Some(name.as_str());
-                    if ui.selectable_label(selected, name).clicked() {
-                        scale_click = Some(name.clone());
-                    }
-                }
-                if let Some(name) = instrument_click {
-                    self.choose_instrument(&name);
-                }
-                if let Some(name) = scale_click {
-                    self.choose_scale(&name);
-                }
-            });
-        let processes = self
-            .library
-            .as_ref()
-            .and_then(|library| library.processes().ok())
-            .unwrap_or_default();
-        egui::CollapsingHeader::new(text.scripts_and_transformations).show(ui, |ui| {
-            if processes.is_empty() {
-                ui.label(text.none_in_repository);
-            }
-            for path in processes {
-                let name = path
-                    .file_name()
-                    .and_then(|name| name.to_str())
-                    .unwrap_or("script");
-                ui.label(name);
-            }
-        });
+    fn book_summary(&self) -> Option<BookSummary> {
+        let book = self.host.active_book()?;
+        let scale = book.scale();
+        let metres = scale.time_to_mm(book.length_us()).0 / 1000.0;
+        let named = book.meta().instrument_name.trim();
+        let instrument = if named.is_empty() {
+            crate::i18n::t().state_not_set.to_string()
+        } else {
+            named.to_string()
+        };
+        Some(BookSummary {
+            scale: scale.name().to_string(),
+            speed: format!("{:.1} mm/s", scale.speed_mm_s()),
+            length: format!("{metres:.2} m"),
+            holes: book.hole_count().to_string(),
+            instrument,
+        })
     }
 
-    fn scale_ui(&mut self, ui: &mut egui::Ui) {
+    /// What Play will use. A loaded bank that differs from the file, or a book
+    /// that cannot be heard, is written out on this line.
+    fn hearing_line(&self) -> String {
         let text = crate::i18n::t();
-        egui::CollapsingHeader::new(text.scale_section)
-            .default_open(true)
-            .show(ui, |ui| {
-                if ui.button(text.show_book_scale).clicked() {
-                    self.show_book_scale();
-                }
-                ui.horizontal(|ui| {
-                    ui.label(text.speed);
-                    ui.add(
-                        egui::DragValue::new(&mut self.speed)
-                            .speed(0.1)
-                            .range(0.01..=2_000.0)
-                            .suffix(" mm/s"),
+        let file_name = self.preferred_instrument_name();
+        if let Some(hearing) = &self.instrument_for {
+            if self.soundfont.is_none() {
+                return crate::i18n::fill(text.no_playable_samples, &[("label", hearing)]);
+            }
+            if let Some(file) = &file_name {
+                if file != hearing {
+                    return crate::i18n::fill(
+                        text.hearing_other,
+                        &[("hearing", hearing), ("file", file)],
                     );
-                    if ui.button(text.save_scale).clicked() {
-                        self.save_working_scale();
+                }
+            }
+            return hearing.clone();
+        }
+        let Some(file) = file_name else {
+            return text.book_stays_silent.to_string();
+        };
+        if self.library.is_none() {
+            return text.open_folder_to_hear.to_string();
+        }
+        let present = self
+            .instruments
+            .iter()
+            .any(|item| item.instrument.name == file);
+        if !present {
+            return crate::i18n::fill(text.no_instrument_named, &[("name", &file)]);
+        }
+        file
+    }
+
+    fn selection_ui(&self, ui: &mut egui::Ui) {
+        let text = crate::i18n::t();
+        let count = self.selection.len();
+        folding_section(
+            ui,
+            "book-selection",
+            text.selection_section,
+            text.selection_hint,
+            |ui| {
+                if count == 1 {
+                    if let Some(detail) = self.selected_hole_detail() {
+                        ui.label(crate::i18n::fill(
+                            text.create_track,
+                            &[
+                                ("index", detail.index.as_str()),
+                                ("definition", detail.definition.as_str()),
+                            ],
+                        ));
+                        fact_line(ui, text.length, &format!("{} mm", detail.length_mm));
+                        return;
                     }
-                });
-                let Some(scale) = self.working_scale.clone() else {
-                    ui.label(text.select_instrument_or_scale);
+                    ui.label(text.selection_one);
                     return;
-                };
-                ui.label(scale.name());
-                ui.monospace(format!(
-                    "{:>4}  {:<16}  midi",
-                    text.column_track, text.column_kind
+                }
+                ui.label(crate::i18n::fill(
+                    text.selected_holes_sentence,
+                    &[("n", &count.to_string())],
                 ));
-                for (index, track) in scale.tracks().iter().enumerate() {
-                    ui.monospace(format!(
-                        "{:>4}  {:<16}  {}",
-                        index,
-                        track_kind(track),
-                        track_midi_label(track)
-                    ));
-                }
-                ui.label(text.pipe_stops);
-                if scale.pipe_stops().is_empty() {
-                    ui.label(text.none_word);
-                }
-                for group in scale.pipe_stops() {
-                    let stops: Vec<&str> =
-                        group.stops.iter().map(|stop| stop.name.as_str()).collect();
-                    ui.label(format!("{}: {}", group.name, stops.join(", ")));
-                }
-                ui.label(text.constraints);
-                if scale.constraints().is_empty() {
-                    ui.label(text.none_word);
-                }
-                for constraint in scale.constraints() {
-                    ui.label(constraint_label(constraint));
-                }
-            });
+            },
+        );
+    }
+
+    fn selected_hole_detail(&self) -> Option<SelectedHole> {
+        let id = self.selection.iter().next().copied()?;
+        let book = self.host.active_book()?;
+        let hole = book.hole(id).copied()?;
+        let scale = book.scale();
+        let definition = scale
+            .tracks()
+            .get(hole.track.0 as usize)
+            .map(track_definition)
+            .unwrap_or_default();
+        Some(SelectedHole {
+            index: hole.track.0.to_string(),
+            definition,
+            length_mm: format_mm(scale.time_to_mm(hole.length).0),
+        })
     }
 
     fn pitch_legend(&self, ui: &mut egui::Ui) {
         let text = crate::i18n::t();
-        ui.label(text.color_by_pitch_title);
-        ui.horizontal_wrapped(|ui| {
-            for pitch in 0..12u8 {
-                let (red, green, blue) = pitch_rgb(pitch);
-                let (rect, _) =
-                    ui.allocate_exact_size(egui::vec2(12.0, 12.0), egui::Sense::hover());
-                ui.painter()
-                    .rect_filled(rect, 2.0, egui::Color32::from_rgb(red, green, blue));
-                ui.label(pitch_class_name(pitch));
-            }
-        });
-        ui.label(text.colors_stay_out);
+        folding_section(
+            ui,
+            "book-pitch",
+            text.color_by_pitch_title,
+            text.colors_are_overlay,
+            |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = f32::from(crate::theme::SPACE_SM);
+                    for pitch in 0..12u8 {
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = f32::from(crate::theme::SPACE_XS);
+                            let (red, green, blue) = pitch_rgb(pitch);
+                            let (rect, _) = ui
+                                .allocate_exact_size(egui::vec2(12.0, 12.0), egui::Sense::hover());
+                            ui.painter().rect_filled(
+                                rect,
+                                2.0,
+                                egui::Color32::from_rgb(red, green, blue),
+                            );
+                            ui.label(pitch_class_name(pitch));
+                        });
+                    }
+                });
+            },
+        );
     }
 
     fn transpose_window(&mut self, ctx: &egui::Context) {
@@ -2181,7 +2467,7 @@ impl StudioApp {
         }
         let mut open = true;
         let text = crate::i18n::t();
-        egui::Window::new(text.transpose_title)
+        crate::theme::floating(text.transpose_title, ctx)
             .open(&mut open)
             .collapsible(false)
             .resizable(false)
@@ -2210,7 +2496,7 @@ impl StudioApp {
         }
         let mut open = true;
         let text = crate::i18n::t();
-        egui::Window::new(text.dialog_import_midi)
+        crate::theme::floating(text.dialog_import_midi, ctx)
             .open(&mut open)
             .collapsible(false)
             .resizable(false)
@@ -2302,6 +2588,8 @@ impl StudioApp {
             self.scroll_hole_into_view(id, f64::from(book_size.y));
         }
         self.handle_pointer(ui, &response, book_origin, book_size);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.prepare_strip(ui.ctx(), book_size);
         let started = Instant::now();
         let mut load = self.paint_book(&painter, book_origin, book_size);
         load.shapes = load.shapes.saturating_add(self.draw_ruler(&painter, rect));
@@ -2586,7 +2874,7 @@ impl StudioApp {
             Tool::Select => self.commit_select(x0, y0, x1, y1, shift),
             Tool::Space => self.commit_space(x0, x1),
             Tool::ScaleTimes => self.commit_scale(x0, x1),
-            Tool::ZoomBox => self.apply_zoom_box(x0, y0, x1, y1, shift, view_w_px, view_h_px),
+            Tool::ZoomBox => self.apply_zoom_box((x0, y0, x1, y1), shift, (view_w_px, view_h_px)),
             Tool::Pan | Tool::Punch | Tool::PlayAtTime => {}
         }
     }
@@ -2602,29 +2890,16 @@ impl StudioApp {
         let Some((x_mm, y_mm)) = self.book_mm(pos, origin) else {
             return;
         };
-        self.apply_zoom_box(x_mm, y_mm, x_mm, y_mm, shift, view_w_px, view_h_px);
+        self.apply_zoom_box((x_mm, y_mm, x_mm, y_mm), shift, (view_w_px, view_h_px));
     }
 
     fn apply_zoom_box(
         &mut self,
-        x0: f64,
-        y0: f64,
-        x1: f64,
-        y1: f64,
+        corners_mm: (f64, f64, f64, f64),
         zoom_out: bool,
-        view_w_px: f64,
-        view_h_px: f64,
+        view_px: (f64, f64),
     ) {
-        zoom_box(
-            &mut self.view,
-            x0,
-            y0,
-            x1,
-            y1,
-            view_w_px,
-            view_h_px,
-            zoom_out,
-        );
+        zoom_box(&mut self.view, corners_mm, view_px, zoom_out);
         self.status = if zoom_out {
             crate::i18n::t().zoomed_out.into()
         } else {
@@ -2890,7 +3165,7 @@ impl StudioApp {
                 picked.push(id);
             }
         }
-        drop(book);
+        let _ = book;
         if !shift {
             self.selection.clear();
         }
@@ -2905,7 +3180,7 @@ impl StudioApp {
         };
         let from = book.scale().mm_to_time(Mm(x0));
         let delta_us = book.scale().mm_to_time(Mm(x1)).0 - from.0;
-        drop(book);
+        let _ = book;
         self.commit_book_edit("Shifted the book.", "No hole moved.", |book| {
             shift_holes_from(book, from, delta_us).map_err(|err| err.to_string())
         });
@@ -2951,30 +3226,15 @@ impl StudioApp {
         }
     }
 
-    fn import_midi_dialog(&mut self, ctx: &egui::Context) {
+    fn import_midi_dialog(&mut self, ctx: &egui::Context, frame: &eframe::Frame) {
+        self.file_dialog = true;
         #[cfg(target_arch = "wasm32")]
         {
+            let _ = frame;
             crate::files::begin_import_midi(ctx, self.files.sender());
         }
         #[cfg(not(target_arch = "wasm32"))]
-        {
-            let _ = ctx;
-            let Some(path) = rfd::FileDialog::new()
-                .set_title("Import MIDI")
-                .add_filter("MIDI", &["mid", "midi", "kar"])
-                .pick_file()
-            else {
-                return;
-            };
-            match std::fs::read(&path) {
-                Ok(bytes) => {
-                    self.import_name = path.display().to_string();
-                    self.import_bytes = Some(bytes);
-                    self.import_open = true;
-                }
-                Err(err) => self.status = format!("Could not read {}: {err}", path.display()),
-            }
-        }
+        crate::files::begin_import_midi(ctx, frame, self.files.sender());
     }
 
     fn paint_book(
@@ -2985,6 +3245,14 @@ impl StudioApp {
     ) -> PaintLoad {
         let book_rect = egui::Rect::from_min_size(origin, size);
         let painter = painter.with_clip_rect(book_rect);
+        #[cfg(not(target_arch = "wasm32"))]
+        let strip_tiles = self
+            .strip
+            .as_ref()
+            .filter(|strip| self.host.active_path() == Some(strip.book_path.as_path()))
+            .map(|strip| strip.tile_count);
+        #[cfg(target_arch = "wasm32")]
+        let strip_tiles: Option<u32> = None;
         let Some(book) = self.host.active_book() else {
             return PaintLoad::default();
         };
@@ -2995,6 +3263,12 @@ impl StudioApp {
             length_mm = 100.0;
         }
         let width_mm = scale.width().0;
+        if let Some(tiles) = strip_tiles {
+            let strip_mm = f64::from(tiles) * width_mm;
+            if strip_mm > length_mm {
+                length_mm = strip_mm;
+            }
+        }
         let ppp = painter.pixels_per_point();
         stroke_rect(
             &painter,
@@ -3008,6 +3282,13 @@ impl StudioApp {
         shapes = shapes.saturating_add(2);
         let (x0, y0) = self.view.screen_to_mm(0.0, 0.0);
         let (x1, y1) = self.view.screen_to_mm(f64::from(size.x), f64::from(size.y));
+        #[cfg(not(target_arch = "wasm32"))]
+        if strip_tiles.is_some() {
+            if let Some(strip) = &self.strip {
+                shapes = shapes
+                    .saturating_add(strip.paint(&painter, self.view, origin, width_mm, x0, x1));
+            }
+        }
         // The lane is the perforation, not the pitch. Card stays visible between
         // lanes, so tracks in one pipe stop do not merge into a single field.
         for (index, track) in scale.tracks().iter().enumerate() {
@@ -3022,10 +3303,7 @@ impl StudioApp {
             let lane = punch_rect(
                 &self.view,
                 origin,
-                0.0,
-                axis - track_w / 2.0,
-                length_mm,
-                track_w,
+                (0.0, axis - track_w / 2.0, length_mm, track_w),
                 scale.intertrack().0,
                 ppp,
             );
@@ -3077,10 +3355,7 @@ impl StudioApp {
             let screen = punch_rect(
                 &self.view,
                 origin,
-                rect_mm.x_mm,
-                rect_mm.y_mm,
-                rect_mm.w_mm,
-                rect_mm.h_mm,
+                (rect_mm.x_mm, rect_mm.y_mm, rect_mm.w_mm, rect_mm.h_mm),
                 scale.intertrack().0,
                 ppp,
             );
@@ -3104,8 +3379,13 @@ impl StudioApp {
             shapes = shapes.saturating_add(1);
         }
         shapes = shapes.saturating_add(stroked);
-        shapes = shapes
-            .saturating_add(self.draw_reference_edge(&painter, origin, scale, x0, x1, y0, y1, ppp));
+        shapes = shapes.saturating_add(self.draw_reference_edge(
+            &painter,
+            origin,
+            scale,
+            (x0, x1, y0, y1),
+            ppp,
+        ));
         if self.tool == Tool::Punch {
             if let Some((x_mm, y_mm)) = self.punch_hover {
                 shapes = shapes.saturating_add(
@@ -3123,9 +3403,14 @@ impl StudioApp {
         } = self.gesture
         {
             if self.tool == Tool::Create {
-                shapes = shapes.saturating_add(
-                    self.paint_create_preview(&painter, origin, scale, x0, y0, x1, secondary, ppp),
-                );
+                shapes = shapes.saturating_add(self.paint_create_preview(
+                    &painter,
+                    origin,
+                    scale,
+                    (x0, y0, x1),
+                    secondary,
+                    ppp,
+                ));
             } else {
                 let rect = screen_rect(
                     &self.view,
@@ -3161,12 +3446,10 @@ impl StudioApp {
         painter: &egui::Painter,
         origin: egui::Pos2,
         scale: &Scale,
-        x0: f64,
-        x1: f64,
-        y0: f64,
-        y1: f64,
+        bounds_mm: (f64, f64, f64, f64),
         pixels_per_point: f32,
     ) -> u32 {
+        let (x0, x1, y0, y1) = bounds_mm;
         if !self.show_reference_edge {
             return 0;
         }
@@ -3214,22 +3497,18 @@ impl StudioApp {
         painter: &egui::Painter,
         origin: egui::Pos2,
         scale: &Scale,
-        x0: f64,
-        y0: f64,
-        x1: f64,
+        stroke_mm: (f64, f64, f64),
         cut: bool,
         pixels_per_point: f32,
     ) -> u32 {
+        let (x0, y0, x1) = stroke_mm;
         let Some(span) = track_span(scale, x0, y0, x1, !cut) else {
             return 0;
         };
         let rect = punch_rect(
             &self.view,
             origin,
-            span.x_mm,
-            span.y_mm,
-            span.w_mm,
-            span.h_mm,
+            (span.x_mm, span.y_mm, span.w_mm, span.h_mm),
             scale.intertrack().0,
             pixels_per_point,
         );
@@ -3279,10 +3558,7 @@ impl StudioApp {
         let rect = punch_rect(
             &self.view,
             origin,
-            ghost.x_mm,
-            ghost.y_mm,
-            ghost.w_mm,
-            ghost.h_mm,
+            (ghost.x_mm, ghost.y_mm, ghost.w_mm, ghost.h_mm),
             scale.intertrack().0,
             pixels_per_point,
         );
@@ -3381,6 +3657,16 @@ impl eframe::App for StudioApp {
         egui::Panel::bottom("status").show(ui, |ui| {
             ui.label(&self.status);
         });
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.script_desk.is_open() {
+            let tall = self.script_desk.shows_source();
+            egui::Panel::bottom("book-scripts")
+                .resizable(true)
+                .default_size(if tall { 560.0 } else { 280.0 })
+                .min_size(if tall { 520.0 } else { 220.0 })
+                .max_size(960.0)
+                .show(ui, |ui| self.script_dock(ui));
+        }
         egui::Panel::right("side")
             .resizable(true)
             .min_size(260.0)
@@ -3396,8 +3682,10 @@ impl eframe::App for StudioApp {
         self.model_editor_windows(&ctx);
         #[cfg(not(target_arch = "wasm32"))]
         self.recognition_window(&ctx);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.capture_window(&ctx);
         self.shortcuts(&ctx);
-        self.run_pending(&ctx);
+        self.run_pending(&ctx, frame);
         self.poll_files();
         self.sync_playback(&ctx);
     }
@@ -3405,39 +3693,61 @@ impl eframe::App for StudioApp {
 
 impl StudioApp {
     fn poll_files(&mut self) {
-        #[cfg(target_arch = "wasm32")]
         while let Some(msg) = self.files.try_recv() {
+            if msg.closes_chooser() {
+                self.file_dialog = false;
+            }
             match msg {
-                crate::files::Msg::Book { name, bytes } => {
+                crate::files::Msg::BookBytes {
+                    name, bytes, path, ..
+                } => {
                     let label = if name.is_empty() {
                         "book".to_string()
                     } else {
                         name.clone()
                     };
-                    let path = if name.is_empty() {
-                        None
-                    } else {
-                        Some(PathBuf::from(name))
-                    };
+                    let path = path.or_else(|| {
+                        if name.is_empty() {
+                            None
+                        } else {
+                            Some(PathBuf::from(name))
+                        }
+                    });
                     self.open_book_bytes(&label, &bytes, path);
                 }
-                crate::files::Msg::Midi { name, bytes } => {
+                #[cfg(not(target_arch = "wasm32"))]
+                crate::files::Msg::BookReady {
+                    name, book, path, ..
+                } => self.adopt_opened_book(&name, book, path),
+                crate::files::Msg::Midi { name, bytes, .. } => {
                     self.import_name = if name.is_empty() { "MIDI".into() } else { name };
                     self.import_bytes = Some(bytes);
                     self.import_open = true;
                 }
-                crate::files::Msg::Saved { name, as_2010 } => {
-                    if !name.is_empty() {
+                crate::files::Msg::Saved {
+                    name,
+                    path,
+                    as_2010,
+                    ..
+                } => {
+                    if let Some(path) = path {
+                        self.host.set_active_path(Some(path));
+                    } else if !name.is_empty() {
                         self.host.set_active_path(Some(PathBuf::from(&name)));
                     }
                     self.host.mark_saved();
                     self.status = if as_2010 {
-                        format!("Saved 2010 format to {name}")
+                        crate::i18n::fill(crate::i18n::t().saved_2010, &[("path", &name)])
                     } else {
-                        format!("Saved {name}")
+                        crate::i18n::fill(crate::i18n::t().saved_path, &[("path", &name)])
                     };
                 }
-                crate::files::Msg::Failed(message) => self.status = message,
+                #[cfg(not(target_arch = "wasm32"))]
+                crate::files::Msg::SaveTo { path, as_2010 } => self.write_book_file(path, as_2010),
+                #[cfg(not(target_arch = "wasm32"))]
+                crate::files::Msg::Folder(path) => self.open_library(&path),
+                crate::files::Msg::Failed { message, .. } => self.status = message,
+                crate::files::Msg::Dismissed => {}
             }
         }
     }
@@ -3446,7 +3756,7 @@ impl StudioApp {
         let dropped = ctx.input(|input| input.raw.dropped_files.clone());
         for file in dropped {
             #[cfg(not(target_arch = "wasm32"))]
-            self.open_book_path(file.path().to_path_buf());
+            self.queue_book(ctx, file.path().to_path_buf());
             #[cfg(target_arch = "wasm32")]
             {
                 let name = file
@@ -3490,69 +3800,66 @@ fn wheel_points(ui: &egui::Ui) -> f32 {
     })
 }
 
-#[cfg(not(target_arch = "wasm32"))]
-fn pick_save_path(title: &str) -> Option<PathBuf> {
-    rfd::FileDialog::new()
-        .set_title(title)
-        .add_filter("Book", &["book"])
-        .set_file_name("untitled.book")
-        .save_file()
+struct BookSummary {
+    scale: String,
+    speed: String,
+    length: String,
+    holes: String,
+    instrument: String,
 }
 
-/// Books are XML on disk, with the `.book` extension used by APrint Studio.
-#[cfg(not(target_arch = "wasm32"))]
-fn ensure_book_extension(path: PathBuf) -> PathBuf {
-    match path.extension().and_then(|ext| ext.to_str()) {
-        Some(ext) if ext.eq_ignore_ascii_case("book") => path,
-        _ => {
-            let mut name = path.into_os_string();
-            name.push(".book");
-            PathBuf::from(name)
-        }
-    }
+struct SelectedHole {
+    index: String,
+    definition: String,
+    length_mm: String,
 }
 
-fn scale_with_speed(scale: &Scale, speed_mm_s: f64) -> Result<Scale, aprint_kernel::ScaleError> {
-    scale.to_builder().speed_mm_s(speed_mm_s).build()
+/// A book-panel section. The title stays visible; the hint and the body fold.
+fn folding_section(
+    ui: &mut egui::Ui,
+    id: &str,
+    title: &str,
+    hint: &str,
+    body: impl FnOnce(&mut egui::Ui),
+) {
+    editor_ui::fill_frame(ui, |ui| {
+        egui::CollapsingHeader::new(egui::RichText::new(title).strong())
+            .id_salt(id)
+            .default_open(true)
+            .show(ui, |ui| {
+                if !hint.is_empty() {
+                    editor_ui::hint_line(ui, hint);
+                }
+                ui.add_space(f32::from(crate::theme::SPACE_SM));
+                body(ui);
+            });
+    });
 }
 
-fn track_kind(track: &TrackDef) -> &'static str {
+fn fact_line(ui: &mut egui::Ui, label: &str, value: &str) {
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = f32::from(crate::theme::SPACE_XS);
+        ui.label(egui::RichText::new(label).strong());
+        ui.label(value);
+    });
+}
+
+fn issue_name(issue: &Issue) -> &'static str {
     let text = crate::i18n::t();
-    match track {
-        TrackDef::Silent => text.kind_silent,
-        TrackDef::Note { .. } => text.kind_note_lower,
-        TrackDef::Percussion { .. } => text.kind_percussion_lower,
-        TrackDef::RegisterStart { .. } => text.kind_register_start,
-        TrackDef::RegisterReset { .. } => text.kind_register_reset,
+    match issue.kind {
+        IssueKind::HoleTooSmall => text.issue_hole_short,
+        IssueKind::InterleaveTooShort => text.issue_gap_short,
+        IssueKind::OverlappingHole => text.issue_overlap,
     }
 }
 
-fn track_midi_label(track: &TrackDef) -> String {
-    match track {
-        TrackDef::Note { midi, .. } | TrackDef::Percussion { midi, .. } => {
-            midi_label(i32::from(*midi))
-        }
-        TrackDef::Silent | TrackDef::RegisterStart { .. } | TrackDef::RegisterReset { .. } => {
-            "—".into()
-        }
+fn issue_help(issue: &Issue) -> &'static str {
+    let text = crate::i18n::t();
+    match issue.kind {
+        IssueKind::HoleTooSmall => text.issue_hole_help,
+        IssueKind::InterleaveTooShort => text.issue_gap_help,
+        IssueKind::OverlappingHole => text.issue_overlap_help,
     }
-}
-
-fn constraint_label(constraint: &Constraint) -> String {
-    match constraint {
-        Constraint::MinimumHoleLength(mm) => format!("minimum hole length {mm}"),
-        Constraint::MinimumInterHoleLength(mm) => format!("minimum gap {mm}"),
-    }
-}
-
-fn issue_text(issue: &Issue) -> String {
-    let kind = match issue.kind {
-        IssueKind::HoleTooSmall => "Hole too short",
-        IssueKind::InterleaveTooShort => "Gap too short",
-        IssueKind::OverlappingHole => "Overlap",
-    };
-    let ids: Vec<String> = issue.holes.iter().map(ToString::to_string).collect();
-    format!("{kind}: {}", ids.join(", "))
 }
 
 /// Ivory card. The gap between perforation lanes stays this color.
@@ -3765,6 +4072,45 @@ fn playback_start_us(playhead_us: i64, length_us: i64) -> i64 {
     }
 }
 
+fn selection_edit(
+    book: &Book,
+    selected: &[HoleId],
+    kept: &[Hole],
+) -> Result<(Edit, Vec<HoleId>), String> {
+    if selected.is_empty() {
+        return Err("the selection is empty".into());
+    }
+    let mut removed = Vec::new();
+    for id in selected {
+        let hole = book.hole(*id).ok_or_else(|| format!("missing hole {id}"))?;
+        removed.push((*id, *hole));
+    }
+    let mut next = book
+        .holes()
+        .iter()
+        .map(|(id, _)| id.0)
+        .max()
+        .unwrap_or(0)
+        .saturating_add(1);
+    let mut ids = Vec::new();
+    let mut added = Vec::new();
+    for hole in kept {
+        let id = HoleId(next);
+        next = next.saturating_add(1);
+        ids.push(id);
+        added.push((id, *hole));
+    }
+    Ok((
+        Edit::Batch {
+            edits: vec![
+                Edit::RemoveHoles { holes: removed },
+                Edit::AddHoles { holes: added },
+            ],
+        },
+        ids,
+    ))
+}
+
 fn finish_command(
     response: egui::Response,
     labels: crate::preferences::Preferences,
@@ -3879,9 +4225,131 @@ fn screen_rect(
     )
 }
 
+/// Inner body of a selected punch. `None` when the punch is too small for a rim,
+/// in which case the whole punch is [`HOLE_SELECTED`].
+fn selection_inner(rect: egui::Rect) -> Option<egui::Rect> {
+    let inner = pixel_cover(rect).shrink(SELECTION_RIM);
+    if inner.width() >= 1.0 && inner.height() >= 1.0 {
+        Some(inner)
+    } else {
+        None
+    }
+}
+
+/// Selected punches are a dark rim and a bright body, both in the fill mesh.
+///
+/// A stroke submitted before that mesh is covered by the punch, which is why a
+/// selection outline on top of the ink never showed.
+fn add_hole_fill(mesh: &mut egui::Mesh, rect: egui::Rect, selected: bool, base: egui::Color32) {
+    let rect = pixel_cover(rect);
+    if !selected {
+        mesh.add_colored_rect(rect, base);
+        return;
+    }
+    if let Some(inner) = selection_inner(rect) {
+        mesh.add_colored_rect(rect, HOLE_SELECTED_EDGE);
+        mesh.add_colored_rect(inner, HOLE_SELECTED);
+    } else {
+        mesh.add_colored_rect(rect, HOLE_SELECTED);
+    }
+}
+
+/// Sub-pixel holes still cover a pixel, without a separate stroke shape.
+fn pixel_cover(rect: egui::Rect) -> egui::Rect {
+    let width = rect.width().max(1.0);
+    let height = rect.height().max(1.0);
+    egui::Rect::from_center_size(rect.center(), egui::vec2(width, height))
+}
+
+fn stroke_rect(
+    painter: &egui::Painter,
+    rect: egui::Rect,
+    fill: egui::Color32,
+    stroke: egui::Stroke,
+) {
+    painter.rect_filled(rect, 0.0, fill);
+    painter.rect_stroke(rect, 0.0, stroke, egui::StrokeKind::Inside);
+}
+
+fn positive_ppp(value: f32) -> f32 {
+    if value.is_finite() && value > 0.0 {
+        value
+    } else {
+        1.0
+    }
+}
+
+/// Perforation on the pixel grid. When the scale leaves card between tracks,
+/// each edge steps in by one physical pixel so snapping cannot close that gap.
+fn punch_rect(
+    view: &ViewTransform,
+    origin: egui::Pos2,
+    mm: (f64, f64, f64, f64),
+    intertrack_mm: f64,
+    pixels_per_point: f32,
+) -> egui::Rect {
+    let (x_mm, y_mm, w_mm, h_mm) = mm;
+    let mut rect = snap_rect(
+        screen_rect(view, origin, x_mm, y_mm, w_mm, h_mm),
+        pixels_per_point,
+    );
+    let ppp = positive_ppp(pixels_per_point);
+    let px = 1.0 / ppp;
+    if intertrack_mm > h_mm && rect.height() > px * 3.0 {
+        rect.min.y += px;
+        rect.max.y = (rect.max.y - px).max(rect.min.y + px);
+    }
+    if rect.height() < 1.0 {
+        rect = pixel_cover(rect);
+    }
+    rect
+}
+
+/// Round a rectangle onto the pixel grid so lane edges and punches stay sharp.
+fn snap_rect(rect: egui::Rect, pixels_per_point: f32) -> egui::Rect {
+    let ppp = positive_ppp(pixels_per_point);
+    let snap = |value: f32| (value * ppp).round() / ppp;
+    egui::Rect::from_min_max(
+        egui::pos2(snap(rect.min.x), snap(rect.min.y)),
+        egui::pos2(snap(rect.max.x), snap(rect.max.y)),
+    )
+}
+
+fn snap_px(value: f32, pixels_per_point: f32) -> f32 {
+    let ppp = positive_ppp(pixels_per_point);
+    (value * ppp).round() / ppp
+}
+
+/// One physical pixel on the track axis, kept inside the lane.
+fn axis_rule(lane: egui::Rect, pixels_per_point: f32) -> egui::Rect {
+    let ppp = positive_ppp(pixels_per_point);
+    let px = 1.0 / ppp;
+    let mid = (lane.min.y + lane.max.y) * 0.5;
+    let y = ((mid * ppp).floor() / ppp).clamp(lane.min.y, (lane.max.y - px).max(lane.min.y));
+    egui::Rect::from_min_size(egui::pos2(lane.min.x, y), egui::vec2(lane.width(), px))
+}
+
+/// One physical pixel in the card gap where the pipe stop changes.
+fn section_rule(
+    view: &ViewTransform,
+    origin: egui::Pos2,
+    y_mm: f64,
+    length_mm: f64,
+    pixels_per_point: f32,
+) -> egui::Rect {
+    let span = screen_rect(view, origin, 0.0, y_mm, length_mm, 0.0);
+    let ppp = positive_ppp(pixels_per_point);
+    let px = 1.0 / ppp;
+    let y = (span.min.y * ppp).round() / ppp;
+    let x0 = (span.min.x * ppp).round() / ppp;
+    let x1 = (span.max.x * ppp).round() / ppp;
+    egui::Rect::from_min_max(egui::pos2(x0, y), egui::pos2(x1.max(x0 + px), y + px))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{ensure_book_extension, StudioApp};
+    use super::StudioApp;
+    use crate::files::ensure_book_extension;
     use aprint_host::Host;
     use aprint_kernel::{Book, Mm, ScaleBuilder, TrackDef};
     use std::path::PathBuf;
@@ -4092,8 +4560,8 @@ mod tests {
             px_per_mm: 4.0,
         };
         let origin = eframe::egui::Pos2::ZERO;
-        let first = super::punch_rect(&view, origin, 0.0, 7.0, 100.0, 3.0, 3.5, 1.0);
-        let second = super::punch_rect(&view, origin, 0.0, 10.5, 100.0, 3.0, 3.5, 1.0);
+        let first = super::punch_rect(&view, origin, (0.0, 7.0, 100.0, 3.0), 3.5, 1.0);
+        let second = super::punch_rect(&view, origin, (0.0, 10.5, 100.0, 3.0), 3.5, 1.0);
         assert!(
             second.min.y - first.max.y >= 1.0,
             "gap {}",
@@ -4105,8 +4573,8 @@ mod tests {
             origin_y_mm: 0.0,
             px_per_mm: 2.0,
         };
-        let upper = super::punch_rect(&tight, origin, 0.0, 7.0, 40.0, 3.0, 3.2, 1.0);
-        let lower = super::punch_rect(&tight, origin, 0.0, 10.2, 40.0, 3.0, 3.2, 1.0);
+        let upper = super::punch_rect(&tight, origin, (0.0, 7.0, 40.0, 3.0), 3.2, 1.0);
+        let lower = super::punch_rect(&tight, origin, (0.0, 10.2, 40.0, 3.0), 3.2, 1.0);
         assert!(
             lower.min.y - upper.max.y >= 1.0,
             "tight gap {}",
@@ -4218,127 +4686,4 @@ mod tests {
     fn channel_luma(color: eframe::egui::Color32) -> u16 {
         u16::from(color.r()) * 3 + u16::from(color.g()) * 6 + u16::from(color.b())
     }
-}
-
-/// Inner body of a selected punch. `None` when the punch is too small for a rim,
-/// in which case the whole punch is [`HOLE_SELECTED`].
-fn selection_inner(rect: egui::Rect) -> Option<egui::Rect> {
-    let inner = pixel_cover(rect).shrink(SELECTION_RIM);
-    if inner.width() >= 1.0 && inner.height() >= 1.0 {
-        Some(inner)
-    } else {
-        None
-    }
-}
-
-/// Selected punches are a dark rim and a bright body, both in the fill mesh.
-///
-/// A stroke submitted before that mesh is covered by the punch, which is why a
-/// selection outline on top of the ink never showed.
-fn add_hole_fill(mesh: &mut egui::Mesh, rect: egui::Rect, selected: bool, base: egui::Color32) {
-    let rect = pixel_cover(rect);
-    if !selected {
-        mesh.add_colored_rect(rect, base);
-        return;
-    }
-    if let Some(inner) = selection_inner(rect) {
-        mesh.add_colored_rect(rect, HOLE_SELECTED_EDGE);
-        mesh.add_colored_rect(inner, HOLE_SELECTED);
-    } else {
-        mesh.add_colored_rect(rect, HOLE_SELECTED);
-    }
-}
-
-/// Sub-pixel holes still cover a pixel, without a separate stroke shape.
-fn pixel_cover(rect: egui::Rect) -> egui::Rect {
-    let width = rect.width().max(1.0);
-    let height = rect.height().max(1.0);
-    egui::Rect::from_center_size(rect.center(), egui::vec2(width, height))
-}
-
-fn stroke_rect(
-    painter: &egui::Painter,
-    rect: egui::Rect,
-    fill: egui::Color32,
-    stroke: egui::Stroke,
-) {
-    painter.rect_filled(rect, 0.0, fill);
-    painter.rect_stroke(rect, 0.0, stroke, egui::StrokeKind::Inside);
-}
-
-fn positive_ppp(value: f32) -> f32 {
-    if value.is_finite() && value > 0.0 {
-        value
-    } else {
-        1.0
-    }
-}
-
-/// Perforation on the pixel grid. When the scale leaves card between tracks,
-/// each edge steps in by one physical pixel so snapping cannot close that gap.
-fn punch_rect(
-    view: &ViewTransform,
-    origin: egui::Pos2,
-    x_mm: f64,
-    y_mm: f64,
-    w_mm: f64,
-    h_mm: f64,
-    intertrack_mm: f64,
-    pixels_per_point: f32,
-) -> egui::Rect {
-    let mut rect = snap_rect(
-        screen_rect(view, origin, x_mm, y_mm, w_mm, h_mm),
-        pixels_per_point,
-    );
-    let ppp = positive_ppp(pixels_per_point);
-    let px = 1.0 / ppp;
-    if intertrack_mm > h_mm && rect.height() > px * 3.0 {
-        rect.min.y += px;
-        rect.max.y = (rect.max.y - px).max(rect.min.y + px);
-    }
-    if rect.height() < 1.0 {
-        rect = pixel_cover(rect);
-    }
-    rect
-}
-
-/// Round a rectangle onto the pixel grid so lane edges and punches stay sharp.
-fn snap_rect(rect: egui::Rect, pixels_per_point: f32) -> egui::Rect {
-    let ppp = positive_ppp(pixels_per_point);
-    let snap = |value: f32| (value * ppp).round() / ppp;
-    egui::Rect::from_min_max(
-        egui::pos2(snap(rect.min.x), snap(rect.min.y)),
-        egui::pos2(snap(rect.max.x), snap(rect.max.y)),
-    )
-}
-
-fn snap_px(value: f32, pixels_per_point: f32) -> f32 {
-    let ppp = positive_ppp(pixels_per_point);
-    (value * ppp).round() / ppp
-}
-
-/// One physical pixel on the track axis, kept inside the lane.
-fn axis_rule(lane: egui::Rect, pixels_per_point: f32) -> egui::Rect {
-    let ppp = positive_ppp(pixels_per_point);
-    let px = 1.0 / ppp;
-    let mid = (lane.min.y + lane.max.y) * 0.5;
-    let y = ((mid * ppp).floor() / ppp).clamp(lane.min.y, (lane.max.y - px).max(lane.min.y));
-    egui::Rect::from_min_size(egui::pos2(lane.min.x, y), egui::vec2(lane.width(), px))
-}
-
-/// One physical pixel in the card gap where the pipe stop changes.
-fn section_rule(
-    view: &ViewTransform,
-    origin: egui::Pos2,
-    y_mm: f64,
-    length_mm: f64,
-    pixels_per_point: f32,
-) -> egui::Rect {
-    let span = screen_rect(view, origin, 0.0, y_mm, length_mm, 0.0);
-    let ppp = positive_ppp(pixels_per_point);
-    let px = 1.0 / ppp;
-    let y = (span.min.y * ppp).round() / ppp;
-    let x0 = (span.min.x * ppp).round() / ppp;
-    let x1 = (span.max.x * ppp).round() / ppp;
-    egui::Rect::from_min_max(egui::pos2(x0, y), egui::pos2(x1.max(x0 + px), y + px))
 }

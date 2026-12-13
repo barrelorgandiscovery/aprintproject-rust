@@ -130,9 +130,7 @@ fn encode(name: &str, zones: &[Mapped]) -> Vec<u8> {
         };
         placed.push((start, end, loop_start, loop_end));
     }
-    for _ in 0..46 {
-        pcm.push(0);
-    }
+    pcm.resize(pcm.len() + 46, 0);
     let pcm_end = pcm.len() as u32;
     let mut sample_bytes = Vec::with_capacity(pcm.len() * 2);
     for sample in &pcm {
@@ -144,16 +142,29 @@ fn encode(name: &str, zones: &[Mapped]) -> Vec<u8> {
         let (start, end, loop_start, loop_end) = placed[index];
         push_shdr(
             &mut shdr,
-            &format!("s{index}"),
-            start,
-            end,
-            loop_start,
-            loop_end,
-            zone.sample_rate,
-            zone.root,
+            Shdr {
+                name: &format!("s{index}"),
+                start,
+                end,
+                loop_start,
+                loop_end,
+                sample_rate: zone.sample_rate,
+                pitch: zone.root,
+            },
         );
     }
-    push_shdr(&mut shdr, "EOS", pcm_end, pcm_end, 0, 0, 0, 0);
+    push_shdr(
+        &mut shdr,
+        Shdr {
+            name: "EOS",
+            start: pcm_end,
+            end: pcm_end,
+            loop_start: 0,
+            loop_end: 0,
+            sample_rate: 0,
+            pitch: 0,
+        },
+    );
 
     let mut igen = Vec::new();
     let mut ibag = Vec::new();
@@ -316,21 +327,28 @@ fn push_inst(out: &mut Vec<u8>, name: &str, bag: u16) {
     out.extend_from_slice(&bag.to_le_bytes());
 }
 
-fn push_shdr(
-    out: &mut Vec<u8>,
-    name: &str,
+struct Shdr<'a> {
+    name: &'a str,
     start: u32,
     end: u32,
     loop_start: u32,
     loop_end: u32,
     sample_rate: u32,
     pitch: u8,
-) {
-    push_name(out, name);
-    for value in [start, end, loop_start, loop_end, sample_rate] {
+}
+
+fn push_shdr(out: &mut Vec<u8>, header: Shdr<'_>) {
+    push_name(out, header.name);
+    for value in [
+        header.start,
+        header.end,
+        header.loop_start,
+        header.loop_end,
+        header.sample_rate,
+    ] {
         out.extend_from_slice(&value.to_le_bytes());
     }
-    out.push(pitch);
+    out.push(header.pitch);
     out.push(0);
     out.extend_from_slice(&0u16.to_le_bytes());
     out.extend_from_slice(&1u16.to_le_bytes());

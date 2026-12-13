@@ -6,12 +6,16 @@
 
 #![forbid(unsafe_code)]
 
+mod bookimage;
 mod bookxml;
 mod error;
 mod gamme;
 mod midi;
 mod scale_build;
 
+pub use bookimage::{
+    bookimage_tile_count, read_bookimage_tile, write_bookimage, BookImageWriter, BookTile,
+};
 pub use bookxml::{read_book, write_book, write_book_2010};
 pub use error::FormatError;
 pub use gamme::{read_gamme, write_gamme};
