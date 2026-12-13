@@ -175,6 +175,60 @@ catalog! {
     file_open_folder: { en: "Open instrument folder…", fr: "Ouvrir un dossier d'instruments…", nl: "Instrumentmap openen…", de: "Instrumentordner öffnen…" }
     file_restore_scales: { en: "Restore shipped scales", fr: "Restaurer les gammes fournies", nl: "Meegeleverde schalen herstellen", de: "Mitgelieferte Skalen wiederherstellen" }
     file_preferences: { en: "Preferences…", fr: "Préférences…", nl: "Voorkeuren…", de: "Einstellungen…" }
+    file_export_wav: { en: "Export WAV…", fr: "Exporter en WAV…", nl: "WAV exporteren…", de: "WAV exportieren…" }
+    file_export_ogg: { en: "Export Ogg…", fr: "Exporter en Ogg…", nl: "Ogg exporteren…", de: "Ogg exportieren…" }
+    file_export_movie: { en: "Export movie…", fr: "Exporter un film…", nl: "Film exporteren…", de: "Film exportieren…" }
+    file_export_movie_hover: { en: "A film of the book scrolling while it plays. An MP4 is AV1 and Opus. A MOV is JPEG frames and uncompressed sound.", fr: "Un film du carton d'orgue qui défile pendant qu'il joue. Un MP4 est de l'AV1 et de l'Opus. Un MOV est des images JPEG et un son non compressé.", nl: "Een film van het boek dat voorbijschuift terwijl het speelt. Een MP4 is AV1 en Opus. Een MOV is JPEG-beelden en ongecomprimeerd geluid.", de: "Ein Film des Buchs, das vorbeiläuft, während es spielt. Eine MP4 ist AV1 und Opus. Eine MOV ist JPEG-Bilder und unkomprimierter Ton." }
+    file_export_pdf: { en: "Export PDF…", fr: "Exporter en PDF…", nl: "PDF exporteren…", de: "PDF exportieren…" }
+    file_export_pdf_hover: { en: "The printed book, one page per slice, at 100%, so the sheet can be punched.", fr: "Le carton d'orgue imprimé, une page par tranche, à 100 %, pour pouvoir perforer la feuille.", nl: "Het gedrukte boek, één pagina per stuk, op 100%, zodat het vel geponst kan worden.", de: "Das gedruckte Buch, eine Seite pro Abschnitt, bei 100 %, damit der Bogen gestanzt werden kann." }
+    dialog_export_wav: { en: "Export WAV", fr: "Exporter en WAV", nl: "WAV exporteren", de: "WAV exportieren" }
+    dialog_export_ogg: { en: "Export Ogg", fr: "Exporter en Ogg", nl: "Ogg exporteren", de: "Ogg exportieren" }
+    dialog_export_movie: { en: "Export movie", fr: "Exporter un film", nl: "Film exporteren", de: "Film exportieren" }
+    dialog_export_pdf: { en: "Export PDF", fr: "Exporter en PDF", nl: "PDF exporteren", de: "PDF exportieren" }
+    filter_ogg: { en: "Ogg", fr: "Ogg", nl: "Ogg", de: "Ogg" }
+    filter_mp4: { en: "MP4", fr: "MP4", nl: "MP4", de: "MP4" }
+    filter_mov: { en: "MOV", fr: "MOV", nl: "MOV", de: "MOV" }
+    filter_pdf: { en: "PDF", fr: "PDF", nl: "PDF", de: "PDF" }
+    exporting: { en: "Exporting…", fr: "Export…", nl: "Exporteren…", de: "Exportieren…" }
+    export_percent: { en: "{n}%", fr: "{n} %", nl: "{n}%", de: "{n} %" }
+    export_cancel: { en: "Cancel", fr: "Annuler", nl: "Annuleren", de: "Abbrechen" }
+    export_cancel_hover: { en: "Stop this export before the file is written.", fr: "Arrêter cet export avant d'écrire le fichier.", nl: "Stop deze export voordat het bestand wordt geschreven.", de: "Diesen Export stoppen, bevor die Datei geschrieben wird." }
+    export_cancel_pending: { en: "Stopping after the current frame.", fr: "Arrêt après l'image en cours.", nl: "Stoppen na het huidige beeld.", de: "Stopp nach dem aktuellen Bild." }
+    export_cancelling: { en: "Cancelling…", fr: "Annulation…", nl: "Annuleren…", de: "Wird abgebrochen…" }
+    export_cancelled: { en: "Export cancelled.", fr: "Export annulé.", nl: "Export geannuleerd.", de: "Export abgebrochen." }
+    exported_path: { en: "Exported {path}.", fr: "Exporté : {path}.", nl: "Geëxporteerd: {path}.", de: "Exportiert: {path}." }
+    could_not_export: { en: "Could not export: {err}", fr: "Impossible d'exporter : {err}", nl: "Kan niet exporteren: {err}", de: "Konnte nicht exportieren: {err}" }
+    movie_title: { en: "Export movie", fr: "Exporter un film", nl: "Film exporteren", de: "Film exportieren" }
+    movie_picture: { en: "Picture", fr: "Image", nl: "Beeld", de: "Bild" }
+    movie_picture_hint: { en: "Width and height, in pixels. An MP4 needs even numbers. The film runs for the book, then 3 seconds.", fr: "Largeur et hauteur, en pixels. Un MP4 demande des nombres pairs. Le film dure le carton d'orgue, puis 3 secondes.", nl: "Breedte en hoogte, in pixels. Een MP4 vraagt even getallen. De film duurt het boek, en daarna 3 seconden.", de: "Breite und Höhe, in Pixeln. Eine MP4 braucht gerade Zahlen. Der Film dauert das Buch, und danach 3 Sekunden." }
+    movie_width: { en: "Width", fr: "Largeur", nl: "Breedte", de: "Breite" }
+    movie_height: { en: "Height", fr: "Hauteur", nl: "Hoogte", de: "Höhe" }
+    movie_layers: { en: "Layers", fr: "Calques", nl: "Lagen", de: "Ebenen" }
+    movie_layers_hint: { en: "What is drawn on the book.", fr: "Ce qui est dessiné sur le carton d'orgue.", nl: "Wat op het boek wordt getekend.", de: "Was auf dem Buch gezeichnet wird." }
+    layer_ruler: { en: "Time ruler", fr: "Règle de temps", nl: "Tijdliniaal", de: "Zeitlineal" }
+    layer_tracks: { en: "Track lines", fr: "Lignes de piste", nl: "Spoorlijnen", de: "Spurlinien" }
+    layer_stops: { en: "Pipe-stop colors", fr: "Couleurs de jeu", nl: "Registerkleuren", de: "Registerfarben" }
+    layer_markers: { en: "Markers", fr: "Marqueurs", nl: "Markeringen", de: "Markierungen" }
+    layer_barlines: { en: "Barlines", fr: "Barres de mesure", nl: "Maatstrepen", de: "Taktstriche" }
+    layer_tempo: { en: "Tempo", fr: "Tempo", nl: "Tempo", de: "Tempo" }
+    layer_registration: { en: "Registration", fr: "Registration", nl: "Registratie", de: "Registrierung" }
+    layer_errors: { en: "Errors", fr: "Erreurs", nl: "Fouten", de: "Fehler" }
+    export_button: { en: "Export", fr: "Exporter", nl: "Exporteren", de: "Exportieren" }
+    pdf_title: { en: "Export PDF", fr: "Exporter en PDF", nl: "PDF exporteren", de: "PDF exportieren" }
+    pdf_page: { en: "Page", fr: "Page", nl: "Pagina", de: "Seite" }
+    pdf_page_hint: { en: "One page is one slice of the book, at 100%, continuing where the previous page stopped. The sheet can be punched.", fr: "Une page est une tranche du carton d'orgue, à 100 %, qui reprend là où la page précédente s'arrête. La feuille peut être perforée.", nl: "Een pagina is een stuk van het boek, op 100%, en gaat verder waar de vorige pagina stopte. Het vel kan geponst worden.", de: "Eine Seite ist ein Abschnitt des Buchs, bei 100 %, und setzt dort fort, wo die vorige Seite aufhörte. Der Bogen kann gestanzt werden." }
+    pdf_paper: { en: "Paper", fr: "Papier", nl: "Papier", de: "Papier" }
+    pdf_orientation: { en: "Orientation", fr: "Orientation", nl: "Afdrukstand", de: "Ausrichtung" }
+    pdf_portrait: { en: "Portrait", fr: "Portrait", nl: "Staand", de: "Hochformat" }
+    pdf_landscape: { en: "Landscape", fr: "Paysage", nl: "Liggend", de: "Querformat" }
+    pdf_pages: { en: "Pages: {count}. Each page is {span} mm of the book.", fr: "Pages : {count}. Chaque page fait {span} mm du carton d'orgue.", nl: "Pagina's: {count}. Elke pagina is {span} mm van het boek.", de: "Seiten: {count}. Jede Seite ist {span} mm des Buchs." }
+    pdf_real: { en: "100%. 1 mm on the page is 1 mm of the book.", fr: "100 %. 1 mm sur la page est 1 mm du carton d'orgue.", nl: "100%. 1 mm op de pagina is 1 mm van het boek.", de: "100 %. 1 mm auf der Seite ist 1 mm des Buchs." }
+    pdf_too_wide: { en: "The book is {width} mm across and this page has {usable} mm. The PDF stays at 100% so it can be punched. Use a taller page: {formats}.", fr: "Le carton d'orgue fait {width} mm de large et cette page n'en offre que {usable} mm. Le PDF reste à 100 % pour pouvoir être perforé. Prenez une page plus haute : {formats}.", nl: "Het boek is {width} mm breed en deze pagina heeft {usable} mm. De PDF blijft op 100% zodat hij geponst kan worden. Gebruik een hogere pagina: {formats}.", de: "Das Buch ist {width} mm breit und diese Seite hat {usable} mm. Das PDF bleibt bei 100 %, damit es gestanzt werden kann. Nehmen Sie eine höhere Seite: {formats}." }
+    pdf_too_wide_none: { en: "The book is {width} mm across and this page has {usable} mm. The PDF stays at 100% so it can be punched. No A4, A3, or Letter page is tall enough. The page must be at least {need} mm tall.", fr: "Le carton d'orgue fait {width} mm de large et cette page n'en offre que {usable} mm. Le PDF reste à 100 % pour pouvoir être perforé. Aucune page A4, A3 ou Letter n'est assez haute. La page doit faire au moins {need} mm de haut.", nl: "Het boek is {width} mm breed en deze pagina heeft {usable} mm. De PDF blijft op 100% zodat hij geponst kan worden. Geen A4-, A3- of Letter-pagina is hoog genoeg. De pagina moet minstens {need} mm hoog zijn.", de: "Das Buch ist {width} mm breit und diese Seite hat {usable} mm. Das PDF bleibt bei 100 %, damit es gestanzt werden kann. Keine A4-, A3- oder Letter-Seite ist hoch genug. Die Seite muss mindestens {need} mm hoch sein." }
+    pdf_unusable: { en: "This page cannot hold the book: {err}", fr: "Cette page ne peut pas contenir le carton d'orgue : {err}", nl: "Deze pagina kan het boek niet bevatten: {err}", de: "Diese Seite kann das Buch nicht fassen: {err}" }
+    pdf_page_label: { en: "Page {n}", fr: "Page {n}", nl: "Pagina {n}", de: "Seite {n}" }
+    pdf_next_page: { en: "<- Page {n}", fr: "<- Page {n}", nl: "<- Pagina {n}", de: "<- Seite {n}" }
+    pdf_file: { en: "File", fr: "Fichier", nl: "Bestand", de: "Datei" }
 
     edit_undo: { en: "Undo", fr: "Annuler", nl: "Ongedaan maken", de: "Rückgängig" }
     edit_redo: { en: "Redo", fr: "Rétablir", nl: "Opnieuw", de: "Wiederholen" }
@@ -266,6 +320,9 @@ catalog! {
     preferences_labels_hint: { en: "Hidden labels stay on hover, and menus always keep the word.", fr: "Un libellé masqué reste au survol, et les menus gardent toujours le mot.", nl: "Een verborgen label blijft bij zweven, en menu's houden altijd het woord.", de: "Eine ausgeblendete Beschriftung bleibt beim Darüberfahren, und Menüs behalten immer das Wort." }
     preferences_command_labels: { en: "Show labels on commands", fr: "Afficher les libellés des commandes", nl: "Labels bij opdrachten tonen", de: "Befehlsbeschriftungen anzeigen" }
     preferences_tool_labels: { en: "Show labels on tools", fr: "Afficher les libellés des outils", nl: "Labels bij gereedschap tonen", de: "Werkzeugbeschriftungen anzeigen" }
+    preferences_toolbar: { en: "Toolbar", fr: "Barre d'outils", nl: "Werkbalk", de: "Werkzeugleiste" }
+    preferences_toolbar_hint: { en: "The File menu keeps these commands.", fr: "Le menu Fichier garde ces commandes.", nl: "Het menu Bestand houdt deze opdrachten.", de: "Das Menü Datei behält diese Befehle." }
+    preferences_toolbar_exports: { en: "Show export commands", fr: "Afficher les commandes d'export", nl: "Exportopdrachten tonen", de: "Exportbefehle anzeigen" }
 
     dialog_open_book: { en: "Open book", fr: "Ouvrir un carton d'orgue", nl: "Boek openen", de: "Buch öffnen" }
     dialog_save_2010: { en: "Save as 2010", fr: "Enregistrer au format 2010", nl: "Opslaan als 2010", de: "Als 2010 speichern" }

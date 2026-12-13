@@ -4,6 +4,7 @@
 
 # Tutorial
 
+- [Lua](tutorial/lua.md)
 - [Where a script runs](tutorial/where.md)
 - [A script box](tutorial/script-box.md)
 - [Read a book](tutorial/read-a-book.md)

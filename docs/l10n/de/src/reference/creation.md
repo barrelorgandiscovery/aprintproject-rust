@@ -67,6 +67,8 @@ local punched, missed = midi_holes(song, scale, 0)
 
 `midi_read` und `midi_lyrics` sind die Konstruktoren. Ein Eingang `midi` ist derselbe Wert, einschließlich des Ausgangs Ereignisse von Midi-Datei lesen. `midi_holes` gibt Löcher zurück, keinen midi-Wert. `midi_write` schreibt einen Pfad und gibt nichts zurück.
 
+`midi_holes` legt die Datei auf die Skala. Geben Sie diese Löcher mit dem Instrumentennamen an `window_open`, und der Host öffnet ein Buch. Die Schritte stehen in [Eine MIDI- oder KAR-Datei lesen](../tutorial/read-a-midi.md).
+
 Die Wörter sind `song:lyrics()`. Ändern Sie sie, indem Sie `midi_lyrics` ein neues Array geben. Der Aufruf gibt eine neue Datei zurück. Die Datei, die Sie schon halten, ist unverändert.
 
 ## Was Sie nicht erzeugen können

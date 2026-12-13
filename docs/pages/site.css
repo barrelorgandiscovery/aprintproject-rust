@@ -25,6 +25,22 @@ h1 {
   letter-spacing: -0.02em;
   margin: 0 0 0.4rem;
 }
+h2 {
+  font-size: 1.25rem;
+  font-weight: 600;
+  margin: 2rem 0 0.75rem;
+}
+pre {
+  margin: 0 0 1rem;
+  padding: 0.85rem 1rem;
+  overflow-x: auto;
+  background: #fff;
+  border: 1px solid var(--line);
+  font-family: ui-monospace, "Cascadia Code", "Segoe UI", monospace;
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+pre code { font-family: inherit; }
 .lede {
   font-size: 1.2rem;
   color: var(--muted);

@@ -58,15 +58,46 @@ pub(crate) fn render_interleaved(
     soundfont: Option<&[u8]>,
     from: TimeUs,
 ) -> Result<Vec<f32>, PlayError> {
+    render_reported(book, soundfont, from, &mut |_| true)
+}
+
+/// `false` from `progress` stops the render.
+pub(crate) fn proceed(
+    progress: &mut dyn FnMut(f32) -> bool,
+    fraction: f32,
+) -> Result<(), PlayError> {
+    if progress(fraction) {
+        Ok(())
+    } else {
+        Err(PlayError::Cancelled)
+    }
+}
+
+/// Same buffer as [`render_interleaved`]. `progress` moves from 0 to 1.
+pub(crate) fn render_reported(
+    book: &Book,
+    soundfont: Option<&[u8]>,
+    from: TimeUs,
+    progress: &mut dyn FnMut(f32) -> bool,
+) -> Result<Vec<f32>, PlayError> {
     let end_us = book.length_us().0;
     let origin_us = from.0.max(0);
     if origin_us >= end_us {
+        proceed(progress, 1.0)?;
         return Ok(Vec::new());
     }
     let frames = frames_covering(end_us - origin_us);
     match soundfont {
-        Some(bytes) => render_soundfont(book, bytes, origin_us, frames),
-        None => Ok(render_fallback(book, origin_us, frames)),
+        Some(bytes) => render_soundfont(book, bytes, origin_us, frames, progress),
+        None => render_fallback(book, origin_us, frames, progress),
+    }
+}
+
+fn fraction(done: u64, total: u64) -> f32 {
+    if total == 0 {
+        1.0
+    } else {
+        (done as f64 / total as f64).clamp(0.0, 1.0) as f32
     }
 }
 
@@ -115,29 +146,51 @@ fn voices(book: &Book) -> Vec<Voice> {
     voices
 }
 
-fn render_fallback(book: &Book, origin_us: i64, frames: usize) -> Vec<f32> {
+fn render_fallback(
+    book: &Book,
+    origin_us: i64,
+    frames: usize,
+    progress: &mut dyn FnMut(f32) -> bool,
+) -> Result<Vec<f32>, PlayError> {
     let mut out = vec![0.0_f32; frames * 2];
-    for voice in voices(book) {
+    let voice_list = voices(book);
+    let count = voice_list.len();
+    if count == 0 {
+        proceed(progress, 1.0)?;
+        return Ok(out);
+    }
+    for (index, voice) in voice_list.into_iter().enumerate() {
+        let start = index as f32 / count as f32;
+        let end = (index + 1) as f32 / count as f32;
+        let mut step = |local: f32| progress(start + (end - start) * local.clamp(0.0, 1.0));
         match voice {
             Voice::Tone {
                 midi,
                 start_us,
                 end_us,
-            } => mix_tone(&mut out, origin_us, midi, start_us, end_us),
+            } => mix_tone(&mut out, origin_us, midi, start_us, end_us, &mut step)?,
             Voice::Noise {
                 midi,
                 start_us,
                 end_us,
-            } => mix_noise(&mut out, origin_us, midi, start_us, end_us),
+            } => mix_noise(&mut out, origin_us, midi, start_us, end_us, &mut step)?,
         }
     }
     for sample in &mut out {
         *sample = sample.clamp(-1.0, 1.0);
     }
-    out
+    proceed(progress, 1.0)?;
+    Ok(out)
 }
 
-fn mix_tone(out: &mut [f32], origin_us: i64, midi: u8, start_us: i64, end_us: i64) {
+fn mix_tone(
+    out: &mut [f32],
+    origin_us: i64,
+    midi: u8,
+    start_us: i64,
+    end_us: i64,
+    progress: &mut dyn FnMut(f32) -> bool,
+) -> Result<(), PlayError> {
     let frames = out.len() / 2;
     let start = us_to_frame(start_us, origin_us);
     let end = us_to_frame(end_us, origin_us).max(start + 1);
@@ -146,11 +199,18 @@ fn mix_tone(out: &mut [f32], origin_us: i64, midi: u8, start_us: i64, end_us: i6
     let from = start.max(0);
     let to = (end + decay as i64).min(frames as i64);
     if to <= from {
-        return;
+        proceed(progress, 1.0)?;
+        return Ok(());
     }
     let freq = 440.0 * 2.0_f64.powf((f64::from(midi) - 69.0) / 12.0);
     let amp = 0.8 * (f64::from(VELOCITY) / 127.0);
+    let span = (to - from) as u64;
+    let mut next_report = from;
     for frame in from..to {
+        if frame >= next_report {
+            proceed(progress, fraction((frame - from + 1) as u64, span))?;
+            next_report = frame.saturating_add(4_096);
+        }
         let age = frame - start;
         let env = if frame < end {
             (age as f64 / attack).min(1.0)
@@ -167,13 +227,23 @@ fn mix_tone(out: &mut [f32], origin_us: i64, midi: u8, start_us: i64, end_us: i6
         out[index] += sample;
         out[index + 1] += sample;
     }
+    proceed(progress, 1.0)?;
+    Ok(())
 }
 
-fn mix_noise(out: &mut [f32], origin_us: i64, midi: u8, start_us: i64, end_us: i64) {
+fn mix_noise(
+    out: &mut [f32],
+    origin_us: i64,
+    midi: u8,
+    start_us: i64,
+    end_us: i64,
+    progress: &mut dyn FnMut(f32) -> bool,
+) -> Result<(), PlayError> {
     let frames = out.len() / 2;
     let start = us_to_frame(start_us, origin_us).max(0) as usize;
     if start >= frames {
-        return;
+        proceed(progress, 1.0)?;
+        return Ok(());
     }
     let hole_frames = us_to_frame(end_us, origin_us).max(0) as usize;
     let burst = (NOISE_SECONDS * f64::from(SAMPLE_RATE)) as usize;
@@ -182,13 +252,15 @@ fn mix_noise(out: &mut [f32], origin_us: i64, midi: u8, start_us: i64, end_us: i
         .min(hole_frames.max(start + 1))
         .min(frames);
     if end <= start {
-        return;
+        proceed(progress, 1.0)?;
+        return Ok(());
     }
     let mut state = u32::from(midi)
         .wrapping_mul(1_000_003)
         .wrapping_add(start as u32)
         .wrapping_add(1);
     let span = (end - start) as f32;
+    let steps = (end - start) as u64;
     for (offset, frame) in (start..end).enumerate() {
         state = noise_step(state);
         let env = 1.0 - offset as f32 / span;
@@ -196,7 +268,12 @@ fn mix_noise(out: &mut [f32], origin_us: i64, midi: u8, start_us: i64, end_us: i
         let index = frame * 2;
         out[index] += sample;
         out[index + 1] += sample;
+        if offset % 4_096 == 0 {
+            proceed(progress, fraction(offset as u64 + 1, steps))?;
+        }
     }
+    proceed(progress, 1.0)?;
+    Ok(())
 }
 
 fn noise_step(mut state: u32) -> u32 {
@@ -219,6 +296,7 @@ fn render_soundfont(
     bytes: &[u8],
     origin_us: i64,
     frames: usize,
+    progress: &mut dyn FnMut(f32) -> bool,
 ) -> Result<Vec<f32>, PlayError> {
     let mut synth = open_synth(bytes, SAMPLE_RATE as f32, 0.4)?;
 
@@ -234,6 +312,7 @@ fn render_soundfont(
     let mut uncovered = Vec::new();
     let mut event_index = 0;
     let mut frame = 0;
+    let total = frames.max(1) as u64;
     while frame < frames {
         let block_end = frame + RENDER_BLOCK;
         while event_index < events.len() && events[event_index].frame() < block_end {
@@ -273,6 +352,7 @@ fn render_soundfont(
         let count = RENDER_BLOCK.min(frames - frame);
         synth.render(&mut out[frame * 2..(frame + count) * 2]);
         frame += RENDER_BLOCK;
+        proceed(progress, fraction(frame.min(frames) as u64, total) * 0.99)?;
     }
     if !uncovered.is_empty() {
         for (midi, start_frame, end_frame) in uncovered {
@@ -282,12 +362,14 @@ fn render_soundfont(
                 midi,
                 frame_to_us(start_frame, origin_us),
                 frame_to_us(end_frame, origin_us),
-            );
+                &mut |_| progress(0.99),
+            )?;
         }
         for sample in &mut out {
             *sample = sample.clamp(-1.0, 1.0);
         }
     }
+    proceed(progress, 1.0)?;
     Ok(out)
 }
 

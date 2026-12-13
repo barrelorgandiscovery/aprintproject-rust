@@ -153,11 +153,11 @@ Taken one crate at a time, each with its own exit test, in the order a user asks
 
 1. **Warehouse** — download and update instruments into the personal folder.
 2. **Pipeline** — a graph of the functions already in the kernel and formats (MIDI in, mux, demux, script, open document).
-3. **Paper** — SVG of the visible book from `geom`, then PDF if needed.
-4. **Audio files beyond WAV** — Ogg or MP3 after the license line in [Libraries](02-libraries.md) is updated.
+3. **Paper** — `aprint-print` writes a PDF of the printed book, one page per slice, at 100% (`export-pdf` and File → Export PDF). A wider carton is refused.
+4. **Audio files beyond WAV** — Ogg Vorbis is in place (`export-ogg`, BSD-3 `vorbis-enc`). MP3 still waits on the LAME license line in [Libraries](02-libraries.md).
 5. **Scan** — folder of images, then a camera, merge into one strip.
 6. **Recognition** — follow [Recognition](functionnalities/recognition.md). The kernel imagery types, the `.bookimage` reader and writer, native H.264 frames, and [F-78](functionnalities/recognition.md) are in place: Tools → Book image writes a strip and opens an empty book with that strip behind the tracks. Still ahead are a command that attaches any existing `.bookimage`, WebCodecs for the wasm studio, hole recognition on the strip [F-78](functionnalities/recognition.md) wrote, and the `aprint-recognition` crate. That crate starts only after the bake-off gate in the recognition document accepts a method. The standalone trainer is already a binary of the studio. Contribution files under `~/aprint_contributions` are opt-in through `APRINT_CONTRIBUTIONS` and are not copied into the repository. The check is a book opened in the phase 5 view, with the photograph or the straightened video behind the holes and those holes still editable.
-7. **Video** — a movie of playback. Last, because it depends on the canvas and the player both being stable.
+7. **Video** — a movie of playback is in place (`export-movie` and File → Export movie). The picture is the scrolling book at 25 frames per second for the book length plus 3 seconds. A `.mp4` is AV1 and Opus. A `.mov` is JPEG frames and the WAV audio.
 
 ## Working agreements
 

@@ -67,6 +67,8 @@ local punched, missed = midi_holes(song, scale, 0)
 
 `midi_read` et `midi_lyrics` sont les constructeurs. Une entrée `midi` est la même valeur, y compris la sortie Événements de Lecture de fichier MIDI. `midi_holes` renvoie des trous, pas une valeur midi. `midi_write` écrit un chemin et ne renvoie rien.
 
+`midi_holes` place le fichier sur la gamme. Passez ces trous à `window_open` avec le nom de l'instrument et l'hôte ouvre un carton. Les étapes sont dans [Lire un fichier MIDI ou KAR](../tutorial/read-a-midi.md).
+
 Les paroles sont `song:lyrics()`. Changez-les en passant un nouveau tableau à `midi_lyrics`. L'appel renvoie un nouveau fichier. Le fichier que vous tenez déjà est inchangé.
 
 ## Ce que vous ne pouvez pas créer

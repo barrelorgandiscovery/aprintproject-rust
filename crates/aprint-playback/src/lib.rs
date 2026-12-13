@@ -1,13 +1,15 @@
 //! Book playback for APrint.
 //!
-//! [`render_wav`] writes a headless stereo WAV. [`AudioPlayer`] pre-renders the
-//! same buffer and plays it. On the desktop a thread pulls from that buffer.
+//! [`render_wav`] writes a headless stereo WAV. [`render_ogg`] encodes that
+//! performance as Vorbis. [`AudioPlayer`] pre-renders the same buffer and plays
+//! it. On the desktop a thread pulls from that buffer.
 //! In the browser the Web Audio API plays it. Play-at-time holds the notes
 //! open at one instant; the callback reads that set and does not read the book.
 
 mod audition;
 mod bank;
 mod error;
+mod ogg;
 #[cfg(not(target_arch = "wasm32"))]
 mod player;
 #[cfg(target_arch = "wasm32")]
@@ -21,12 +23,13 @@ pub use audition::notes_at;
 pub use audition::AuditionNote;
 pub use bank::{soundbank, WavZone};
 pub use error::PlayError;
+pub use ogg::{render_ogg, render_ogg_with};
 #[cfg(not(target_arch = "wasm32"))]
 pub use player::AudioPlayer;
 #[cfg(target_arch = "wasm32")]
 pub use player_web::AudioPlayer;
 pub use registration::PresetMap;
-pub use wav::render_wav;
+pub use wav::{render_pcm, render_pcm_with, render_wav, render_wav_with};
 
 /// Stereo sample rate used by [`render_wav`] and [`AudioPlayer`].
 pub const SAMPLE_RATE: u32 = render::SAMPLE_RATE;
@@ -168,5 +171,81 @@ mod tests {
         assert_eq!(player.position(), TimeUs(0));
         player.stop();
         assert_eq!(player.position(), TimeUs(0));
+    }
+
+    #[test]
+    fn one_note_ogg_is_vorbis_and_audible() {
+        let bytes = render_ogg(&note_book(), None).expect("ogg");
+        assert_eq!(&bytes[..4], b"OggS");
+        assert!(
+            bytes.windows(7).any(|window| window == b"\x01vorbis"),
+            "missing Vorbis identification header"
+        );
+        let mut reader = lewton::inside_ogg::OggStreamReader::new(std::io::Cursor::new(bytes))
+            .expect("decode ogg");
+        assert_eq!(reader.ident_hdr.audio_channels, 2);
+        assert_eq!(reader.ident_hdr.audio_sample_rate, SAMPLE_RATE);
+        let mut peak = 0i32;
+        while let Some(packet) = reader.read_dec_packet_itl().expect("packet") {
+            for sample in packet {
+                peak = peak.max(i32::from(sample).abs());
+            }
+        }
+        assert!(peak > 100, "expected a decoded note, peak was {peak}");
+    }
+
+    #[test]
+    fn wav_progress_advances_to_the_end() {
+        let mut seen = Vec::new();
+        let bytes = render_wav_with(&note_book(), None, &mut |fraction| {
+            seen.push(fraction);
+            true
+        })
+        .expect("wav");
+        assert!(!bytes.is_empty());
+        assert!(
+            seen.len() > 2,
+            "expected the render to report along the way"
+        );
+        assert_monotonic(&seen);
+        assert!(seen.last().copied().unwrap_or(0.0) >= 0.999);
+    }
+
+    #[test]
+    fn a_cancelled_render_stops() {
+        let error = render_pcm_with(&note_book(), None, &mut |_| false).expect_err("cancel");
+        assert!(matches!(error, PlayError::Cancelled));
+    }
+
+    #[test]
+    fn ogg_progress_advances_to_the_end() {
+        let book = book_with_hole(
+            vec![TrackDef::Note {
+                midi: 69,
+                pipe_stop_group: None,
+            }],
+            1_500_000,
+        );
+        let mut seen = Vec::new();
+        let bytes = render_ogg_with(&book, None, &mut |fraction| {
+            seen.push(fraction);
+            true
+        })
+        .expect("ogg");
+        assert_eq!(&bytes[..4], b"OggS");
+        assert!(seen
+            .iter()
+            .any(|fraction| *fraction > 0.7 && *fraction < 1.0));
+        assert_monotonic(&seen);
+        assert!(seen.last().copied().unwrap_or(0.0) >= 0.999);
+    }
+
+    fn assert_monotonic(seen: &[f32]) {
+        let mut previous = 0.0_f32;
+        for value in seen {
+            assert!(*value + 1.0e-4 >= previous, "{value} followed {previous}");
+            assert!(*value <= 1.0 + 1.0e-4);
+            previous = *value;
+        }
     }
 }

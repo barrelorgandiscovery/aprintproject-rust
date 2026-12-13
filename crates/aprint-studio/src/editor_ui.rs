@@ -269,6 +269,38 @@ pub fn error_banner(ui: &mut egui::Ui, text: &str) {
     ui.add_space(f32::from(theme::SPACE_SM));
 }
 
+/// A thin meter for a long export. The words sit beside it; `label` is the percent.
+pub fn progress_bar(ui: &mut egui::Ui, fraction: f32, label: &str) -> egui::Response {
+    let fraction = fraction.clamp(0.0, 1.0);
+    let width = 180.0_f32;
+    let height = 8.0_f32;
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
+    if ui.is_rect_visible(rect) {
+        let painter = ui.painter();
+        painter.rect_filled(rect, 2.0, theme::FIELD);
+        let inner = rect.shrink(1.0);
+        if fraction > 0.0 {
+            let mut done = inner;
+            done.max.x = inner.min.x + inner.width() * fraction;
+            if done.width() >= 1.0 {
+                painter.rect_filled(done, 1.0, theme::ACCENT);
+            }
+        }
+        painter.rect_stroke(
+            rect,
+            2.0,
+            egui::Stroke::new(1.0, theme::STROKE),
+            egui::StrokeKind::Inside,
+        );
+    }
+    response.widget_info(|| {
+        let mut info = egui::WidgetInfo::labeled(egui::Role::ProgressIndicator, true, label);
+        info.value = Some(f64::from(fraction) * 100.0);
+        info
+    });
+    response
+}
+
 pub fn status_line(ui: &mut egui::Ui, text: &str, error: bool) {
     if text.is_empty() {
         ui.label(" ");
@@ -357,7 +389,37 @@ pub fn state_label(value: &str) -> &str {
 mod tests {
     use eframe::egui;
 
-    use super::{column_count, toolbar};
+    use super::{column_count, progress_bar, toolbar};
+
+    #[test]
+    fn progress_bar_stays_a_status_meter() {
+        let ctx = egui::Context::default();
+        crate::theme::install(&ctx);
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(800.0, 80.0),
+            )),
+            ..Default::default()
+        };
+        let mut height = 0.0_f32;
+        let mut line = 0.0_f32;
+        let mut output = ctx.run_ui(input, |ui| {
+            line = ui.text_style_height(&egui::TextStyle::Body);
+            ui.spacing_mut().interact_size.y = line;
+            let row = ui.horizontal(|ui| {
+                ui.label("Exporting…");
+                progress_bar(ui, 0.4, "40%");
+                ui.label("40%");
+            });
+            height = row.response.rect.height();
+        });
+        output.textures_delta.clear();
+        assert!(
+            (height - line).abs() < 1.0,
+            "status row is {height}, the sentence is {line}"
+        );
+    }
 
     #[test]
     fn column_count_follows_the_width() {

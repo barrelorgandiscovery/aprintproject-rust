@@ -7,7 +7,7 @@ Scripts zijn Lua 5.4. Dezelfde engine dient twee plaatsen.
 | Scriptvak in de modelbewerker | Een vak in de graaf. `ports()` noemt de pinnen. `run(inputs)` geeft de uitgangen terug. | Gebonden in de engine. De handleiding gebruikt dit. |
 | Boekconsole | Een bestand `scripts/*.lua` in de instrumentenvoorraad. `run(book, parameters)` wijzigt het open boek of opent een ander. | De engine voert het uit. Het paneel zit nog niet in de studio. |
 
-Begin bij [Waar een script draait](tutorial/where.md), daarna [Een scriptvak](tutorial/script-box.md). Als een aanroep faalt, staan de melding en wat die verandert in [Fouten](tutorial/errors.md).
+Begin bij [Lua](tutorial/lua.md), daarna [Waar een script draait](tutorial/where.md), daarna [Een scriptvak](tutorial/script-box.md). Als een aanroep faalt, staan de melding en wat die verandert in [Fouten](tutorial/errors.md).
 
 De naslag is geordend naar wat u aanroept en wat u vasthoudt:
 

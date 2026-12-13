@@ -67,6 +67,8 @@ local punched, missed = midi_holes(song, scale, 0)
 
 `midi_read` and `midi_lyrics` are the constructors. A `midi` input is the same value, including the Events output of Midi File Reading. `midi_holes` returns holes, not a midi value. `midi_write` writes a path and returns nothing.
 
+`midi_holes` places the file on the scale. Pass those holes to `window_open` with the instrument name and the host opens a book. The steps are in [Read a MIDI or KAR file](../tutorial/read-a-midi.md).
+
 The words are `song:lyrics()`. Change them by passing a new array to `midi_lyrics`. The call returns a new file. The file you already hold is unchanged.
 
 ## What you cannot create

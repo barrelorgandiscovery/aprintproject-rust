@@ -2,7 +2,7 @@
 
 A desktop studio for barrel-organ books. Open a carton, see the holes on the scale, edit them, and hear the instrument.
 
-**This is a new implementation, and it is in progress.** The studio people already use is a Java application. This repository is that studio rewritten in Rust. The book window, the instrument editor, playback, and scripting are far enough along to use on a desktop. A WebAssembly build opens that book window in a browser, with no install, and that path is not ready for a first visit yet. Machine punching, the online instrument warehouse, and an agent interface are still ahead.
+**This is a new implementation, and it is in progress.** The studio people already use is [APrint Studio](https://github.com/barrelorgandiscovery/aprintproject), a Java application. Its site is [barrel-organ-discovery.org](https://www.barrel-organ-discovery.org). This repository is that studio rewritten in Rust, and the guide for this rewrite is [published with the project](https://barrelorgandiscovery.github.io/aprintproject-rust/). The steps for leaving the Java studio are in the [changelog](CHANGELOG.md). The book window, the instrument editor, playback, and scripting are far enough along to use on a desktop. A WebAssembly build opens that book window in a browser, with no install, and that path is not ready for a first visit yet. Machine punching, the online instrument warehouse, and an agent interface are still ahead.
 
 The interface is English, French, Dutch, and German. A book is a `.book` XML file (namespaces 2010, 2012, 2014, and 2016). A scale is a `.gamme` file, kept with the instrument’s picture and SoundFont in an `.instrumentbundle`.
 
@@ -12,13 +12,15 @@ Copyright (C) 2026 Patrice Freydiere. Licensed under the GNU GPL v3.0 or later. 
 
 ![Carousel of this version: the book on its scale, the organ in its bundle, the keyboard of recordings, and a graph of MIDI, book, and script](docs/images/features.gif)
 
-Four frames from this build, held a few seconds each. The book shows the holes on the scale and the overlaps the checker found. The bundle keeps the organ’s picture with the scale and the samples. The Sounds page chooses the recording for each note. The model editor places a MIDI file, the book, and a script box on one graph.
+Four frames from this build, held a few seconds each. The book is *Surprise Fox* on a 52-note Limonaire: the red line is the moment being played, and the bands are the organ’s stops. The bundle keeps the organ’s picture with the scale and the samples. The Sounds page chooses the recording for each note. The model editor places a MIDI file, the book, and a script box on one graph.
 
 ## A book on the scale
 
-![Book window for Les pantins: colored tracks of holes, a time ruler, and a list of overlaps](docs/images/book.png)
+![Surprise Fox on the 52 Limonaire scale. The reading line crosses a descending chant, with accompaniment, bass, and drums, and the side panel names the instrument that plays it.](docs/images/book.png)
 
-*Les pantins* on a 49-note Limonaire scale. Each band is a track, colored by its pipe stop. The ruler is time along the carton. The list on the right is the checker: here, holes that overlap on the same track. Play starts from the playhead.
+![Bokito on the same 52 Limonaire scale. The reading line sits in the phrase, through chant, accompaniment, bass, and drums.](docs/images/bokito.png)
+
+*Surprise Fox* and *Bokito* are 52-note books. Play is at 0:03, on the red line: that is the moment the instrument is reading. Chant, accompaniment, bass, and drums are the colored bands. The side of the window names the scale and what hearing uses, the 52 Limonaire Fournier bank, which is the synthesizer for that organ.
 
 ## An instrument, and the notes it plays
 
@@ -30,13 +32,31 @@ An instrument bundle holds the name, a picture, the scale, the samples, and the 
 
 The Sounds page chooses which recording plays each note. A sample covers a span of the keyboard, and each scale note names the pipe stop it belongs to.
 
+## The synthesizer in the program
+
+The synthesizer is compiled into the studio. It is the Rust crate `fluidsynth-rs`, a SoundFont player, in the playback crate. The original studio heard a book through Gervill, inside the Java runtime. Here the synthesizer, the window, and `aprint` are one binary. On Linux that binary links ALSA (`libasound.so.2`) so the samples can reach the sound device.
+
+The studio and `aprint` share one player: play from a time, stop, and read the position. Play opens the SoundFont from the instrument bundle, with 256 voices and 128 channels, at 44,100 Hz, stereo. It renders the carton once into a buffer. The device then copies samples out of that buffer and publishes how far it has read. That published time is the playhead. The WAV export is the same buffer. In the browser the same render is given to the page's audio context, and the playhead is that context's clock.
+
+The footprint is that buffer and that position. Hearing lives in the program that already draws the carton. The synthesizer is a crate in that binary, beside the window.
+
+The synthesizer runs while the buffer is built, on the thread that asked to play. The device callback only copies, and it publishes the playhead as it goes. The book window is a wgpu surface. A frame draws the holes in view, the time ruler, and the playhead, and it keeps drawing while the device plays the buffer. The paint path borrows the open book. It submits the holes on screen.
+
+Because the sound and the window share the process, the carton follows the samples. While a book plays, the view scrolls so the playhead stays on screen. Press a track and drag along the carton: the holes open at that instant light up and keep sounding until that set changes, or until you release. On the desktop the synthesizer holds that chord from the note list the window just computed. Pipe stops latched at that time are part of the chord. In the browser the same drag holds oscillators. The bundle's SoundFont is loaded with the instrument folder, on the desktop.
+
+## A learned reader, in the same program
+
+Tools → Recognition paints hole and paper on a carton photograph. Train and read fits a small pixel network in this process, by backpropagation, on those labels. A fit uses at most 2,000 samples of each class. The default window is 5 by 5 pixels: the centre, the inner mean, the window mean, and the change across those five pixels. A hole on a carton is wider than one pixel and only slightly lighter than the paper, so that change is the signal. The other windows are a 3 by 3 contrast, a 3 by 3 patch of grey samples, and a 5 by 5 patch. The weights stay in memory as ordinary floating-point values. The network writes one probability image. The column reader already used for a grey threshold turns the bright pixels into holes, and those holes can be saved on the book.
+
+The original studio classified those pixels with Fiji and Trainable Weka. This reader is the network above, in the same binary as the synthesizer and the book window. The terminal `aprint-recognize` still reads by grey threshold. A saved network is not loaded on that command yet. An agent another program can call is still ahead. The learning in this build is the hole reader.
+
 ## Where the rewrite stands
 
 | | In this build | Still ahead |
 |---|---|---|
 | Books | New book, open, save, and save as the 2010 namespace. Several books at once. Undo, copy, paste, delete, merge overlaps, transpose. | |
 | View | Pan, zoom, fit, a time ruler, pipe-stop colors, the playhead. | |
-| Hearing | Play from the playhead, stop, and rewind. Import MIDI into a book. `aprint` exports WAV and MIDI. | Ogg and movie export. |
+| Hearing | Play from the playhead, stop, and rewind. Import MIDI into a book. `aprint` and the File menu export WAV, Ogg, MIDI, a scrolling movie, and a PDF of the printed book. | |
 | Checks | Short holes, short gaps, and overlaps, listed beside the book. Choosing one shows those holes. | |
 | Instruments | Open a folder of bundles. Edit the scale, the picture, the sounds, the drums, and the scripts stored in the bundle. | The online warehouse that copies bundles down. |
 | Scripts | Lua on the open book, and the same engine in a model-editor script box. The [scripting guide](https://barrelorgandiscovery.github.io/aprintproject-rust/) is the reference. | |
@@ -59,7 +79,7 @@ Languages, preferences, and the command-line tool `aprint` (check, play, export)
 
 ## Compared with the original studio
 
-The original is APrint Studio **2022.12.1384**, the Java application. This rewrite keeps the same books and the same instrument bundles. The matrix is that application against this repository today.
+The original is [APrint Studio](https://github.com/barrelorgandiscovery/aprintproject) **2022.12.1384**, the Java application on [barrel-organ-discovery.org](https://www.barrel-organ-discovery.org). This rewrite keeps the same books and the same instrument bundles. The matrix is that application against this repository today.
 
 | | Original studio | This rewrite |
 |---|---|---|
@@ -68,14 +88,14 @@ The original is APrint Studio **2022.12.1384**, the Java application. This rewri
 | Markers | Named markers, and a list that moves or copies a span | Ahead |
 | View | Pan, zoom, zoom to a rectangle, fit, time ruler, pipe-stop colors, pitch colors, measure | Pan, zoom, zoom to a rectangle, fit, ruler, pipe-stop colors, pitch colors. Measure is ahead |
 | Hearing | Play, a speed slider, stop, rewind, and a MIDI port | Play, stop, rewind, and play-at-time. The speed slider and a MIDI port are ahead |
-| Exchange | MIDI and KAR import. Export WAV, MIDI, Ogg, and a movie | MIDI import. `aprint` exports WAV and MIDI. Ogg and movie are ahead |
+| Exchange | MIDI and KAR import. Export WAV, MIDI, Ogg, and a movie | MIDI import. `aprint` and the File menu export WAV, MIDI, Ogg, a movie, and a PDF of the printed book |
 | Checks | Short holes and short gaps. Overlaps come out of a MIDI import | Short holes, short gaps, and overlaps on the open book |
 | Instruments | Bundles, a scale editor, an instrument editor, warehouse copies, a name filter | A folder of bundles and the instrument editor (scale, picture, sounds, drums, scripts). The warehouse is ahead |
 | Scripts | A Groovy console and the shipped book commands | Lua on the open book, and the same engine in a model-editor box. The [scripting guide](https://barrelorgandiscovery.github.io/aprintproject-rust/) is the reference |
 | Model editor | A graph from MIDI or a book to holes | The same idea, in this build |
 | Recognition | Disk unwrap, book-edge straightening, recognition on the open book, a scan wizard | A trainer on a carton picture, and Book image from a video. The wizards are ahead |
 | Machines | Punch plan, laser, G-code, CAD, and PerfoCommander | Ahead |
-| Print | Preview and print | Ahead |
+| Print | Preview and print | PDF of the printed book, one page per slice, at 100% |
 | Search | Search the library and open a result | Ahead |
 | Agent | A local server, only when the process is started with it on | Ahead |
 | Help | Help, About, a defect report, a label translator | About. Help, reports, and the translator are ahead |
@@ -87,7 +107,7 @@ The original is APrint Studio **2022.12.1384**, the Java application. This rewri
 | Program | What it is |
 |---|---|
 | `aprint-studio` | The studio window |
-| `aprint` | Check a book, play it, or export WAV and MIDI |
+| `aprint` | Check a book, play it, or export WAV, Ogg, MIDI, and a movie |
 | `aprint-model-editor` | The model graph on its own |
 | `aprint-recognize` | Terminal player for a carton picture |
 | `aprint-recognize-gui` | The same recognition window as Tools → Recognition |
@@ -107,7 +127,7 @@ sudo apt-get install build-essential pkg-config libasound2-dev
 Then, from this directory:
 
 ```bash
-cargo run --release -p aprint-studio -- --repository data/repository
+cargo run --release -p aprint-studio --bin aprint-studio -- --repository data/repository
 ```
 
 `--repository` is a folder of `.instrumentbundle` files. The studio lists those instruments at startup. Without the flag, choose the folder from the File menu.
@@ -124,17 +144,30 @@ A path on the command line opens that file. A file manager can pass it on double
 cargo run --release -p aprint-studio -- --repository data/repository tunes/plain.book
 ```
 
-The command-line tool:
+The command-line tool is `aprint`. A release archive names that program `aprint`. From this directory the same arguments follow `cargo run --release -p aprint-cli --`. `aprint help export-movie` lists every movie flag.
+
+`export-wav` and `export-ogg` write the performance the studio plays: 44,100 Hz, stereo, until the last hole. The WAV file is 16-bit. The Ogg file is that sound as Vorbis, about 128 kbps. `--sf2` is a SoundFont 2 file. Without it, notes are tones and percussion is a short noise burst.
+
+`export-midi` writes a standard MIDI file of the holes. It does not use a SoundFont.
+
+`export-pdf` writes the printed book. Each page is one slice of the strip at 100%: 1 mm on the page is 1 mm of carton, so the sheet can be punched. A carton wider than the page stops the command, which names a taller page that still fits at 100%. Time runs from right to left when the scale moves the book that way, and the next page continues where the previous page stopped. The default page is A4 portrait. `--paper` is `a4`, `a3`, or `letter`. `--landscape` turns the page. File → Export PDF… asks for the same choices, then a path.
+
+`export-movie` writes a film of the book scrolling while it plays, at 25 frames per second, from the start through the book length plus 3 seconds. A `.mp4` is AV1 video and Opus audio. A `.mov` is JPEG frames and 16-bit PCM. The soundtrack is the same as the WAV export. Silence fills the picture when the sound is shorter, and the last frame holds when the sound is longer. The picture defaults to 600 by 400 pixels. `--width` and `--height` set the size, from 16 to 4096 pixels. An MP4 needs an even width and height. Holes and the playhead are always drawn. The time ruler, track lines, and markers start on. `--no-ruler`, `--no-track-lines`, and `--no-markers` leave those out. `--pipe-stops`, `--barlines`, `--tempo`, `--registration`, and `--errors` draw those layers.
 
 ```bash
 cargo run --release -p aprint-cli -- check tune.book
 cargo run --release -p aprint-cli -- export-midi tune.book tune.mid
 cargo run --release -p aprint-cli -- export-wav tune.book tune.wav --sf2 instrument.sf2
+cargo run --release -p aprint-cli -- export-ogg tune.book tune.ogg --sf2 instrument.sf2
+cargo run --release -p aprint-cli -- export-movie tune.book tune.mp4 --sf2 instrument.sf2
+cargo run --release -p aprint-cli -- export-movie tune.book tune.mov --width 1280 --height 720 --pipe-stops --no-ruler
+cargo run --release -p aprint-cli -- export-pdf tune.book tune.pdf
+cargo run --release -p aprint-cli -- export-pdf tune.book tune.pdf --paper a3 --landscape
 ```
 
 ## Documentation
 
-The published guide is French first, then English, German, and Dutch. French is the version the site opens. The pages are the scripting reference and tutorial, an [mdBook](https://rust-lang.github.io/mdBook/). GitHub Actions publishes them, with a short home page in each language, on every push to `main` that changes `docs/` or the pages workflow.
+The published guide is French first, then English, German, and Dutch. French is the version the site opens. The pages are the scripting reference and tutorial, an [mdBook](https://rust-lang.github.io/mdBook/). GitHub Actions publishes them, with a short home page in each language, on every push to `main` that changes `docs/` or the pages workflow. Each home page includes the `aprint` export commands.
 
 - [Français](https://barrelorgandiscovery.github.io/aprintproject-rust/)
 - [English](https://barrelorgandiscovery.github.io/aprintproject-rust/en/)

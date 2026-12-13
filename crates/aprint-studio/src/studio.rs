@@ -2,6 +2,11 @@
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::{
+    atomic::{AtomicBool, AtomicU32, Ordering},
+    Arc,
+};
 use web_time::Instant;
 
 use aprint_host::Host;
@@ -119,6 +124,14 @@ enum Pending {
     Save2010,
     OpenFolder,
     ImportMidi,
+    #[cfg(not(target_arch = "wasm32"))]
+    ExportWav,
+    #[cfg(not(target_arch = "wasm32"))]
+    ExportOgg,
+    #[cfg(not(target_arch = "wasm32"))]
+    ExportMovie,
+    #[cfg(not(target_arch = "wasm32"))]
+    ExportPdf,
 }
 
 /// What the next canvas pass should do to the view.
@@ -293,6 +306,8 @@ struct StudioApp {
     preferences_open: bool,
     draft_command_labels: bool,
     draft_tool_labels: bool,
+    #[cfg(not(target_arch = "wasm32"))]
+    draft_toolbar_exports: bool,
     gesture: Gesture,
     /// Playhead in microseconds when playback is stopped. Playback uses the player clock.
     playhead_us: i64,
@@ -309,6 +324,20 @@ struct StudioApp {
     scroll_to: Option<HoleId>,
     semitones: i32,
     transpose_open: bool,
+    #[cfg(not(target_arch = "wasm32"))]
+    movie_open: bool,
+    #[cfg(not(target_arch = "wasm32"))]
+    movie_width: u32,
+    #[cfg(not(target_arch = "wasm32"))]
+    movie_height: u32,
+    #[cfg(not(target_arch = "wasm32"))]
+    movie_layers: aprint_video::MovieLayers,
+    #[cfg(not(target_arch = "wasm32"))]
+    pdf_open: bool,
+    #[cfg(not(target_arch = "wasm32"))]
+    pdf_paper: aprint_print::Paper,
+    #[cfg(not(target_arch = "wasm32"))]
+    pdf_orientation: aprint_print::Orientation,
     new_book: Option<crate::new_book::NewBook>,
     pending: Option<Pending>,
     instrument_window: Option<InstrumentEditor>,
@@ -326,6 +355,15 @@ struct StudioApp {
     #[cfg(not(target_arch = "wasm32"))]
     strip: Option<crate::capture::StripBackground>,
     status: String,
+    /// Thousandths done while a WAV, Ogg, or movie is being written.
+    #[cfg(not(target_arch = "wasm32"))]
+    export_progress: Option<Arc<AtomicU32>>,
+    /// Set when the status-bar Cancel is pressed. The worker stops before the next frame.
+    #[cfg(not(target_arch = "wasm32"))]
+    export_cancel: Option<Arc<AtomicBool>>,
+    /// Cancel was pressed and the worker has not stopped yet.
+    #[cfg(not(target_arch = "wasm32"))]
+    export_stopping: bool,
     /// A file chooser is open on a worker. A second chooser waits, so this
     /// window can keep answering the compositor.
     file_dialog: bool,
@@ -377,6 +415,8 @@ impl StudioApp {
             preferences_open: false,
             draft_command_labels: true,
             draft_tool_labels: true,
+            #[cfg(not(target_arch = "wasm32"))]
+            draft_toolbar_exports: true,
             gesture: Gesture::None,
             playhead_us: 0,
             audition_holes: HashSet::new(),
@@ -391,6 +431,20 @@ impl StudioApp {
             scroll_to: None,
             semitones: 0,
             transpose_open: false,
+            #[cfg(not(target_arch = "wasm32"))]
+            movie_open: false,
+            #[cfg(not(target_arch = "wasm32"))]
+            movie_width: aprint_video::DEFAULT_WIDTH,
+            #[cfg(not(target_arch = "wasm32"))]
+            movie_height: aprint_video::DEFAULT_HEIGHT,
+            #[cfg(not(target_arch = "wasm32"))]
+            movie_layers: aprint_video::MovieLayers::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            pdf_open: false,
+            #[cfg(not(target_arch = "wasm32"))]
+            pdf_paper: aprint_print::Paper::A4,
+            #[cfg(not(target_arch = "wasm32"))]
+            pdf_orientation: aprint_print::Orientation::Portrait,
             new_book: None,
             pending: None,
             instrument_window: None,
@@ -411,6 +465,12 @@ impl StudioApp {
                 crate::i18n::t().welcome_native.into()
             },
             file_dialog: false,
+            #[cfg(not(target_arch = "wasm32"))]
+            export_progress: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            export_cancel: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            export_stopping: false,
             files: crate::files::Port::new(),
             display: DisplayMetrics::default(),
             frame_us: None,
@@ -511,6 +571,20 @@ impl StudioApp {
         }
     }
 
+    /// A File-menu export. Grey while a chooser is open, or when no book is open.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn export_command(&self, ui: &mut egui::Ui, icon: char, label: &str) -> egui::Response {
+        let enabled = self.host.active_book().is_some() && !self.file_dialog;
+        let response = editor_ui::menu_command(ui, enabled, icon, label, None);
+        if self.file_dialog {
+            response.on_disabled_hover_text(crate::i18n::t().file_window_open)
+        } else if self.host.active_book().is_none() {
+            response.on_disabled_hover_text(crate::i18n::t().open_book_first)
+        } else {
+            response
+        }
+    }
+
     fn menus(&mut self, ui: &mut egui::Ui) {
         let text = crate::i18n::t();
         // Commands close the menu on click. View stays open so both color
@@ -570,6 +644,36 @@ impl StudioApp {
                         {
                             self.pending = Some(Pending::Save2010);
                         }
+                        #[cfg(not(target_arch = "wasm32"))]
+                        {
+                            ui.separator();
+                            if self
+                                .export_command(ui, icons::SAVE_AS, text.file_export_wav)
+                                .clicked()
+                            {
+                                self.pending = Some(Pending::ExportWav);
+                            }
+                            if self
+                                .export_command(ui, icons::SAVE_AS, text.file_export_ogg)
+                                .clicked()
+                            {
+                                self.pending = Some(Pending::ExportOgg);
+                            }
+                            if self
+                                .export_command(ui, icons::FILM, text.file_export_movie)
+                                .on_hover_text(text.file_export_movie_hover)
+                                .clicked()
+                            {
+                                self.movie_open = true;
+                            }
+                            if self
+                                .export_command(ui, icons::BOOK, text.file_export_pdf)
+                                .on_hover_text(text.file_export_pdf_hover)
+                                .clicked()
+                            {
+                                self.pdf_open = true;
+                            }
+                        }
                         ui.separator();
                         if self
                             .file_chooser_command(ui, icons::FOLDER, text.file_open_folder, None)
@@ -589,6 +693,10 @@ impl StudioApp {
                             let labels = crate::preferences::current();
                             self.draft_command_labels = labels.command_labels;
                             self.draft_tool_labels = labels.tool_labels;
+                            #[cfg(not(target_arch = "wasm32"))]
+                            {
+                                self.draft_toolbar_exports = labels.toolbar_exports;
+                            }
                             self.preferences_open = true;
                         }
                     });
@@ -863,7 +971,69 @@ impl StudioApp {
             Pending::Save2010 => self.save(ctx, frame, true),
             Pending::OpenFolder => self.open_folder_dialog(ctx, frame),
             Pending::ImportMidi => self.import_midi_dialog(ctx, frame),
+            #[cfg(not(target_arch = "wasm32"))]
+            Pending::ExportWav => self.start_export(ctx, frame, crate::files::ExportKind::Wav),
+            #[cfg(not(target_arch = "wasm32"))]
+            Pending::ExportOgg => self.start_export(ctx, frame, crate::files::ExportKind::Ogg),
+            #[cfg(not(target_arch = "wasm32"))]
+            Pending::ExportMovie => {
+                let options = aprint_video::MovieOptions {
+                    width: self.movie_width,
+                    height: self.movie_height,
+                    layers: self.movie_layers,
+                };
+                self.start_export(ctx, frame, crate::files::ExportKind::Movie(options));
+            }
+            Pending::ExportPdf => {
+                let text = crate::i18n::t();
+                let options = aprint_print::PrintOptions {
+                    paper: self.pdf_paper,
+                    orientation: self.pdf_orientation,
+                    copy: aprint_print::PrintCopy {
+                        page: text.pdf_page_label.into(),
+                        next_page: text.pdf_next_page.into(),
+                        file: text.pdf_file.into(),
+                        reference: text.reference_mark.into(),
+                    },
+                };
+                self.start_export(ctx, frame, crate::files::ExportKind::Pdf(options));
+            }
         }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn start_export(
+        &mut self,
+        ctx: &egui::Context,
+        frame: &eframe::Frame,
+        kind: crate::files::ExportKind,
+    ) {
+        let Some(book) = self.host.active_book().cloned() else {
+            self.status = crate::i18n::t().open_book_first.into();
+            return;
+        };
+        self.file_dialog = true;
+        crate::files::begin_export(
+            ctx,
+            frame,
+            self.files.sender(),
+            book,
+            self.soundfont.clone(),
+            self.suggested_export_stem(),
+            kind,
+        );
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn suggested_export_stem(&self) -> String {
+        let raw = self
+            .host
+            .active_path()
+            .and_then(Path::file_stem)
+            .and_then(|name| name.to_str())
+            .filter(|name| !name.is_empty())
+            .unwrap_or("untitled");
+        raw.to_string()
     }
 
     fn toolbar(&mut self, ui: &mut egui::Ui) {
@@ -1017,6 +1187,73 @@ impl StudioApp {
                     self.script_desk.toggle();
                 }
             });
+            #[cfg(not(target_arch = "wasm32"))]
+            if labels.toolbar_exports {
+                bar.group(|ui| {
+                    let can_export = self.host.active_book().is_some() && !self.file_dialog;
+                    let blocked = |response: egui::Response| {
+                        if self.file_dialog {
+                            response.on_disabled_hover_text(text.file_window_open)
+                        } else {
+                            response.on_disabled_hover_text(text.open_book_first)
+                        }
+                    };
+                    let ogg = finish_command(
+                        editor_ui::enabled_command(
+                            ui,
+                            can_export,
+                            icons::SAVE_AS,
+                            command_text(labels, text.file_export_ogg),
+                        ),
+                        labels,
+                        text.file_export_ogg,
+                    );
+                    let ogg = if can_export { ogg } else { blocked(ogg) };
+                    if ogg.clicked() {
+                        self.pending = Some(Pending::ExportOgg);
+                    }
+                    let movie = finish_command(
+                        editor_ui::enabled_command(
+                            ui,
+                            can_export,
+                            icons::FILM,
+                            command_text(labels, text.file_export_movie),
+                        ),
+                        labels,
+                        text.file_export_movie,
+                    );
+                    let movie = if can_export && labels.command_labels {
+                        movie.on_hover_text(text.file_export_movie_hover)
+                    } else if can_export {
+                        movie
+                    } else {
+                        blocked(movie)
+                    };
+                    if movie.clicked() {
+                        self.movie_open = true;
+                    }
+                    let pdf = finish_command(
+                        editor_ui::enabled_command(
+                            ui,
+                            can_export,
+                            icons::BOOK,
+                            command_text(labels, text.file_export_pdf),
+                        ),
+                        labels,
+                        text.file_export_pdf,
+                    );
+                    let pdf = if can_export && labels.command_labels {
+                        pdf.on_hover_text(text.file_export_pdf_hover)
+                    } else if can_export {
+                        pdf
+                    } else {
+                        blocked(pdf)
+                    };
+                    if pdf.clicked() {
+                        self.pdf_open = true;
+                    }
+                });
+            }
         });
     }
 
@@ -1041,28 +1278,49 @@ impl StudioApp {
                             text.preferences_command_labels,
                         );
                         ui.checkbox(&mut self.draft_tool_labels, text.preferences_tool_labels);
-                        ui.spacing_mut().item_spacing.y = f32::from(crate::theme::SPACE_MD);
-                        ui.horizontal(|ui| {
-                            if editor_ui::primary_button(ui, true, text.apply).clicked() {
-                                let commands = self.draft_command_labels;
-                                let tools = self.draft_tool_labels;
-                                let current = crate::preferences::current();
-                                crate::preferences::update(|edit| {
-                                    if commands != current.command_labels {
-                                        edit.set_command_labels(commands);
-                                    }
-                                    if tools != current.tool_labels {
-                                        edit.set_tool_labels(tools);
-                                    }
-                                });
-                                self.preferences_open = false;
-                            }
-                            if ui.button(text.cancel).clicked() {
-                                self.preferences_open = false;
-                            }
-                        });
                     },
                 );
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    ui.add_space(f32::from(crate::theme::SPACE_LG));
+                    editor_ui::section(
+                        ui,
+                        text.preferences_toolbar,
+                        text.preferences_toolbar_hint,
+                        |ui| {
+                            ui.checkbox(
+                                &mut self.draft_toolbar_exports,
+                                text.preferences_toolbar_exports,
+                            );
+                        },
+                    );
+                }
+                ui.add_space(f32::from(crate::theme::SPACE_MD));
+                ui.horizontal(|ui| {
+                    if editor_ui::primary_button(ui, true, text.apply).clicked() {
+                        let commands = self.draft_command_labels;
+                        let tools = self.draft_tool_labels;
+                        #[cfg(not(target_arch = "wasm32"))]
+                        let exports = self.draft_toolbar_exports;
+                        let current = crate::preferences::current();
+                        crate::preferences::update(|edit| {
+                            if commands != current.command_labels {
+                                edit.set_command_labels(commands);
+                            }
+                            if tools != current.tool_labels {
+                                edit.set_tool_labels(tools);
+                            }
+                            #[cfg(not(target_arch = "wasm32"))]
+                            if exports != current.toolbar_exports {
+                                edit.set_toolbar_exports(exports);
+                            }
+                        });
+                        self.preferences_open = false;
+                    }
+                    if ui.button(text.cancel).clicked() {
+                        self.preferences_open = false;
+                    }
+                });
             });
         if !open {
             self.preferences_open = false;
@@ -2493,6 +2751,165 @@ impl StudioApp {
         }
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
+    fn movie_window(&mut self, ctx: &egui::Context) {
+        if !self.movie_open {
+            return;
+        }
+        let mut open = true;
+        let text = crate::i18n::t();
+        let can_export = self.host.active_book().is_some() && !self.file_dialog;
+        crate::theme::floating(text.movie_title, ctx)
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(false)
+            .default_width(420.0)
+            .show(ctx, |ui| {
+                editor_ui::section(ui, text.movie_picture, text.movie_picture_hint, |ui| {
+                    size_field(ui, text.movie_width, &mut self.movie_width);
+                    size_field(ui, text.movie_height, &mut self.movie_height);
+                });
+                ui.add_space(f32::from(crate::theme::SPACE_LG));
+                editor_ui::section(ui, text.movie_layers, text.movie_layers_hint, |ui| {
+                    ui.checkbox(&mut self.movie_layers.ruler, text.layer_ruler);
+                    ui.checkbox(&mut self.movie_layers.track_lines, text.layer_tracks);
+                    ui.checkbox(&mut self.movie_layers.pipe_stops, text.layer_stops);
+                    ui.checkbox(&mut self.movie_layers.markers, text.layer_markers);
+                    ui.checkbox(&mut self.movie_layers.barlines, text.layer_barlines);
+                    ui.checkbox(&mut self.movie_layers.tempo, text.layer_tempo);
+                    ui.checkbox(&mut self.movie_layers.registration, text.layer_registration);
+                    ui.checkbox(&mut self.movie_layers.errors, text.layer_errors);
+                });
+                ui.add_space(f32::from(crate::theme::SPACE_MD));
+                ui.horizontal(|ui| {
+                    let export = editor_ui::primary_button(ui, can_export, text.export_button);
+                    let export = if can_export {
+                        export
+                    } else if self.file_dialog {
+                        export.on_disabled_hover_text(text.file_window_open)
+                    } else {
+                        export.on_disabled_hover_text(text.open_book_first)
+                    };
+                    if export.clicked() {
+                        self.movie_open = false;
+                        self.pending = Some(Pending::ExportMovie);
+                    }
+                    if ui.button(text.cancel).clicked() {
+                        self.movie_open = false;
+                    }
+                });
+            });
+        if !open {
+            self.movie_open = false;
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn pdf_window(&mut self, ctx: &egui::Context) {
+        if !self.pdf_open {
+            return;
+        }
+        let mut open = true;
+        let text = crate::i18n::t();
+        let paper = self.pdf_paper;
+        let orientation = self.pdf_orientation;
+        let notice = self.host.active_book().map(|book| {
+            match aprint_print::plan(book, paper, orientation) {
+                Ok(plan) => {
+                    let pages = crate::i18n::fill(
+                        text.pdf_pages,
+                        &[
+                            ("count", &plan.pages.to_string()),
+                            ("span", &format!("{:.1}", plan.span_mm)),
+                        ],
+                    );
+                    PdfNotice::Ready(format!("{pages} {}", text.pdf_real))
+                }
+                Err(aprint_print::PrintError::TooWide(wide)) => {
+                    PdfNotice::Blocked(pdf_too_wide(&wide))
+                }
+                Err(err) => PdfNotice::Blocked(crate::i18n::fill(
+                    text.pdf_unusable,
+                    &[("err", &err.to_string())],
+                )),
+            }
+        });
+        let can_export = matches!(notice, Some(PdfNotice::Ready(_))) && !self.file_dialog;
+        crate::theme::floating(text.pdf_title, ctx)
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(false)
+            .default_width(420.0)
+            .show(ctx, |ui| {
+                if let Some(PdfNotice::Blocked(message)) = &notice {
+                    editor_ui::error_banner(ui, message);
+                }
+                editor_ui::section(ui, text.pdf_page, text.pdf_page_hint, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = f32::from(crate::theme::SPACE_XS);
+                        ui.label(text.pdf_paper);
+                        egui::ComboBox::from_id_salt("pdf-paper")
+                            .selected_text(self.pdf_paper.label())
+                            .show_ui(ui, |ui| {
+                                for paper in aprint_print::Paper::ALL {
+                                    ui.selectable_value(&mut self.pdf_paper, paper, paper.label());
+                                }
+                            });
+                    });
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = f32::from(crate::theme::SPACE_XS);
+                        ui.label(text.pdf_orientation);
+                        let orientation =
+                            if self.pdf_orientation == aprint_print::Orientation::Portrait {
+                                text.pdf_portrait
+                            } else {
+                                text.pdf_landscape
+                            };
+                        egui::ComboBox::from_id_salt("pdf-orientation")
+                            .selected_text(orientation)
+                            .show_ui(ui, |ui| {
+                                ui.selectable_value(
+                                    &mut self.pdf_orientation,
+                                    aprint_print::Orientation::Portrait,
+                                    text.pdf_portrait,
+                                );
+                                ui.selectable_value(
+                                    &mut self.pdf_orientation,
+                                    aprint_print::Orientation::Landscape,
+                                    text.pdf_landscape,
+                                );
+                            });
+                    });
+                    if let Some(PdfNotice::Ready(message)) = &notice {
+                        ui.label(message);
+                    }
+                });
+                ui.add_space(f32::from(crate::theme::SPACE_MD));
+                ui.horizontal(|ui| {
+                    let export = editor_ui::primary_button(ui, can_export, text.export_button);
+                    let export = if can_export {
+                        export
+                    } else if self.file_dialog {
+                        export.on_disabled_hover_text(text.file_window_open)
+                    } else if let Some(PdfNotice::Blocked(message)) = &notice {
+                        export.on_disabled_hover_text(message)
+                    } else {
+                        export.on_disabled_hover_text(text.open_book_first)
+                    };
+                    if export.clicked() {
+                        self.pdf_open = false;
+                        self.pending = Some(Pending::ExportPdf);
+                    }
+                    if ui.button(text.cancel).clicked() {
+                        self.pdf_open = false;
+                    }
+                });
+            });
+        if !open {
+            self.pdf_open = false;
+        }
+    }
+
     fn import_window(&mut self, ctx: &egui::Context) {
         if !self.import_open {
             return;
@@ -3658,7 +4075,40 @@ impl eframe::App for StudioApp {
                 .show(ui, |ui| self.book_tabs(ui));
         }
         egui::Panel::bottom("status").show(ui, |ui| {
-            ui.label(&self.status);
+            #[cfg(not(target_arch = "wasm32"))]
+            let fraction = self.export_fraction();
+            #[cfg(target_arch = "wasm32")]
+            let fraction: Option<f32> = None;
+            let Some(fraction) = fraction else {
+                ui.label(&self.status);
+                return;
+            };
+            let text = crate::i18n::t();
+            let status = self.status.clone();
+            ui.horizontal(|ui| {
+                ui.label(&status);
+                let percent = (fraction * 100.0).round().clamp(0.0, 100.0) as u32;
+                let label = crate::i18n::fill(text.export_percent, &[("n", &percent.to_string())]);
+                editor_ui::progress_bar(ui, fraction, &label);
+                ui.label(label);
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    let cancel = ui
+                        .add_enabled(!self.export_stopping, egui::Button::new(text.export_cancel));
+                    let cancel = if self.export_stopping {
+                        cancel.on_disabled_hover_text(text.export_cancel_pending)
+                    } else {
+                        cancel.on_hover_text(text.export_cancel_hover)
+                    };
+                    if cancel.clicked() {
+                        if let Some(flag) = &self.export_cancel {
+                            flag.store(true, Ordering::Relaxed);
+                        }
+                        self.export_stopping = true;
+                        self.status = text.export_cancelling.into();
+                    }
+                }
+            });
         });
         #[cfg(not(target_arch = "wasm32"))]
         if self.script_desk.is_open() {
@@ -3677,6 +4127,10 @@ impl eframe::App for StudioApp {
             .show(ui, |ui| self.side_panel(ui));
         egui::CentralPanel::default().show(ui, |ui| self.canvas(ui));
         self.transpose_window(&ctx);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.movie_window(&ctx);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.pdf_window(&ctx);
         self.new_book_window(&ctx);
         self.import_window(&ctx);
         self.preferences_window(&ctx);
@@ -3691,10 +4145,29 @@ impl eframe::App for StudioApp {
         self.run_pending(&ctx, frame);
         self.poll_files();
         self.sync_playback(&ctx);
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.export_progress.is_some() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(50));
+        }
     }
 }
 
 impl StudioApp {
+    /// Fraction of the current WAV, Ogg, or movie export, from 0 to 1.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn export_fraction(&self) -> Option<f32> {
+        self.export_progress
+            .as_ref()
+            .map(|slot| (slot.load(Ordering::Relaxed) as f32 / 1000.0).clamp(0.0, 1.0))
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn clear_export(&mut self) {
+        self.export_progress = None;
+        self.export_cancel = None;
+        self.export_stopping = false;
+    }
+
     fn poll_files(&mut self) {
         while let Some(msg) = self.files.try_recv() {
             if msg.closes_chooser() {
@@ -3748,8 +4221,30 @@ impl StudioApp {
                 #[cfg(not(target_arch = "wasm32"))]
                 crate::files::Msg::SaveTo { path, as_2010 } => self.write_book_file(path, as_2010),
                 #[cfg(not(target_arch = "wasm32"))]
+                crate::files::Msg::Exporting { progress, cancel } => {
+                    self.export_progress = progress;
+                    self.export_cancel = cancel;
+                    self.export_stopping = false;
+                    self.status = crate::i18n::t().exporting.into();
+                }
+                #[cfg(not(target_arch = "wasm32"))]
+                crate::files::Msg::Exported { name } => {
+                    self.clear_export();
+                    self.status =
+                        crate::i18n::fill(crate::i18n::t().exported_path, &[("path", &name)]);
+                }
+                #[cfg(not(target_arch = "wasm32"))]
+                crate::files::Msg::Cancelled => {
+                    self.clear_export();
+                    self.status = crate::i18n::t().export_cancelled.into();
+                }
+                #[cfg(not(target_arch = "wasm32"))]
                 crate::files::Msg::Folder(path) => self.open_library(&path),
-                crate::files::Msg::Failed { message, .. } => self.status = message,
+                crate::files::Msg::Failed { message, .. } => {
+                    #[cfg(not(target_arch = "wasm32"))]
+                    self.clear_export();
+                    self.status = message;
+                }
                 crate::files::Msg::Dismissed => {}
             }
         }
@@ -4062,6 +4557,61 @@ fn push_defined_mm(line: &mut String, label: &str, mm: &Option<Mm>) {
 
 fn format_mm(mm: f64) -> String {
     format!("{mm:.1}")
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+enum PdfNotice {
+    Ready(String),
+    Blocked(String),
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn pdf_too_wide(wide: &aprint_print::TooWide) -> String {
+    let text = crate::i18n::t();
+    let width = format!("{:.1}", wide.carton_mm);
+    let usable = format!("{:.1}", wide.usable_mm);
+    if wide.fits.is_empty() {
+        let need = format!("{:.1}", wide.carton_mm + 2.0 * aprint_print::MARGIN_MM);
+        crate::i18n::fill(
+            text.pdf_too_wide_none,
+            &[
+                ("width", width.as_str()),
+                ("usable", usable.as_str()),
+                ("need", need.as_str()),
+            ],
+        )
+    } else {
+        let formats = wide
+            .fits
+            .iter()
+            .map(|choice| {
+                let turn = match choice.orientation {
+                    aprint_print::Orientation::Portrait => text.pdf_portrait,
+                    aprint_print::Orientation::Landscape => text.pdf_landscape,
+                };
+                format!("{} {turn}", choice.paper.label())
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        crate::i18n::fill(
+            text.pdf_too_wide,
+            &[
+                ("width", width.as_str()),
+                ("usable", usable.as_str()),
+                ("formats", formats.as_str()),
+            ],
+        )
+    }
+}
+
+/// Width or height of the movie picture. The label sits against the field.
+#[cfg(not(target_arch = "wasm32"))]
+fn size_field(ui: &mut egui::Ui, label: &str, value: &mut u32) {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = f32::from(crate::theme::SPACE_XS);
+        ui.label(label);
+        ui.add(egui::DragValue::new(value).range(16..=4096).suffix("px"));
+    });
 }
 
 /// Where Play begins. The red bar is that time. A bar within 10 ms of the

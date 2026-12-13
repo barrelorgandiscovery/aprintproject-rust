@@ -4,6 +4,7 @@
 
 # Handleiding
 
+- [Lua](tutorial/lua.md)
 - [Waar een script draait](tutorial/where.md)
 - [Een scriptvak](tutorial/script-box.md)
 - [Een boek lezen](tutorial/read-a-book.md)
