@@ -2,7 +2,7 @@
 
 A desktop studio for barrel-organ books. Open a carton, see the holes on the scale, edit them, and hear the instrument.
 
-**This is a new implementation, and it is in progress.** The studio people already use is a Java application. This repository is that studio rewritten in Rust. The book window, the instrument editor, playback, and scripting are far enough along to use. Machine punching, the online instrument warehouse, and an agent interface are still ahead.
+**This is a new implementation, and it is in progress.** The studio people already use is a Java application. This repository is that studio rewritten in Rust. The book window, the instrument editor, playback, and scripting are far enough along to use on a desktop. A WebAssembly build opens that book window in a browser, with no install, and that path is not ready for a first visit yet. Machine punching, the online instrument warehouse, and an agent interface are still ahead.
 
 The interface is English, French, Dutch, and German. A book is a `.book` XML file (namespaces 2010, 2012, 2014, and 2016). A scale is a `.gamme` file, kept with the instrument’s picture and SoundFont in an `.instrumentbundle`.
 
@@ -38,7 +38,16 @@ The Sounds page chooses which recording plays each note. A sample covers a span 
 | Recognition | A window that reads holes from a carton picture, trains on labels you paint, and can save a book. | |
 | Machines | | Punch and laser output, G-code, and the scan wizard that builds a strip from a camera or a film. |
 | Library | The bundles you point the studio at, including the ones shipped in `data/repository`. | Search across that library. |
+| Web | A WebAssembly build of the book window. Open a `.book` from the File menu, or drop one on the page. Hearing uses the browser’s audio. | A hosted page whose first session is complete: an instrument already there, the carton audible, and nothing to install. |
 | Agent | | A local server another program can call. |
+
+## In the browser
+
+The same studio compiles to WebAssembly and starts on a page canvas (`WebHandle` in `crates/aprint-studio/src/web.rs`). The aim is a hosted service: someone opens the page and works on a carton without installing the program on the computer.
+
+That build is not feature-complete, and it is not a good first session yet. The model editor, the book scripts, recognition, and film capture are desktop-only. The instrument folder, which is how the desktop studio loads a scale and a SoundFont, is part of the desktop build, so a visitor cannot yet open the page and hear a book the way the screenshots do.
+
+A contribution that makes this first visit work — a book, an instrument, and sound, with nothing to install — is welcome.
 
 Languages, preferences, and the command-line tool `aprint` (check, play, export) are in this build.
 
