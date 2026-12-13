@@ -182,10 +182,87 @@ pub fn zoom_about(view: &mut ViewTransform, cursor_x_px: f64, cursor_y_px: f64, 
         return;
     }
     let (x_mm, y_mm) = view.screen_to_mm(cursor_x_px, cursor_y_px);
-    let next = (view.px_per_mm * factor).clamp(0.05, 500.0);
+    let next = clamp_px_per_mm(view.px_per_mm * factor);
     view.px_per_mm = next;
     view.origin_x_mm = x_mm - cursor_x_px / next;
     view.origin_y_mm = y_mm - cursor_y_px / next;
+}
+
+/// A drag shorter than this on either side is a click, not a box.
+///
+/// egui treats movement past 6 px as a drag. This stays above that, so a
+/// slightly moved click zooms by [`ZOOM_CLICK_FACTOR`] instead of a huge box.
+pub const ZOOM_BOX_MIN_PX: f64 = 8.0;
+
+/// Click zoom. Shift uses the reciprocal.
+pub const ZOOM_CLICK_FACTOR: f64 = 2.0;
+
+const ZOOM_MIN_PX_PER_MM: f64 = 0.05;
+const ZOOM_MAX_PX_PER_MM: f64 = 500.0;
+
+fn clamp_px_per_mm(value: f64) -> f64 {
+    value.clamp(ZOOM_MIN_PX_PER_MM, ZOOM_MAX_PX_PER_MM)
+}
+
+/// Zoom so the dragged rectangle fills the view, or zoom out when `zoom_out` is set.
+///
+/// Zoom in keeps the whole rectangle visible, and one side meets the view.
+/// Zoom out fits the current view inside the rectangle. The rectangle's center
+/// becomes the view center. A short drag zooms by [`ZOOM_CLICK_FACTOR`] about
+/// `(x0_mm, y0_mm)`.
+pub fn zoom_box(
+    view: &mut ViewTransform,
+    x0_mm: f64,
+    y0_mm: f64,
+    x1_mm: f64,
+    y1_mm: f64,
+    view_w_px: f64,
+    view_h_px: f64,
+    zoom_out: bool,
+) {
+    if ![x0_mm, y0_mm, x1_mm, y1_mm, view_w_px, view_h_px]
+        .iter()
+        .all(|value| value.is_finite())
+    {
+        return;
+    }
+    let view_w_px = positive_px(view_w_px);
+    let view_h_px = positive_px(view_h_px);
+    let px = px_per_mm(view.px_per_mm);
+    let w_px = (x1_mm - x0_mm).abs() * px;
+    let h_px = (y1_mm - y0_mm).abs() * px;
+    if w_px < ZOOM_BOX_MIN_PX || h_px < ZOOM_BOX_MIN_PX {
+        let factor = if zoom_out {
+            1.0 / ZOOM_CLICK_FACTOR
+        } else {
+            ZOOM_CLICK_FACTOR
+        };
+        let (cursor_x, cursor_y) = view.mm_to_screen(x0_mm, y0_mm);
+        zoom_about(view, cursor_x, cursor_y, factor);
+        return;
+    }
+    let factor = if zoom_out {
+        (w_px / view_w_px).min(h_px / view_h_px)
+    } else {
+        (view_w_px / w_px).min(view_h_px / h_px)
+    };
+    if !factor.is_finite() || factor <= 0.0 {
+        return;
+    }
+    let next = clamp_px_per_mm(px * factor);
+    let cx_mm = (x0_mm + x1_mm) * 0.5;
+    let cy_mm = (y0_mm + y1_mm) * 0.5;
+    view.px_per_mm = next;
+    view.origin_x_mm = cx_mm - (view_w_px * 0.5) / next;
+    view.origin_y_mm = cy_mm - (view_h_px * 0.5) / next;
+}
+
+fn positive_px(value: f64) -> f64 {
+    if value.is_finite() && value > 1.0 {
+        value
+    } else {
+        1.0
+    }
 }
 
 /// `m:ss` from a microsecond instant. The sign is kept for a negative time.
@@ -386,6 +463,89 @@ mod tests {
         let after = view.screen_to_mm(30.0, 12.0);
         assert!((before.0 - after.0).abs() < 1e-9);
         assert!((before.1 - after.1).abs() < 1e-9);
+    }
+
+    #[test]
+    fn zoom_box_fills_the_view_and_shift_fits_the_old_view_in_the_box() {
+        let mut view = ViewTransform {
+            origin_x_mm: 0.0,
+            origin_y_mm: 0.0,
+            px_per_mm: 2.0,
+        };
+        zoom_box(&mut view, 10.0, 10.0, 30.0, 20.0, 200.0, 100.0, false);
+        assert!((view.px_per_mm - 10.0).abs() < 1e-9);
+        let (x, y) = view.mm_to_screen(20.0, 15.0);
+        assert!((x - 100.0).abs() < 1e-6);
+        assert!((y - 50.0).abs() < 1e-6);
+        let (left, top) = view.mm_to_screen(10.0, 10.0);
+        assert!(left.abs() < 1e-6 && top.abs() < 1e-6);
+
+        let mut out = ViewTransform {
+            origin_x_mm: 0.0,
+            origin_y_mm: 0.0,
+            px_per_mm: 2.0,
+        };
+        zoom_box(&mut out, 10.0, 10.0, 30.0, 20.0, 200.0, 100.0, true);
+        assert!((out.px_per_mm - 0.4).abs() < 1e-9);
+        assert!((100.0 * out.px_per_mm - 40.0).abs() < 1e-6);
+        assert!((50.0 * out.px_per_mm - 20.0).abs() < 1e-6);
+        let (x, y) = out.mm_to_screen(20.0, 15.0);
+        assert!((x - 100.0).abs() < 1e-6);
+        assert!((y - 50.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_short_zoom_drag_stays_on_the_press_and_shift_reverses_it() {
+        let mut view = ViewTransform {
+            origin_x_mm: 10.0,
+            origin_y_mm: 4.0,
+            px_per_mm: 2.0,
+        };
+        let (x_mm, y_mm) = view.screen_to_mm(30.0, 12.0);
+        zoom_box(&mut view, x_mm, y_mm, x_mm, y_mm, 200.0, 100.0, false);
+        assert!((view.px_per_mm - 4.0).abs() < 1e-9);
+        let after = view.screen_to_mm(30.0, 12.0);
+        assert!((x_mm - after.0).abs() < 1e-6);
+        assert!((y_mm - after.1).abs() < 1e-6);
+
+        let mut view = ViewTransform {
+            origin_x_mm: 10.0,
+            origin_y_mm: 4.0,
+            px_per_mm: 2.0,
+        };
+        let (x_mm, y_mm) = view.screen_to_mm(30.0, 12.0);
+        zoom_box(&mut view, x_mm, y_mm, x_mm, y_mm, 200.0, 100.0, true);
+        assert!((view.px_per_mm - 1.0).abs() < 1e-9);
+        let after = view.screen_to_mm(30.0, 12.0);
+        assert!((x_mm - after.0).abs() < 1e-6);
+        assert!((y_mm - after.1).abs() < 1e-6);
+    }
+
+    #[test]
+    fn zoom_box_clamps_and_ignores_a_non_finite_drag() {
+        let mut view = ViewTransform {
+            origin_x_mm: 0.0,
+            origin_y_mm: 0.0,
+            px_per_mm: 64.0,
+        };
+        zoom_box(&mut view, 0.0, 0.0, 0.125, 0.125, 200.0, 100.0, false);
+        assert!((view.px_per_mm - 500.0).abs() < 1e-9);
+        let center = view.mm_to_screen(0.0625, 0.0625);
+        assert!((center.0 - 100.0).abs() < 1e-6);
+        assert!((center.1 - 50.0).abs() < 1e-6);
+
+        let mut out = ViewTransform {
+            origin_x_mm: 0.0,
+            origin_y_mm: 0.0,
+            px_per_mm: 0.125,
+        };
+        zoom_box(&mut out, 0.0, 0.0, 64.0, 64.0, 200.0, 100.0, true);
+        assert!((out.px_per_mm - 0.05).abs() < 1e-9);
+
+        let before = view.clone();
+        zoom_box(&mut view, f64::NAN, 0.0, 1.0, 1.0, 200.0, 100.0, false);
+        assert!((view.px_per_mm - before.px_per_mm).abs() < 1e-12);
+        assert!((view.origin_x_mm - before.origin_x_mm).abs() < 1e-12);
     }
 
     #[test]

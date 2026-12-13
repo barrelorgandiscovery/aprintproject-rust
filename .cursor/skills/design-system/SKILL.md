@@ -5,19 +5,19 @@ description: >-
   and Scapin ergonomic criteria (prompting, grouping, feedback, one primary
   call to action). The gap between controls shows which information has
   priority. Use when changing panels, editors, buttons, labels, colors,
-  spacing, hints, errors, or layout in aprint-studio. Ask which information
-  has priority when that order is not clear.
+  spacing, hints, errors, icons, toolbars, tabs, or layout in aprint-studio.
+  Ask which information has priority when that order is not clear.
 ---
 
 # Design system
 
 APrint Studio chrome is a flat light desktop UI. One theme, one spacing scale, one primary action per group. The gap is how priority is shown: items of one decision sit closer, and the next decision sits farther. Visual guides are labels, units, status, and that primary action — not a tour, arrows, or coach marks.
 
-egui is 0.31.1 (eframe 0.31). Shared chrome is `crates/aprint-studio/src/editor_ui.rs`. It is installed from `studio::run` and `instrument_app::run`, which today only call `Visuals::light()`. Editors: `studio.rs`, `scale_editor.rs`, `instrument_editor.rs`.
+egui is 0.31.1 (eframe 0.31). Shared chrome is `crates/aprint-studio/src/editor_ui.rs`. Icons are `icons.rs`. Both startup paths call `theme::install`, which loads the light theme and the icon font. Editors: `studio.rs`, `scale_editor.rs`, `instrument_editor.rs`.
 
 The book canvas is not chrome. Paper, holes, tracks, the ruler, the playhead, and the HUD keep their own ink. Do not recolor them to match buttons. Display budgets stay in the display-performance skill.
 
-Token values, the egui install, and the source notes are in [reference.md](reference.md). Read it before adding a color or a gap.
+Token values, the icon roles, the egui install, and the source notes are in [reference.md](reference.md). Read it before adding a color, a gap, or an icon.
 
 ## Flat mode
 
@@ -81,8 +81,9 @@ Guides are how someone sees where they are, what they can type, and what to pres
 | Section title + one sentence | `editor_ui::section`. The sentence says what the group is for or the next step. It does not repeat the title. |
 | Field label | On every input. A number shows its unit (mm, MIDI, ms). A code shows its name: `note_text` (`C5 (60)`), `state_label` (`In progress`). |
 | Status | The current tool, playing, saved, or "Not set", in the same view as the work |
-| Primary action | One filled accent button per section or dialog. The label is a verb: "Save scale", "Apply", "Import". |
-| Secondary action | A stock button: "Cancel", "Zoom in" |
+| Icon | Before the word on a menu command, a toolbar control, and a tab. One glyph per role. |
+| Primary action | One filled accent button per section or dialog. The label is a verb: "Save scale", "Apply", "Import". On a toolbar the primary is `primary_command`: the same verb, white, with its icon. |
+| Secondary action | A stock button: "Cancel", "Zoom in". A toolbar command uses `command_button` so the icon sits with the verb. |
 | Destructive action | A stock button in the error text color, after the safe action: "Remove", "Clear range". Never the filled button. |
 | Empty state | One line that names the next action |
 | Error | `error_banner`, at the form it belongs to. What failed, then what to do. Leave the typed values in place. |
@@ -91,7 +92,35 @@ One primary per group. Play is the primary of the transport. Stop stays a stock 
 
 Unavailable actions stay visible through `add_enabled`. Hiding them is not prompting.
 
-An icon without a text label needs `on_hover_text`. Prefer the label. Toolbar tools keep `selectable_label` plus the existing hover hint.
+An icon without a text label needs `on_hover_text`. Prefer the label. The word stays on the menu, the toolbar, and the tab. A toolbar mode keeps `tool_button` plus the existing hover hint.
+
+## Icons
+
+Menu commands, toolbar controls, and tabs take their mark from one TrueType font: Phosphor Regular, `crates/aprint-studio/assets/icons/Phosphor.ttf`. `theme::install` loads it as the family `aprint-icons`. The outlines are rasterized at the window's pixels per point, so the mark stays sharp when the scale changes. Do not add a bitmap, a second icon font, or a second weight.
+
+One role, one glyph, from `icons::ROLES`. The same role uses that glyph in the menu and on the toolbar. A different role uses a different glyph even when the English word matches.
+
+- "Scale" the page is the musical scale (`MUSICAL_SCALE`). "Scale" the tool stretches time (`STRETCH`).
+- Save writes the current file (`SAVE`). Save as and Save as 2010 write a new file (`SAVE_AS`).
+- Delete selection removes holes (`DELETE`). Clear selection drops the selection and leaves the holes (`CLEAR_SELECTION`).
+- Open book is a book (`BOOK`). Open instrument folder is a folder (`FOLDER`). Open an instrument bundle is a bundle (`BUNDLE`). Each open book tab uses `BOOK` again. The title says which book.
+
+The icon sits `space_xs` before the word. A menu checkbox stays a checkbox. The box is that control.
+
+Codepoints are in [reference.md](reference.md).
+
+## Toolbar and tabs
+
+A toolbar and a tab are different controls. They do not share a widget.
+
+| | Toolbar | Tab |
+|---|---|---|
+| Job | A mode or a command on the work in front of you | Which document, or which page |
+| Widget | `tool_button` for a mode. `command_button` for a command. `primary_command` for the one primary. | `Tabs::tab` inside `tab_bar` |
+| Look | Raised: fill plus the hairline. The active mode uses the selection fill, the accent stroke, and radius 2. | No frame. A hairline runs along the bottom of the strip. The current tab uses the window fill and a 2 px accent line on that hairline. |
+| Gap | `space_sm` between controls. A separator between a mode group, a command group, and status. | `space_xs` between tabs, so they read as one strip. `space_lg` between a toolbar and the tab strip under it. |
+
+Book tabs are their own strip, on the edge above the canvas. They are not items in the tool row. Instrument pages are tabs under the file toolbar. Play is the primary of the transport. Stop is a command. Play at time is a mode, after a separator.
 
 ## Bastien and Scapin
 
@@ -99,7 +128,7 @@ The eighteen elementary criteria (INRIA RT-0156, version 2.1) are the review. Ap
 
 1. **Prompting.** Label, unit, format, status, and the next action are written on the screen.
 2. **Grouping by location.** One task per `section`. The gap matches the space table. The destructive control is not beside the primary.
-3. **Grouping by format.** The same kind of control looks the same. Only the primary is filled accent. Only errors use the error color.
+3. **Grouping by format.** The same kind of control looks the same. Only the primary is filled accent. Only errors use the error color. A toolbar mode, a toolbar command, and a tab do not share a shape.
 4. **Immediate feedback.** The control or `status_line` changes in the same frame as the action (selection, playing, saved, validation).
 5. **Legibility.** Body text is the body style. Weak small text is for hints, never for an action or a field label. Do not put gray text on a nearby gray.
 6. **Concision.** The hint is one sentence. Do not ask the user to type the unit as well as the number.
@@ -112,7 +141,7 @@ The eighteen elementary criteria (INRIA RT-0156, version 2.1) are the review. Ap
 13. **Error protection.** Disable a destructive control when nothing is selected. Ask before an action that cannot be undone and is not on the undo stack.
 14. **Quality of error messages.** Name the problem and the correction. No bare "Error".
 15. **Error correction.** Keep the entered values. Point at the field that failed.
-16. **Consistency.** The same action uses the same word in the menu, the toolbar, and the editor. "Save" stays "Save".
+16. **Consistency.** The same action uses the same word and the same icon in the menu, the toolbar, and the editor. "Save" stays "Save".
 17. **Significance of codes.** No raw `INPROGRESS`, no bare MIDI number. Use `state_label` and `note_text`.
 18. **Compatibility.** Time runs left to right, tracks top to bottom, transport stays in the transport bar. Put a known action where it already is.
 
@@ -121,7 +150,7 @@ Prompting is the words. A bolder button without a verb is grouping by format, no
 ## While implementing
 
 1. Read `editor_ui.rs` and the screen you are changing. Reuse `section`, `hint_line`, `error_banner`, `status_line`, `note_text`, and `state_label`.
-2. Put new chrome color and spacing in `theme.rs`. Install it in both startup paths.
+2. Put new chrome color and spacing in `theme.rs`. Put a new icon role in `icons.rs` and in the reference table. `theme::install` already loads both, on both startup paths.
 3. Name what is seen first and the one primary action. If that order is not clear, ask which information has priority before adding a button or a gap.
 4. Walk the eighteen checks on the screen you touched.
 5. Run:
@@ -139,4 +168,5 @@ cargo test -p aprint-studio
 - A second theme. Light only, until a dark theme is asked for.
 - Ghost buttons (text and a hairline, no fill) for the primary action.
 - Two accent buttons in one section.
-- A new widget crate. The theme and `editor_ui` are the design system.
+- A new widget crate. The theme, `icons`, and `editor_ui` are the design system.
+- A second icon font, a second weight, or a bitmap icon. Marks come from Phosphor Regular.

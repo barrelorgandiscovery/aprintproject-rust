@@ -14,6 +14,7 @@ aprint-playback.workspace = true
 aprint-repository.workspace = true
 aprint-app.workspace = true
 anyhow.workspace = true
+serde_json = "1"
 image = { version = "0.25", default-features = false, features = ["jpeg"] }
 web-time = "1.1"
 
@@ -29,7 +30,7 @@ console_error_panic_hook = "0.1"
 log = "0.4"
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
-web-sys = { version = "0.3", features = ["Document", "HtmlCanvasElement", "Navigator", "Window"] }
+web-sys = { version = "0.3", features = ["Document", "HtmlCanvasElement", "Navigator", "Storage", "Window"] }
 # Firefox reports a WebGPU adapter and then presents a black canvas.
 # wgpu will not fall back once WebGPU is detected, so this build also includes its WebGL2 backend.
 wgpu = { version = "24.0.0", default-features = false, features = ["webgl"] }

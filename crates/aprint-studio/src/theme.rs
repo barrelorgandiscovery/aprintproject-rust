@@ -29,6 +29,7 @@ const BUTTON_ACTIVE: egui::Color32 = egui::Color32::from_rgb(220, 214, 204);
 pub fn install(ctx: &egui::Context) {
     ctx.set_visuals(visuals());
     ctx.style_mut(apply);
+    crate::icons::install(ctx);
 }
 
 pub fn visuals() -> egui::Visuals {

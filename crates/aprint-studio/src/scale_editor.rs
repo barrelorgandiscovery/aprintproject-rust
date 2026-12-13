@@ -136,80 +136,60 @@ impl ScaleEditor {
 
     fn scale_block(&mut self, ui: &mut egui::Ui, scale: &mut Scale) -> bool {
         let mut changed = false;
-        editor_ui::section(
-            ui,
-            "Scale",
-            "The name is written into the gamme file.",
-            |ui| {
-                if self.identity_ui(ui, scale) {
-                    changed = true;
-                    self.notice.clear();
-                }
-            },
-        );
+        let text = crate::i18n::t();
+        editor_ui::section(ui, text.scale_section, text.scale_hint, |ui| {
+            if self.identity_ui(ui, scale) {
+                changed = true;
+                self.notice.clear();
+            }
+        });
         changed
     }
 
     fn paper_block(&mut self, ui: &mut egui::Ui, scale: &mut Scale) -> bool {
         let mut changed = false;
-        editor_ui::section(
-            ui,
-            "Paper",
-            "Positions are millimetres. Speed is millimetres per second.",
-            |ui| {
-                if self.geometry_ui(ui, scale) {
-                    changed = true;
-                    self.notice.clear();
-                }
-            },
-        );
+        let text = crate::i18n::t();
+        editor_ui::section(ui, text.paper, text.paper_hint, |ui| {
+            if self.geometry_ui(ui, scale) {
+                changed = true;
+                self.notice.clear();
+            }
+        });
         changed
     }
 
     fn checks_block(&mut self, ui: &mut egui::Ui, scale: &mut Scale) -> bool {
         let mut changed = false;
-        editor_ui::section(
-            ui,
-            "Hole checks",
-            "The book window reports holes that break these limits.",
-            |ui| {
-                if self.constraints_ui(ui, scale) {
-                    changed = true;
-                    self.notice.clear();
-                }
-            },
-        );
+        let text = crate::i18n::t();
+        editor_ui::section(ui, text.hole_checks, text.hole_checks_hint, |ui| {
+            if self.constraints_ui(ui, scale) {
+                changed = true;
+                self.notice.clear();
+            }
+        });
         changed
     }
 
     fn stops_block(&mut self, ui: &mut egui::Ui, scale: &mut Scale) -> bool {
         let mut changed = false;
-        editor_ui::section(
-            ui,
-            "Pipe stops",
-            "A note track can belong to a group. A register track turns a stop on or off.",
-            |ui| {
-                if self.stops_ui(ui, scale) {
-                    changed = true;
-                    self.notice.clear();
-                }
-            },
-        );
+        let text = crate::i18n::t();
+        editor_ui::section(ui, text.pipe_stops, text.pipe_stops_hint, |ui| {
+            if self.stops_ui(ui, scale) {
+                changed = true;
+                self.notice.clear();
+            }
+        });
         changed
     }
 
     fn tracks_block(&mut self, ui: &mut egui::Ui, scale: &mut Scale) -> bool {
         let mut changed = false;
-        editor_ui::section(
-            ui,
-            "Tracks",
-            "Track 0 is the first row of the book.",
-            |ui| {
-                if self.tracks_ui(ui, scale) {
-                    changed = true;
-                }
-            },
-        );
+        let text = crate::i18n::t();
+        editor_ui::section(ui, text.tracks, text.tracks_hint, |ui| {
+            if self.tracks_ui(ui, scale) {
+                changed = true;
+            }
+        });
         changed
     }
 
@@ -223,8 +203,9 @@ impl ScaleEditor {
 
     fn identity_ui(&mut self, ui: &mut egui::Ui, scale: &mut Scale) -> bool {
         let mut changed = false;
+        let text = crate::i18n::t();
         ui.horizontal(|ui| {
-            ui.label("Name");
+            ui.label(text.name);
             let edited = synced_line(&mut self.name_focus, &mut self.name, scale.name(), ui);
             if edited {
                 let name = self.name.clone();
@@ -233,11 +214,11 @@ impl ScaleEditor {
         });
         if !self.name_focus
             && self.name == scale.name()
-            && self.error.starts_with("The scale needs a name")
+            && self.error.starts_with(crate::i18n::t().scale_needs_name)
         {
             self.error.clear();
         }
-        ui.label("Notes");
+        ui.label(text.notes);
         if synced_multiline(
             &mut self.informations_focus,
             &mut self.informations,
@@ -251,9 +232,9 @@ impl ScaleEditor {
         }
         editor_ui::hint_line(
             ui,
-            &format!(
-                "{} tracks. Insert and remove them in Tracks below.",
-                scale.tracks().len()
+            &crate::i18n::fill(
+                text.track_count_hint,
+                &[("n", &scale.tracks().len().to_string())],
             ),
         );
         changed
@@ -261,18 +242,15 @@ impl ScaleEditor {
 
     fn details_ui(&mut self, ui: &mut egui::Ui, scale: &mut Scale) -> bool {
         let mut changed = false;
-        egui::CollapsingHeader::new("More about this scale")
+        let text = crate::i18n::t();
+        egui::CollapsingHeader::new(text.more_about)
             .id_salt("scale-more")
             .default_open(false)
             .show(ui, |ui| {
-                editor_ui::hint_line(
-                    ui,
-                    "Contact, progress, and extra properties. The book window does not need these.",
-                );
+                editor_ui::hint_line(ui, text.more_about_hint);
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
-                    ui.label("Contact")
-                        .on_hover_text("Who to reach about this scale.");
+                    ui.label(text.contact).on_hover_text(text.contact_hover);
                     if synced_line(
                         &mut self.contact_focus,
                         &mut self.contact,
@@ -285,8 +263,7 @@ impl ScaleEditor {
                     }
                 });
                 ui.horizontal(|ui| {
-                    ui.label("State")
-                        .on_hover_text("How far this scale has been prepared.");
+                    ui.label(text.state).on_hover_text(text.state_hover);
                     let current = scale.state().unwrap_or("").to_string();
                     let mut chosen = current.clone();
                     egui::ComboBox::from_id_salt("scale-state")
@@ -306,8 +283,7 @@ impl ScaleEditor {
                     }
                 });
                 ui.horizontal(|ui| {
-                    ui.label("Rendering")
-                        .on_hover_text("Name of a rendering stored with the scale.");
+                    ui.label(text.rendering).on_hover_text(text.rendering_hover);
                     if synced_line(
                         &mut self.rendering_focus,
                         &mut self.rendering,
@@ -322,8 +298,8 @@ impl ScaleEditor {
                 });
                 let mut inverted = scale.preferred_viewed_inverted();
                 if ui
-                    .checkbox(&mut inverted, "Inverted view")
-                    .on_hover_text("Track 0 is drawn at the other edge of the screen.")
+                    .checkbox(&mut inverted, text.inverted_view)
+                    .on_hover_text(text.inverted_hover)
                     .changed()
                 {
                     changed |= commit(scale, &mut self.error, |builder| {
@@ -342,10 +318,11 @@ impl ScaleEditor {
             .num_columns(2)
             .spacing([12.0, 4.0])
             .show(ui, |ui| {
+                let text = crate::i18n::t();
                 changed |= mm_row(
                     ui,
-                    "Width",
-                    "Width of the paper strip.",
+                    text.field_width,
+                    text.hint_width,
                     scale.width().0,
                     scale,
                     &mut self.error,
@@ -354,8 +331,8 @@ impl ScaleEditor {
                 ui.end_row();
                 changed |= mm_row(
                     ui,
-                    "First track",
-                    "Distance from the left edge of the paper to track 0.",
+                    text.field_first_track,
+                    text.hint_first_track,
                     scale.first_track_axis().0,
                     scale,
                     &mut self.error,
@@ -364,8 +341,8 @@ impl ScaleEditor {
                 ui.end_row();
                 changed |= mm_row(
                     ui,
-                    "Between tracks",
-                    "Distance from one track axis to the next.",
+                    text.field_between,
+                    text.hint_between,
                     scale.intertrack().0,
                     scale,
                     &mut self.error,
@@ -374,15 +351,15 @@ impl ScaleEditor {
                 ui.end_row();
                 changed |= mm_row(
                     ui,
-                    "Perforation",
-                    "Width of a hole across the paper.",
+                    text.field_perforation,
+                    text.hint_perforation,
                     scale.track_width().0,
                     scale,
                     &mut self.error,
                     |builder, mm| builder.track_width(mm),
                 );
                 ui.end_row();
-                ui.label("Speed").on_hover_text("How fast the book moves.");
+                ui.label(text.speed).on_hover_text(text.hint_speed);
                 let mut speed = scale.speed_mm_s();
                 if ui
                     .add(
@@ -402,10 +379,11 @@ impl ScaleEditor {
 
     fn constraints_ui(&mut self, ui: &mut egui::Ui, scale: &mut Scale) -> bool {
         let mut changed = false;
+        let text = crate::i18n::t();
         changed |= constraint_row(
             ui,
-            "Minimum hole length",
-            "A shorter hole is reported in the book window.",
+            text.minimum_hole_length,
+            text.minimum_hole_hint,
             constraint_mm(scale, true),
             scale,
             &mut self.error,
@@ -413,8 +391,8 @@ impl ScaleEditor {
         );
         changed |= constraint_row(
             ui,
-            "Minimum gap",
-            "A smaller gap between two holes on the same track is reported in the book window.",
+            text.minimum_gap_label,
+            text.minimum_gap_hint,
             constraint_mm(scale, false),
             scale,
             &mut self.error,
@@ -425,10 +403,11 @@ impl ScaleEditor {
 
     fn stops_ui(&mut self, ui: &mut egui::Ui, scale: &mut Scale) -> bool {
         let mut changed = false;
+        let text = crate::i18n::t();
         let mut groups = scale.pipe_stops().to_vec();
         let mut remove_group = None;
         if groups.is_empty() {
-            editor_ui::hint_line(ui, "No pipe-stop groups yet. Add one below.");
+            editor_ui::hint_line(ui, text.no_groups);
         }
         let count = groups.len();
         editor_ui::columns_for(ui, 360.0, count, |ui, group_index| {
@@ -436,7 +415,7 @@ impl ScaleEditor {
                 editor_ui::fill_frame(ui, |ui| {
                     let group = &mut groups[group_index];
                     ui.horizontal(|ui| {
-                        ui.label("Group name");
+                        ui.label(text.group_name);
                         if ui
                             .add(
                                 egui::TextEdit::singleline(&mut group.name)
@@ -448,13 +427,13 @@ impl ScaleEditor {
                         }
                     });
                     if group.stops.is_empty() {
-                        editor_ui::hint_line(ui, "This group has no stops yet.");
+                        editor_ui::hint_line(ui, text.no_stops);
                     }
                     let mut remove_stop = None;
                     for (stop_index, stop) in group.stops.iter_mut().enumerate() {
                         ui.push_id(("stop", stop_index), |ui| {
                             ui.horizontal(|ui| {
-                                ui.label("Stop");
+                                ui.label(text.stop_label);
                                 if ui
                                     .add(
                                         egui::TextEdit::singleline(&mut stop.name)
@@ -467,16 +446,14 @@ impl ScaleEditor {
                             });
                             ui.horizontal(|ui| {
                                 if ui
-                                    .checkbox(&mut stop.register_controlled, "Register")
-                                    .on_hover_text(
-                                        "A register track can turn this stop on or off. It then has its own samples.",
-                                    )
+                                    .checkbox(&mut stop.register_controlled, text.register)
+                                    .on_hover_text(text.register_hover)
                                     .changed()
                                 {
                                     changed = true;
                                 }
-                                if editor_ui::danger_button(ui, "Remove stop")
-                                    .on_hover_text("Remove this stop from the group.")
+                                if editor_ui::danger_button(ui, text.remove_stop)
+                                    .on_hover_text(text.remove_stop_hover)
                                     .clicked()
                                 {
                                     remove_stop = Some(stop_index);
@@ -490,8 +467,8 @@ impl ScaleEditor {
                         changed = true;
                     }
                     if ui
-                        .button("Add stop")
-                        .on_hover_text("Add a stop to this group.")
+                        .button(text.add_stop)
+                        .on_hover_text(text.add_stop_hover)
                         .clicked()
                     {
                         group.stops.push(PipeStop {
@@ -500,10 +477,8 @@ impl ScaleEditor {
                         });
                         changed = true;
                     }
-                    if editor_ui::danger_button(ui, "Remove group")
-                        .on_hover_text(
-                            "Remove this group and its stops. Tracks that name it keep the name.",
-                        )
+                    if editor_ui::danger_button(ui, text.remove_group)
+                        .on_hover_text(text.remove_group_hover)
                         .clicked()
                     {
                         remove_group = Some(group_index);
@@ -517,15 +492,15 @@ impl ScaleEditor {
             changed = true;
         }
         ui.horizontal(|ui| {
-            ui.label("New group");
+            ui.label(text.new_group);
             ui.text_edit_singleline(&mut self.new_group);
             let ready = !self.new_group.trim().is_empty();
             if ui
-                .add_enabled(ready, egui::Button::new("Add pipe-stop group"))
+                .add_enabled(ready, egui::Button::new(text.add_pipe_group))
                 .on_hover_text(if ready {
-                    "Add a pipe-stop group."
+                    text.add_pipe_group_hover
                 } else {
-                    "Type a group name first."
+                    text.type_group_first
                 })
                 .clicked()
             {
@@ -545,30 +520,31 @@ impl ScaleEditor {
 
     fn tracks_ui(&mut self, ui: &mut egui::Ui, scale: &mut Scale) -> bool {
         let mut changed = false;
+        let text = crate::i18n::t();
         let mut from_run = false;
         let track_count = scale.tracks().len();
         let can_insert = track_count < MAX_TRACKS;
         let can_remove = self.selected.is_some() && track_count > 1;
         ui.horizontal(|ui| {
             if ui
-                .add_enabled(can_insert, egui::Button::new("Insert empty track"))
+                .add_enabled(can_insert, egui::Button::new(text.insert_track))
                 .on_hover_text(if can_insert {
-                    "Insert an empty track after the selected one."
+                    text.insert_track_hover
                 } else {
-                    "A scale has at most 300 tracks."
+                    text.track_limit
                 })
                 .clicked()
             {
                 changed |= self.insert_track(scale, TrackDef::Silent);
             }
             if ui
-                .add_enabled(can_remove, egui::Button::new("Remove track"))
+                .add_enabled(can_remove, egui::Button::new(text.remove_track))
                 .on_hover_text(if self.selected.is_none() {
-                    "Select a track first."
+                    text.select_track_first
                 } else if track_count <= 1 {
-                    "A scale keeps at least one track."
+                    text.keep_one_track
                 } else {
-                    "Remove the selected track."
+                    text.remove_track_hover
                 })
                 .clicked()
             {
@@ -593,41 +569,38 @@ impl ScaleEditor {
         }
         ui.add_space(8.0);
         editor_ui::fill_frame(ui, |ui| {
-            ui.strong("Add several notes");
-            editor_ui::hint_line(
-                ui,
-                "Appends note tracks at the end of the scale, one per step from the starting note.",
-            );
+            ui.strong(text.add_several);
+            editor_ui::hint_line(ui, text.add_several_hint);
             ui.add_space(4.0);
             ui.horizontal(|ui| {
-                ui.label("From");
+                ui.label(text.from_note);
                 ui.add(egui::DragValue::new(&mut self.run_from).range(0..=127));
                 ui.label(editor_ui::note_text(self.run_from));
-                ui.label("Count");
+                ui.label(text.count);
                 ui.add(egui::DragValue::new(&mut self.run_count).range(1..=128));
             });
             let groups = group_names(scale);
             let room = MAX_TRACKS.saturating_sub(scale.tracks().len());
             ui.horizontal(|ui| {
-                ui.label("Pipe stop");
+                ui.label(text.pipe_stop);
                 egui::ComboBox::from_id_salt("note-run-group")
                     .selected_text(if self.run_group.is_empty() {
-                        "None"
+                        text.none_choice
                     } else {
                         self.run_group.as_str()
                     })
                     .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut self.run_group, String::new(), "None");
+                        ui.selectable_value(&mut self.run_group, String::new(), text.none_choice);
                         for name in &groups {
                             ui.selectable_value(&mut self.run_group, name.clone(), name);
                         }
                     });
                 if ui
-                    .add_enabled(room > 0, egui::Button::new("Insert notes"))
+                    .add_enabled(room > 0, egui::Button::new(text.insert_notes))
                     .on_hover_text(if room > 0 {
-                        "Add these notes after the last track."
+                        text.insert_notes_hover
                     } else {
-                        "A scale has at most 300 tracks."
+                        text.track_limit
                     })
                     .clicked()
                 {
@@ -681,16 +654,20 @@ impl ScaleEditor {
                 return self.track_form(ui, scale, index);
             }
         }
-        editor_ui::hint_line(ui, "Select a track in the list to edit it.");
+        editor_ui::hint_line(ui, crate::i18n::t().select_track_to_edit);
         false
     }
 
     fn track_form(&mut self, ui: &mut egui::Ui, scale: &mut Scale, index: usize) -> bool {
+        let text = crate::i18n::t();
         let mut track = scale.tracks()[index].clone();
         let mut edited = false;
         let mut kind = kind_code(&track);
         ui.horizontal(|ui| {
-            ui.strong(format!("Track {index}"));
+            ui.strong(crate::i18n::fill(
+                text.track_heading,
+                &[("index", &index.to_string())],
+            ));
             egui::ComboBox::from_id_salt("track-kind")
                 .selected_text(kind_label(kind))
                 .show_ui(ui, |ui| {
@@ -705,7 +682,7 @@ impl ScaleEditor {
         }
         match &mut track {
             TrackDef::Silent => {
-                editor_ui::hint_line(ui, "This track has no holes.");
+                editor_ui::hint_line(ui, text.track_silent);
             }
             TrackDef::Note {
                 midi,
@@ -720,18 +697,8 @@ impl ScaleEditor {
                 length,
             } => {
                 edited |= midi_row(ui, midi);
-                edited |= optional_mm(
-                    ui,
-                    "Delay",
-                    "Millimetres of paper before this hole takes effect.",
-                    delay,
-                );
-                edited |= optional_mm(
-                    ui,
-                    "Length",
-                    "How long the hole stays open, in millimetres.",
-                    length,
-                );
+                edited |= optional_mm(ui, text.delay, text.delay_hint, delay);
+                edited |= optional_mm(ui, text.length, text.length_hint, length);
             }
             TrackDef::RegisterStart {
                 group,
@@ -739,48 +706,28 @@ impl ScaleEditor {
                 length,
                 delay,
             } => {
-                editor_ui::hint_line(ui, "Turns this stop on.");
+                editor_ui::hint_line(ui, text.turns_on);
                 ui.horizontal(|ui| {
-                    ui.label("Group");
+                    ui.label(text.group_label);
                     edited |= ui.text_edit_singleline(group).changed();
-                    ui.label("Stop");
+                    ui.label(text.stop_label);
                     edited |= ui.text_edit_singleline(stop).changed();
                 });
-                edited |= optional_mm(
-                    ui,
-                    "Length",
-                    "How long the hole stays open, in millimetres.",
-                    length,
-                );
-                edited |= optional_mm(
-                    ui,
-                    "Delay",
-                    "Millimetres of paper before this hole takes effect.",
-                    delay,
-                );
+                edited |= optional_mm(ui, text.length, text.length_hint, length);
+                edited |= optional_mm(ui, text.delay, text.delay_hint, delay);
             }
             TrackDef::RegisterReset {
                 group,
                 length,
                 delay,
             } => {
-                editor_ui::hint_line(ui, "Turns stops off. Group ALL turns every stop off.");
+                editor_ui::hint_line(ui, text.turns_off);
                 ui.horizontal(|ui| {
-                    ui.label("Group");
+                    ui.label(text.group_label);
                     edited |= ui.text_edit_singleline(group).changed();
                 });
-                edited |= optional_mm(
-                    ui,
-                    "Length",
-                    "How long the hole stays open, in millimetres.",
-                    length,
-                );
-                edited |= optional_mm(
-                    ui,
-                    "Delay",
-                    "Millimetres of paper before this hole takes effect.",
-                    delay,
-                );
+                edited |= optional_mm(ui, text.length, text.length_hint, length);
+                edited |= optional_mm(ui, text.delay, text.delay_hint, delay);
             }
         }
         if edited {
@@ -793,7 +740,7 @@ impl ScaleEditor {
 
     fn insert_track(&mut self, scale: &mut Scale, track: TrackDef) -> bool {
         if scale.tracks().len() >= MAX_TRACKS {
-            self.error = format!("A scale has at most {MAX_TRACKS} tracks.");
+            self.error = crate::i18n::t().track_limit.into();
             return false;
         }
         let mut tracks = scale.tracks().to_vec();
@@ -811,11 +758,11 @@ impl ScaleEditor {
 
     fn remove_selected(&mut self, scale: &mut Scale) -> bool {
         let Some(index) = self.selected else {
-            self.error = "Select a track, then remove it.".into();
+            self.error = crate::i18n::t().select_track_first.into();
             return false;
         };
         if scale.tracks().len() <= 1 {
-            self.error = "A scale needs at least one track.".into();
+            self.error = crate::i18n::t().scale_needs_track.into();
             return false;
         }
         let mut tracks = scale.tracks().to_vec();
@@ -839,7 +786,7 @@ impl ScaleEditor {
     fn insert_note_run(&mut self, scale: &mut Scale) -> bool {
         let room = MAX_TRACKS.saturating_sub(scale.tracks().len());
         if room == 0 {
-            self.error = format!("A scale has at most {MAX_TRACKS} tracks.");
+            self.error = crate::i18n::t().track_limit.into();
             return false;
         }
         let count = usize::from(self.run_count).min(room);
@@ -860,22 +807,21 @@ impl ScaleEditor {
         }
         let added = tracks.len() - before;
         if added == 0 {
-            self.error = format!(
-                "Notes only go up to {}. Choose a lower starting note.",
-                editor_ui::note_text(127)
-            );
+            let note = editor_ui::note_text(127);
+            self.error = crate::i18n::fill(crate::i18n::t().notes_ceiling, &[("note", &note)]);
             return false;
         }
         let ok = commit(scale, &mut self.error, |builder| builder.tracks(tracks));
         if ok {
-            self.notice = format!(
-                "Added {added} notes from {}.",
-                editor_ui::note_text(self.run_from)
-            );
+            let text = crate::i18n::t();
+            let count = added.to_string();
+            let note = editor_ui::note_text(self.run_from);
+            self.notice = crate::i18n::fill(text.added_notes, &[("n", &count), ("note", &note)]);
             if added < usize::from(self.run_count) {
-                self.notice.push_str(&format!(
-                    " Stopped at 300 tracks or at {}.",
-                    editor_ui::note_text(127)
+                let ceiling = editor_ui::note_text(127);
+                self.notice.push_str(&crate::i18n::fill(
+                    text.stopped_at_limit,
+                    &[("note", &ceiling)],
                 ));
             }
         }
@@ -884,8 +830,9 @@ impl ScaleEditor {
 
     fn properties_ui(&mut self, ui: &mut egui::Ui, scale: &mut Scale) -> bool {
         let mut changed = false;
-        ui.strong("Extra properties");
-        editor_ui::hint_line(ui, "Kept with the scale when you save.");
+        let text = crate::i18n::t();
+        ui.strong(text.extra_properties);
+        editor_ui::hint_line(ui, text.extra_properties_hint);
         let mut properties = scale.properties().clone();
         let mut remove = None;
         for (key, value) in properties.iter_mut() {
@@ -894,7 +841,7 @@ impl ScaleEditor {
                 if ui.text_edit_singleline(value).changed() {
                     changed = true;
                 }
-                if ui.button("Remove").clicked() {
+                if ui.button(text.remove).clicked() {
                     remove = Some(key.clone());
                 }
             });
@@ -904,15 +851,15 @@ impl ScaleEditor {
             changed = true;
         }
         ui.horizontal(|ui| {
-            ui.label("New property");
+            ui.label(text.new_property);
             ui.text_edit_singleline(&mut self.new_property);
             let ready = !self.new_property.trim().is_empty();
             if ui
-                .add_enabled(ready, egui::Button::new("Add property"))
+                .add_enabled(ready, egui::Button::new(text.add_property))
                 .on_hover_text(if ready {
-                    "Add this property."
+                    text.add_property_hover
                 } else {
-                    "Type a property name first."
+                    text.type_property_first
                 })
                 .clicked()
             {
@@ -945,14 +892,12 @@ fn commit(
         }
         Err(err) => {
             *error = match err {
-                ScaleError::EmptyName => {
-                    "The scale needs a name. Type one to keep this change.".into()
-                }
-                ScaleError::NonPositive { field } => format!(
-                    "{} must be greater than zero. The previous value is still in use.",
-                    measure_label(field)
+                ScaleError::EmptyName => crate::i18n::t().scale_needs_name.into(),
+                ScaleError::NonPositive { field } => crate::i18n::fill(
+                    crate::i18n::t().must_be_positive,
+                    &[("field", measure_label(field))],
                 ),
-                ScaleError::EmptyTracks => "A scale needs at least one track.".into(),
+                ScaleError::EmptyTracks => crate::i18n::t().scale_needs_track.into(),
             };
             false
         }
@@ -960,12 +905,13 @@ fn commit(
 }
 
 fn measure_label(field: &str) -> &str {
+    let text = crate::i18n::t();
     match field {
-        "width" => "Width",
-        "first track axis" => "First track",
-        "track width" => "Perforation",
-        "intertrack" => "Between tracks",
-        "speed" => "Speed",
+        "width" => text.field_width,
+        "first track axis" => text.field_first_track,
+        "track width" => text.field_perforation,
+        "intertrack" => text.field_between,
+        "speed" => text.speed,
         other => other,
     }
 }
@@ -1125,12 +1071,13 @@ fn kind_code(track: &TrackDef) -> u8 {
 }
 
 fn kind_label(kind: u8) -> &'static str {
+    let text = crate::i18n::t();
     match kind {
-        0 => "Empty",
-        1 => "Note",
-        2 => "Percussion",
-        3 => "Register on",
-        _ => "Register off",
+        0 => text.kind_empty,
+        1 => text.kind_note,
+        2 => text.kind_percussion,
+        3 => text.kind_register_on,
+        _ => text.kind_register_off,
     }
 }
 
@@ -1183,7 +1130,7 @@ fn midi_row(ui: &mut egui::Ui, midi: &mut u8) -> bool {
     let mut value = *midi;
     let changed = ui
         .horizontal(|ui| {
-            ui.label("Note");
+            ui.label(crate::i18n::t().note_label);
             let drag = ui.add(egui::DragValue::new(&mut value).range(0..=127));
             ui.label(editor_ui::note_text(value));
             drag
@@ -1206,15 +1153,16 @@ fn group_row(ui: &mut egui::Ui, scale: &Scale, group: &mut Option<String>) -> bo
     let mut chosen = group.clone().unwrap_or_default();
     let before = chosen.clone();
     ui.horizontal(|ui| {
-        ui.label("Pipe stop");
+        let text = crate::i18n::t();
+        ui.label(text.pipe_stop);
         egui::ComboBox::from_id_salt("track-group")
             .selected_text(if chosen.is_empty() {
-                "None"
+                text.none_choice
             } else {
                 chosen.as_str()
             })
             .show_ui(ui, |ui| {
-                ui.selectable_value(&mut chosen, String::new(), "None");
+                ui.selectable_value(&mut chosen, String::new(), text.none_choice);
                 for name in &names {
                     ui.selectable_value(&mut chosen, name.clone(), name);
                 }

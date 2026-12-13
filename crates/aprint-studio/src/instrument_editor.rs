@@ -1,9 +1,10 @@
 //! Instrument editor component.
 //!
-//! [`InstrumentEditor::ui`] is the panel: general information, the scale editor,
-//! melodic samples, percussion samples, and the bundle scripts. The studio
-//! hosts that panel in a window. [`crate::run_instrument_editor`] hosts the
-//! same panel in its own frame.
+//! [`InstrumentEditor::ui`] is the panel: the File menu, general information,
+//! the scale editor, melodic samples, percussion samples, and the bundle
+//! scripts. The studio hosts that panel in a window and the panel follows the
+//! studio language. [`crate::run_instrument_editor`] hosts the same panel in
+//! its own frame, which carries the language menu.
 
 use std::path::{Path, PathBuf};
 
@@ -15,6 +16,7 @@ use aprint_repository::{
 use eframe::egui;
 
 use crate::editor_ui;
+use crate::icons;
 use crate::scale_editor::ScaleEditor;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -58,6 +60,15 @@ impl Default for SoundUi {
             confirm_remove: None,
         }
     }
+}
+
+/// Which frame is drawing the editor.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum InstrumentWindow {
+    /// Opened from the studio. Language follows the studio menu.
+    Included,
+    /// The editor's own frame. This window has the language menu.
+    Standalone,
 }
 
 /// Editable instrument, independent of the book window.
@@ -139,24 +150,28 @@ impl InstrumentEditor {
 
     /// Draws the editor. File commands and the five pages live in this panel,
     /// so a host only has to give it a [`egui::Ui`].
-    pub fn ui(&mut self, ui: &mut egui::Ui) {
+    ///
+    /// [`InstrumentWindow::Included`] leaves language to the studio menu.
+    /// [`InstrumentWindow::Standalone`] puts Language on the right of this menu bar.
+    pub fn ui(&mut self, ui: &mut egui::Ui, window: InstrumentWindow) {
+        self.menu_bar(ui, window);
         self.toolbar(ui);
-        ui.add_space(6.0);
-        ui.horizontal_wrapped(|ui| {
-            for (page, label) in [
-                (Page::General, "General"),
-                (Page::Scale, "Scale"),
-                (Page::Sounds, "Sounds"),
-                (Page::Drums, "Drums"),
-                (Page::Scripts, "Scripts"),
+        ui.add_space(f32::from(crate::theme::SPACE_LG));
+        let text = crate::i18n::t();
+        editor_ui::tab_bar(ui, |tabs| {
+            for (page, icon, label) in [
+                (Page::General, icons::GENERAL, text.page_general),
+                (Page::Scale, icons::MUSICAL_SCALE, text.page_scale),
+                (Page::Sounds, icons::SOUNDS, text.page_sounds),
+                (Page::Drums, icons::DRUMS, text.page_drums),
+                (Page::Scripts, icons::SCRIPTS, text.page_scripts),
             ] {
-                if ui.selectable_label(self.page == page, label).clicked() {
+                if tabs.tab(self.page == page, icon, label).clicked() {
                     self.page = page;
                 }
             }
         });
         editor_ui::hint_line(ui, page_purpose(self.page));
-        ui.add_space(6.0);
         egui::ScrollArea::vertical()
             .id_salt("instrument-editor-page")
             .auto_shrink([false; 2])
@@ -171,45 +186,81 @@ impl InstrumentEditor {
         editor_ui::status_line(ui, &self.status, self.status_error);
     }
 
+    fn menu_bar(&mut self, ui: &mut egui::Ui, window: InstrumentWindow) {
+        let mut open = false;
+        let mut save = false;
+        let mut save_as = false;
+        let can_save = self.dirty || self.path.is_none();
+        let text = crate::i18n::t();
+        let save_label = if self.path.is_none() {
+            text.save_ellipsis
+        } else {
+            text.file_save
+        };
+        egui::menu::bar(ui, |ui| {
+            ui.menu_button(text.menu_file, |ui| {
+                if editor_ui::command_button(ui, icons::BUNDLE, text.open)
+                    .on_hover_text(open_hover(self.dirty, text))
+                    .clicked()
+                {
+                    open = true;
+                    ui.close_menu();
+                }
+                let label = icons::labeled(ui, icons::SAVE, save_label);
+                if ui
+                    .add_enabled(can_save, egui::Button::new(label))
+                    .on_hover_text(save_hover(self.path.is_none(), self.dirty, text))
+                    .clicked()
+                {
+                    save = true;
+                    ui.close_menu();
+                }
+                if editor_ui::command_button(ui, icons::SAVE_AS, text.save_as)
+                    .on_hover_text(text.hover_save_as)
+                    .clicked()
+                {
+                    save_as = true;
+                    ui.close_menu();
+                }
+            });
+            if window == InstrumentWindow::Standalone {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    crate::i18n::language_menu(ui);
+                });
+            }
+        });
+        self.apply_file_action(open, save, save_as);
+    }
+
     fn toolbar(&mut self, ui: &mut egui::Ui) {
         let mut open = false;
         let mut save = false;
         let mut save_as = false;
         let can_save = self.dirty || self.path.is_none();
+        let text = crate::i18n::t();
         ui.horizontal(|ui| {
-            open = ui
-                .button("Open…")
-                .on_hover_text(if self.dirty {
-                    "Unsaved edits. Click again after the warning to discard them."
-                } else {
-                    "Open an instrument bundle."
-                })
+            open = editor_ui::command_button(ui, icons::BUNDLE, text.open)
+                .on_hover_text(open_hover(self.dirty, text))
                 .clicked();
-            save = editor_ui::primary_button(
+            save = editor_ui::primary_command(
                 ui,
                 can_save,
+                icons::SAVE,
                 if self.path.is_none() {
-                    "Save…"
+                    text.save_ellipsis
                 } else {
-                    "Save"
+                    text.file_save
                 },
             )
-            .on_hover_text(if self.path.is_none() {
-                "Choose where to write the bundle."
-            } else if self.dirty {
-                "Write the open bundle."
-            } else {
-                "Nothing new to save."
-            })
+            .on_hover_text(save_hover(self.path.is_none(), self.dirty, text))
             .clicked();
-            save_as = ui
-                .button("Save as…")
-                .on_hover_text("Write a copy to a new file.")
+            save_as = editor_ui::command_button(ui, icons::SAVE_AS, text.save_as)
+                .on_hover_text(text.hover_save_as)
                 .clicked();
             if self.dirty {
-                ui.colored_label(ui.visuals().warn_fg_color, "Unsaved changes");
+                ui.colored_label(ui.visuals().warn_fg_color, text.unsaved_changes);
             } else if self.path.is_some() {
-                ui.weak("Saved");
+                ui.weak(text.saved_word);
             }
         });
         if let Some(path) = &self.path {
@@ -219,6 +270,10 @@ impl InstrumentEditor {
                     .weak(),
             );
         }
+        self.apply_file_action(open, save, save_as);
+    }
+
+    fn apply_file_action(&mut self, open: bool, save: bool, save_as: bool) {
         if open {
             self.open_dialog();
         }
@@ -255,63 +310,62 @@ impl InstrumentEditor {
     }
 
     fn identity_section(&mut self, ui: &mut egui::Ui) {
-        editor_ui::section(
-            ui,
-            "Identity",
-            "The name is the window title and is stored in the bundle.",
-            |ui| {
-                ui.label("Name");
-                if ui
-                    .add(
-                        egui::TextEdit::singleline(&mut self.document.name)
-                            .desired_width(ui.available_width()),
-                    )
-                    .changed()
-                {
-                    self.touch();
-                }
-                ui.label("Description");
-                if egui::TextEdit::multiline(&mut self.document.description)
-                    .desired_rows(4)
-                    .desired_width(ui.available_width())
-                    .show(ui)
-                    .response
-                    .changed()
-                {
-                    self.touch();
-                }
-            },
-        );
+        let text = crate::i18n::t();
+        editor_ui::section(ui, text.identity, text.identity_hint, |ui| {
+            ui.label(text.name);
+            if ui
+                .add(
+                    egui::TextEdit::singleline(&mut self.document.name)
+                        .desired_width(ui.available_width()),
+                )
+                .changed()
+            {
+                self.touch();
+            }
+            ui.label(text.description);
+            if egui::TextEdit::multiline(&mut self.document.description)
+                .desired_rows(4)
+                .desired_width(ui.available_width())
+                .show(ui)
+                .response
+                .changed()
+            {
+                self.touch();
+            }
+        });
     }
 
     fn glance_section(&mut self, ui: &mut egui::Ui) {
-        editor_ui::section(
-            ui,
-            "At a glance",
-            "Change these on the Scale, Sounds, Drums, and Scripts pages.",
-            |ui| {
-                let scale = &self.document.scale;
-                ui.label(format!("Scale: {}", scale.name()));
-                ui.label(format!("{} tracks", scale.tracks().len()));
-                ui.label(format!("{} pipe-stop groups", scale.pipe_stops().len()));
-                ui.label(format!("Speed {} mm/s", scale.speed_mm_s()));
-                let notes = self
-                    .document
-                    .samples
-                    .iter()
-                    .filter(|sample| !sample.drum && sample.mapped)
-                    .count();
-                let drums = self
-                    .document
-                    .samples
-                    .iter()
-                    .filter(|sample| sample.drum)
-                    .count();
-                ui.label(format!("{notes} samples in use"));
-                ui.label(format!("{drums} percussion samples"));
-                ui.label(format!("{} scripts", self.document.scripts.len()));
-            },
-        );
+        let text = crate::i18n::t();
+        editor_ui::section(ui, text.glance, text.glance_hint, |ui| {
+            let scale = &self.document.scale;
+            let name = scale.name().to_string();
+            let tracks = scale.tracks().len().to_string();
+            let groups = scale.pipe_stops().len().to_string();
+            let speed = scale.speed_mm_s().to_string();
+            ui.label(crate::i18n::fill(text.glance_scale, &[("name", &name)]));
+            ui.label(crate::i18n::fill(text.glance_tracks, &[("n", &tracks)]));
+            ui.label(crate::i18n::fill(text.glance_groups, &[("n", &groups)]));
+            ui.label(crate::i18n::fill(text.glance_speed, &[("speed", &speed)]));
+            let notes = self
+                .document
+                .samples
+                .iter()
+                .filter(|sample| !sample.drum && sample.mapped)
+                .count();
+            let drums = self
+                .document
+                .samples
+                .iter()
+                .filter(|sample| sample.drum)
+                .count();
+            let notes = notes.to_string();
+            let drums = drums.to_string();
+            let scripts = self.document.scripts.len().to_string();
+            ui.label(crate::i18n::fill(text.glance_samples, &[("n", &notes)]));
+            ui.label(crate::i18n::fill(text.glance_drums, &[("n", &drums)]));
+            ui.label(crate::i18n::fill(text.glance_scripts, &[("n", &scripts)]));
+        });
     }
 
     fn picture_section(&mut self, ui: &mut egui::Ui) {
@@ -323,7 +377,8 @@ impl InstrumentEditor {
         let has_picture = self.document.picture.is_some();
         let mut choose = false;
         let mut clear = false;
-        editor_ui::section(ui, "Picture", "A JPEG kept in the bundle.", |ui| {
+        let text = crate::i18n::t();
+        editor_ui::section(ui, text.picture, text.picture_hint, |ui| {
             if let Some(texture) = &texture {
                 let max_width = ui.available_width().min(THUMBNAIL_MAX as f32);
                 ui.add(
@@ -331,27 +386,27 @@ impl InstrumentEditor {
                         .max_width(max_width)
                         .max_height(THUMBNAIL_MAX as f32)
                         .fit_to_original_size(1.0)
-                        .alt_text("Instrument picture"),
+                        .alt_text(text.picture_alt),
                 );
                 ui.add_space(f32::from(crate::theme::SPACE_SM));
             } else if has_picture {
-                editor_ui::error_banner(ui, "This picture could not be shown. Choose a JPEG file.");
+                editor_ui::error_banner(ui, text.picture_broken);
             } else {
-                editor_ui::hint_line(ui, "No picture yet. Choose a JPEG.");
+                editor_ui::hint_line(ui, text.no_picture);
             }
             ui.horizontal(|ui| {
-                choose = editor_ui::primary_button(ui, true, "Choose JPEG…")
-                    .on_hover_text("Replace the picture with a JPEG file.")
+                choose = editor_ui::primary_button(ui, true, text.choose_jpeg)
+                    .on_hover_text(text.replace_picture)
                     .clicked();
                 clear = ui
                     .add_enabled_ui(has_picture, |ui| {
-                        editor_ui::danger_button(ui, "Remove picture")
+                        editor_ui::danger_button(ui, text.remove_picture)
                     })
                     .inner
                     .on_hover_text(if has_picture {
-                        "Remove the picture from this instrument."
+                        text.remove_picture_hover
                     } else {
-                        "There is no picture to remove."
+                        text.no_picture_to_remove
                     })
                     .clicked();
             });
@@ -363,7 +418,7 @@ impl InstrumentEditor {
             self.document.picture = None;
             self.picture_view = None;
             self.touch();
-            self.tell(false, "Removed the picture. Save the bundle to keep that.");
+            self.tell(false, crate::i18n::t().removed_picture);
         }
     }
 
@@ -393,30 +448,24 @@ impl InstrumentEditor {
     fn scale_page(&mut self, ui: &mut egui::Ui) {
         let mut import = false;
         let mut export = false;
-        let changed = self.scale_editor.ui_with_preface(
-            ui,
-            &mut self.document.scale,
-            |ui| {
-                editor_ui::section(
-                    ui,
-                    "Scale file",
-                    "Import replaces the scale in this instrument. Saving the instrument writes it into the bundle.",
-                    |ui| {
-                        ui.horizontal(|ui| {
-                            import = ui
-                                .button("Import .gamme…")
-                                .on_hover_text("Replace the scale shown below.")
-                                .clicked();
-                            export = ui
-                                .button("Save scale as .gamme…")
-                                .on_hover_text("Write only the scale, not the samples.")
-                                .clicked();
-                        });
-                    },
-                );
+        let changed = self
+            .scale_editor
+            .ui_with_preface(ui, &mut self.document.scale, |ui| {
+                let text = crate::i18n::t();
+                editor_ui::section(ui, text.scale_file, text.scale_file_hint, |ui| {
+                    ui.horizontal(|ui| {
+                        import = ui
+                            .button(text.import_gamme)
+                            .on_hover_text(text.import_gamme_hover)
+                            .clicked();
+                        export = ui
+                            .button(text.save_gamme)
+                            .on_hover_text(text.save_gamme_hover)
+                            .clicked();
+                    });
+                });
                 ui.add_space(f32::from(crate::theme::SPACE_LG));
-            },
-        );
+            });
         if import {
             self.import_gamme();
         }
@@ -433,30 +482,29 @@ impl InstrumentEditor {
         self.ensure_sound_group();
         let groups = editor_sound_groups(&self.document.scale, &self.document.samples);
         let mut group = self.sounds.group.clone();
-        let hint = editor_ui::sound_group_hint(&group);
-        editor_ui::section(ui, "Pipe stop", &hint, |ui| {
+        let text = crate::i18n::t();
+        editor_ui::section(ui, text.pipe_stop, text.sounds_scope, |ui| {
             ui.horizontal(|ui| {
-                ui.label("Show");
+                ui.spacing_mut().item_spacing.x = f32::from(crate::theme::SPACE_XS);
+                ui.label(text.pipe_stop);
                 egui::ComboBox::from_id_salt("sound-group")
                     .selected_text(&group)
+                    .width(240.0)
                     .show_ui(ui, |ui| {
                         for key in &groups {
                             ui.selectable_value(&mut group, key.clone(), key);
                         }
                     });
             });
-            editor_ui::hint_line(
-                ui,
-                "DEFAULT plays on every note. A group's DEFAULT plays that group. A named stop plays only while that stop is on.",
-            );
         });
         if group != self.sounds.group {
-            self.sounds.group = group;
+            self.sounds.group = group.clone();
             self.sounds.selected = None;
             self.sounds.name_focus = false;
             self.sounds.confirm_remove = None;
         }
-        ui.add_space(8.0);
+        let stop = group;
+        ui.add_space(f32::from(crate::theme::SPACE_LG));
         let rows: Vec<usize> = self
             .document
             .samples
@@ -465,70 +513,89 @@ impl InstrumentEditor {
             .filter(|(_, sample)| !sample.drum && sample.group == self.sounds.group)
             .map(|(index, _)| index)
             .collect();
-        let wide = ui.available_width() > 760.0;
-        if wide {
-            let strip_w = 280.0_f32.min(ui.available_width() * 0.38);
-            let main_w = (ui.available_width() - strip_w - 12.0).max(220.0);
-            ui.horizontal_top(|ui| {
-                ui.vertical(|ui| {
-                    ui.set_min_width(main_w);
-                    ui.set_max_width(main_w);
-                    self.sample_column(ui, &rows);
-                });
-                ui.vertical(|ui| {
-                    ui.set_width(strip_w);
-                    self.coverage_column(ui, &rows);
-                });
-            });
-        } else {
+        let frame = crate::i18n::fill(text.for_stop, &[("stop", &stop)]);
+        let meaning = editor_ui::sound_group_hint(&stop);
+        editor_ui::section(ui, &frame, &meaning, |ui| {
+            self.keyboard_section(ui, &rows);
+            ui.add_space(f32::from(crate::theme::SPACE_LG));
             self.sample_column(ui, &rows);
-            ui.add_space(8.0);
-            self.coverage_column(ui, &rows);
-        }
-        ui.add_space(8.0);
-        self.add_sample_bar(ui);
+            ui.add_space(f32::from(crate::theme::SPACE_LG));
+            self.add_sample_bar(ui);
+        });
     }
 
     fn sample_column(&mut self, ui: &mut egui::Ui, rows: &[usize]) {
-        ui.strong("Samples");
-        editor_ui::hint_line(ui, "Select one to edit its name, range, and loop.");
-        self.sample_list(ui, rows);
+        let text = crate::i18n::t();
+        editor_ui::section(ui, text.samples, text.samples_hint, |ui| {
+            self.sample_list(ui, rows);
+        });
     }
 
-    fn coverage_column(&mut self, ui: &mut egui::Ui, rows: &[usize]) {
-        editor_ui::section(
-            ui,
-            "Where it plays",
-            "Drag across the keys to set the selected sample. Click a scale note to extend that range.",
-            |ui| {
-                self.piano(ui, rows);
-                ui.add_space(4.0);
-                ui.strong("Scale");
-                self.scale_strip(ui);
-            },
-        );
+    fn keyboard_section(&mut self, ui: &mut egui::Ui, rows: &[usize]) {
+        let text = crate::i18n::t();
+        editor_ui::section(ui, text.keyboard, text.where_it_plays_hint, |ui| {
+            self.piano(ui, rows);
+            ui.add_space(f32::from(crate::theme::SPACE_SM));
+            ui.strong(text.scale_section);
+            self.scale_strip(ui);
+        });
     }
 
     fn piano(&mut self, ui: &mut egui::Ui, rows: &[usize]) {
         let (lo, hi) = piano_bounds(&self.document.scale, &self.document.samples, rows);
-        let width = ui.available_width().max(1.0);
-        let (rect, response) =
-            ui.allocate_exact_size(egui::vec2(width, 96.0), egui::Sense::click_and_drag());
+        let whites = white_key_count(lo, hi).max(1);
+        let available = ui.available_width().max(1.0);
+        let width = available.max(whites as f32 * MIN_WHITE_KEY);
+        let mut draw = |ui: &mut egui::Ui| self.piano_keys(ui, width, rows);
+        if width > available + 1.0 {
+            egui::ScrollArea::horizontal()
+                .id_salt("sound-piano")
+                .drag_to_scroll(false)
+                .show(ui, draw);
+        } else {
+            draw(ui);
+        }
+        let marked = self
+            .sounds
+            .marked
+            .map(editor_ui::note_text)
+            .unwrap_or_else(|| crate::i18n::t().no_note.into());
+        editor_ui::hint_line(
+            ui,
+            &crate::i18n::fill(crate::i18n::t().marked_note, &[("marked", &marked)]),
+        );
+    }
+
+    fn piano_keys(&mut self, ui: &mut egui::Ui, width: f32, rows: &[usize]) {
+        let (lo, hi) = piano_bounds(&self.document.scale, &self.document.samples, rows);
+        let (rect, mut response) = ui.allocate_exact_size(
+            egui::vec2(width, PIANO_HEIGHT),
+            egui::Sense::click_and_drag(),
+        );
+        let keys = layout_piano(rect, lo, hi);
         if ui.is_rect_visible(rect) {
             paint_piano(
                 ui.painter(),
                 rect,
-                lo,
-                hi,
+                &keys,
                 &self.document.samples,
                 rows,
                 self.sounds.selected,
                 self.sounds.marked,
             );
         }
-        let at = response
-            .interact_pointer_pos()
-            .map(|pos| midi_at(rect, pos.x, lo, hi));
+        if let Some(pos) = response.hover_pos() {
+            if let Some(midi) = midi_on_piano(&keys, pos) {
+                response = response.on_hover_text(editor_ui::note_text(midi));
+            }
+        }
+        let at = response.interact_pointer_pos().and_then(|pos| {
+            if response.dragged() || response.drag_started() {
+                midi_for_pointer(&keys, pos)
+            } else {
+                midi_on_piano(&keys, pos)
+            }
+        });
         if response.drag_started() {
             self.sounds.anchor = at;
         }
@@ -548,12 +615,6 @@ impl InstrumentEditor {
                 self.sounds.marked = Some(now);
             }
         }
-        let marked = self
-            .sounds
-            .marked
-            .map(editor_ui::note_text)
-            .unwrap_or_else(|| "no note".into());
-        editor_ui::hint_line(ui, &format!("Marked note: {marked}."));
     }
 
     fn sample_list(&mut self, ui: &mut egui::Ui, rows: &[usize]) {
@@ -563,13 +624,12 @@ impl InstrumentEditor {
             .max_height(180.0)
             .show(ui, |ui| {
                 if rows.is_empty() {
-                    editor_ui::hint_line(
-                        ui,
-                        "No samples on this pipe stop. Add one under New sample.",
-                    );
+                    editor_ui::hint_line(ui, crate::i18n::t().no_samples_here);
+                    return;
                 }
                 for index in rows {
                     let sample = &self.document.samples[*index];
+                    let text = crate::i18n::t();
                     let range = if sample.mapped {
                         format!(
                             "{}–{}",
@@ -577,12 +637,16 @@ impl InstrumentEditor {
                             editor_ui::note_text(sample.key_hi)
                         )
                     } else {
-                        "No range".into()
+                        text.no_range.to_string()
                     };
-                    let label = format!(
-                        "{}   {range}   root {}",
-                        sample.name,
-                        editor_ui::note_text(sample.root)
+                    let root = editor_ui::note_text(sample.root);
+                    let label = crate::i18n::fill(
+                        text.sample_row,
+                        &[
+                            ("name", sample.name.as_str()),
+                            ("range", range.as_str()),
+                            ("root", root.as_str()),
+                        ],
                     );
                     if ui
                         .selectable_label(self.sounds.selected == Some(*index), label)
@@ -592,11 +656,14 @@ impl InstrumentEditor {
                     }
                 }
             });
+        if rows.is_empty() {
+            return;
+        }
         if let Some(index) = pick {
             self.select_sample(Some(index));
         }
         let Some(index) = self.sounds.selected else {
-            editor_ui::hint_line(ui, "Select a sample to edit it.");
+            editor_ui::hint_line(ui, crate::i18n::t().select_sample);
             return;
         };
         if index >= self.document.samples.len() || self.document.samples[index].drum {
@@ -612,203 +679,185 @@ impl InstrumentEditor {
                 .name_buf
                 .clone_from(&self.document.samples[index].name);
         }
+        let text = crate::i18n::t();
         let title = if self.document.samples[index].name.is_empty() {
-            "Selected sample".to_string()
+            text.selected_sample.to_string()
         } else {
             self.document.samples[index].name.clone()
         };
-        editor_ui::section(
-            ui,
-            &title,
-            "This recording plays on the range below.",
-            |ui| {
-                ui.horizontal(|ui| {
-                    ui.label("Name");
-                    let response = ui.text_edit_singleline(&mut self.sounds.name_buf);
-                    self.sounds.name_focus = response.has_focus();
-                    if response.changed() {
-                        self.document.samples[index]
-                            .name
-                            .clone_from(&self.sounds.name_buf);
-                        self.sounds.confirm_remove = None;
-                        self.touch();
-                    }
-                });
-                let mut root = self.document.samples[index].root;
-                let mut key_lo = self.document.samples[index].key_lo;
-                let mut key_hi = self.document.samples[index].key_hi;
-                let mut mapped = self.document.samples[index].mapped;
-                let mut edited = false;
-                ui.horizontal(|ui| {
-                    ui.label("Root")
-                        .on_hover_text("The pitch this recording was made at.");
+        editor_ui::section(ui, &title, text.recording_plays, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(text.name);
+                let response = ui.text_edit_singleline(&mut self.sounds.name_buf);
+                self.sounds.name_focus = response.has_focus();
+                if response.changed() {
+                    self.document.samples[index]
+                        .name
+                        .clone_from(&self.sounds.name_buf);
+                    self.sounds.confirm_remove = None;
+                    self.touch();
+                }
+            });
+            let mut root = self.document.samples[index].root;
+            let mut key_lo = self.document.samples[index].key_lo;
+            let mut key_hi = self.document.samples[index].key_hi;
+            let mut mapped = self.document.samples[index].mapped;
+            let mut edited = false;
+            ui.horizontal(|ui| {
+                ui.label(text.root).on_hover_text(text.root_hover);
+                edited |= ui
+                    .add(egui::DragValue::new(&mut root).range(0..=127))
+                    .changed();
+                ui.label(editor_ui::note_text(root));
+            });
+            ui.horizontal(|ui| {
+                ui.label(text.from_note);
+                edited |= ui
+                    .add(egui::DragValue::new(&mut key_lo).range(0..=127))
+                    .changed();
+                ui.label(editor_ui::note_text(key_lo));
+                ui.label(text.to_note);
+                edited |= ui
+                    .add(egui::DragValue::new(&mut key_hi).range(0..=127))
+                    .changed();
+                ui.label(editor_ui::note_text(key_hi));
+                edited |= ui
+                    .checkbox(&mut mapped, text.use_range)
+                    .on_hover_text(text.use_range_hover)
+                    .changed();
+            });
+            if edited && key_lo > key_hi {
+                std::mem::swap(&mut key_lo, &mut key_hi);
+            }
+            let looped = loop_enabled(&self.document.samples[index]);
+            let mut use_loop = looped;
+            let mut loop_start = self.document.samples[index].loop_start.max(0);
+            let mut loop_end = self.document.samples[index].loop_end.max(loop_start);
+            ui.horizontal(|ui| {
+                edited |= ui
+                    .checkbox(&mut use_loop, text.loop_label)
+                    .on_hover_text(text.loop_hover)
+                    .changed();
+                if use_loop {
+                    ui.label(text.loop_start)
+                        .on_hover_text(text.loop_start_hover);
                     edited |= ui
-                        .add(egui::DragValue::new(&mut root).range(0..=127))
+                        .add(egui::DragValue::new(&mut loop_start).range(0..=10_000_000))
                         .changed();
-                    ui.label(editor_ui::note_text(root));
-                });
-                ui.horizontal(|ui| {
-            ui.label("From");
-            edited |= ui
-                .add(egui::DragValue::new(&mut key_lo).range(0..=127))
-                .changed();
-            ui.label(editor_ui::note_text(key_lo));
-            ui.label("to");
-            edited |= ui
-                .add(egui::DragValue::new(&mut key_hi).range(0..=127))
-                .changed();
-            ui.label(editor_ui::note_text(key_hi));
-            edited |= ui
-                .checkbox(&mut mapped, "Use this range")
-                .on_hover_text(
-                    "A sample without a range stays in this list and is left out of the saved bundle.",
-                )
-                .changed();
-        });
-                if edited && key_lo > key_hi {
-                    std::mem::swap(&mut key_lo, &mut key_hi);
-                }
-                let looped = loop_enabled(&self.document.samples[index]);
-                let mut use_loop = looped;
-                let mut loop_start = self.document.samples[index].loop_start.max(0);
-                let mut loop_end = self.document.samples[index].loop_end.max(loop_start);
-                ui.horizontal(|ui| {
+                    ui.label(text.loop_end).on_hover_text(text.loop_end_hover);
                     edited |= ui
-                        .checkbox(&mut use_loop, "Loop")
-                        .on_hover_text("Repeats from the start sample to the end sample.")
+                        .add(egui::DragValue::new(&mut loop_end).range(0..=10_000_000))
                         .changed();
-                    if use_loop {
-                        ui.label("Start").on_hover_text("First sample of the loop.");
-                        edited |= ui
-                            .add(egui::DragValue::new(&mut loop_start).range(0..=10_000_000))
-                            .changed();
-                        ui.label("End").on_hover_text("Last sample of the loop.");
-                        edited |= ui
-                            .add(egui::DragValue::new(&mut loop_end).range(0..=10_000_000))
-                            .changed();
-                    }
-                });
-                if edited {
-                    self.sounds.confirm_remove = None;
-                    let sample = &mut self.document.samples[index];
-                    sample.root = root;
-                    sample.key_lo = key_lo;
-                    sample.key_hi = key_hi;
-                    sample.mapped = mapped;
-                    if use_loop {
-                        sample.loop_start = loop_start;
-                        sample.loop_end = loop_end.max(loop_start);
-                    } else if looped || sample.loop_start >= 0 {
-                        sample.loop_start = -1;
-                        sample.loop_end = -1;
-                    }
-                    self.touch();
                 }
-                let groups = editor_sound_groups(&self.document.scale, &self.document.samples);
-                let mut group = self.document.samples[index].group.clone();
-                ui.horizontal(|ui| {
-                    ui.label("Pipe stop")
-                        .on_hover_text("Move this sample to another pipe stop.");
-                    egui::ComboBox::from_id_salt("sample-group")
-                        .selected_text(&group)
-                        .show_ui(ui, |ui| {
-                            for key in &groups {
-                                ui.selectable_value(&mut group, key.clone(), key);
-                            }
-                        });
-                });
-                if group != self.document.samples[index].group {
-                    self.document.samples[index].group = group;
-                    self.sounds.confirm_remove = None;
-                    self.touch();
+            });
+            if edited {
+                self.sounds.confirm_remove = None;
+                let sample = &mut self.document.samples[index];
+                sample.root = root;
+                sample.key_lo = key_lo;
+                sample.key_hi = key_hi;
+                sample.mapped = mapped;
+                if use_loop {
+                    sample.loop_start = loop_start;
+                    sample.loop_end = loop_end.max(loop_start);
+                } else if looped || sample.loop_start >= 0 {
+                    sample.loop_start = -1;
+                    sample.loop_end = -1;
                 }
-                ui.add_space(6.0);
-                let confirming = self.sounds.confirm_remove == Some(index);
-                let mut clear = false;
-                let mut remove = false;
-                ui.horizontal(|ui| {
-                    clear = ui
-                        .button("Clear range")
-                        .on_hover_text(
-                            "Keep the sample here, and leave it out of the saved bundle.",
-                        )
-                        .clicked();
-                    remove = ui
-                        .button(if confirming {
-                            "Remove this sample"
-                        } else {
-                            "Remove sample"
-                        })
-                        .on_hover_text(if confirming {
-                            "Delete this recording from the instrument."
-                        } else {
-                            "Asks once more before deleting."
-                        })
-                        .clicked();
-                });
-                if clear {
-                    self.sounds.confirm_remove = None;
-                    self.document.samples[index].mapped = false;
-                    self.touch();
-                    self.tell(
-                false,
-                "Cleared the range. The sample stays in the list and is left out of the saved bundle.",
-            );
-                }
-                if remove {
-                    if confirming {
-                        self.document.samples.remove(index);
-                        self.select_sample(None);
-                        self.touch();
-                        self.tell(false, "Removed the sample.");
+                self.touch();
+            }
+            let groups = editor_sound_groups(&self.document.scale, &self.document.samples);
+            let mut group = self.document.samples[index].group.clone();
+            ui.horizontal(|ui| {
+                ui.label(text.pipe_stop)
+                    .on_hover_text(text.move_sample_hover);
+                egui::ComboBox::from_id_salt("sample-group")
+                    .selected_text(&group)
+                    .show_ui(ui, |ui| {
+                        for key in &groups {
+                            ui.selectable_value(&mut group, key.clone(), key);
+                        }
+                    });
+            });
+            if group != self.document.samples[index].group {
+                self.document.samples[index].group = group;
+                self.sounds.confirm_remove = None;
+                self.touch();
+            }
+            ui.add_space(6.0);
+            let confirming = self.sounds.confirm_remove == Some(index);
+            let mut clear = false;
+            let mut remove = false;
+            ui.horizontal(|ui| {
+                clear = ui
+                    .button(text.clear_range)
+                    .on_hover_text(text.clear_range_hover)
+                    .clicked();
+                remove = ui
+                    .button(if confirming {
+                        text.remove_this_sample
                     } else {
-                        self.sounds.confirm_remove = Some(index);
-                        self.tell(true, "Click Remove this sample to delete it.");
-                    }
+                        text.remove_sample
+                    })
+                    .on_hover_text(if confirming {
+                        text.remove_sample_confirm_hover
+                    } else {
+                        text.remove_sample_ask_hover
+                    })
+                    .clicked();
+            });
+            if clear {
+                self.sounds.confirm_remove = None;
+                self.document.samples[index].mapped = false;
+                self.touch();
+                self.tell(false, text.cleared_range);
+            }
+            if remove {
+                if confirming {
+                    self.document.samples.remove(index);
+                    self.select_sample(None);
+                    self.touch();
+                    self.tell(false, text.removed_sample);
+                } else {
+                    self.sounds.confirm_remove = Some(index);
+                    self.tell(true, text.confirm_remove_sample);
                 }
-            },
-        );
+            }
+        });
     }
 
     fn add_sample_bar(&mut self, ui: &mut egui::Ui) {
-        editor_ui::section(
-            ui,
-            "New sample",
-            "Adds a WAV to the pipe stop selected above. It starts on its root note.",
-            |ui| {
-                ui.horizontal(|ui| {
-                    ui.label("Name");
-                    ui.text_edit_singleline(&mut self.sounds.add_name);
-                    ui.label("Root")
-                        .on_hover_text("The pitch this recording was made at.");
-                    ui.add(egui::DragValue::new(&mut self.sounds.add_root).range(0..=127));
-                    ui.label(editor_ui::note_text(self.sounds.add_root));
-                });
-                ui.horizontal(|ui| {
-                    ui.checkbox(&mut self.sounds.add_loop, "Loop")
-                        .on_hover_text("Repeats from the start sample to the end sample.");
-                    if self.sounds.add_loop {
-                        ui.label("Start");
-                        ui.add(
-                            egui::DragValue::new(&mut self.sounds.add_loop_start)
-                                .range(0..=10_000_000),
-                        );
-                        ui.label("End");
-                        ui.add(
-                            egui::DragValue::new(&mut self.sounds.add_loop_end)
-                                .range(0..=10_000_000),
-                        );
-                    }
-                });
-                if ui
-                    .button("Add WAV…")
-                    .on_hover_text("Choose a WAV file for this pipe stop.")
-                    .clicked()
-                {
-                    self.add_wav(false, None);
+        let text = crate::i18n::t();
+        editor_ui::section(ui, text.new_sample, text.new_sample_hint, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(text.name);
+                ui.text_edit_singleline(&mut self.sounds.add_name);
+                ui.label(text.root).on_hover_text(text.root_hover);
+                ui.add(egui::DragValue::new(&mut self.sounds.add_root).range(0..=127));
+                ui.label(editor_ui::note_text(self.sounds.add_root));
+            });
+            ui.horizontal(|ui| {
+                ui.checkbox(&mut self.sounds.add_loop, text.loop_label)
+                    .on_hover_text(text.loop_hover);
+                if self.sounds.add_loop {
+                    ui.label(text.loop_start);
+                    ui.add(
+                        egui::DragValue::new(&mut self.sounds.add_loop_start).range(0..=10_000_000),
+                    );
+                    ui.label(text.loop_end);
+                    ui.add(
+                        egui::DragValue::new(&mut self.sounds.add_loop_end).range(0..=10_000_000),
+                    );
                 }
-            },
-        );
+            });
+            if ui
+                .button(text.add_wav)
+                .on_hover_text(text.add_wav_hover)
+                .clicked()
+            {
+                self.add_wav(false, None);
+            }
+        });
     }
 
     fn scale_strip(&mut self, ui: &mut egui::Ui) {
@@ -822,7 +871,7 @@ impl InstrumentEditor {
             .collect();
         egui::ScrollArea::vertical()
             .id_salt("instrument-scale-strip")
-            .max_height(360.0)
+            .max_height(160.0)
             .show(ui, |ui| {
                 for (label, midi) in &rows {
                     let selected = midi.is_some() && self.sounds.marked == *midi;
@@ -872,10 +921,7 @@ impl InstrumentEditor {
     fn drums_page(&mut self, ui: &mut egui::Ui) {
         let notes = percussion_notes(&self.document.scale);
         if notes.is_empty() {
-            editor_ui::hint_line(
-                ui,
-                "This scale has no percussion tracks. On the Scale page, set a track to Percussion.",
-            );
+            editor_ui::hint_line(ui, crate::i18n::t().no_percussion);
         }
         let note_count = notes.len();
         editor_ui::columns_for(ui, 360.0, note_count, |ui, index| {
@@ -892,28 +938,24 @@ impl InstrumentEditor {
             .collect();
         if !extras.is_empty() {
             ui.add_space(8.0);
-            editor_ui::section(
-                ui,
-                "Not on this scale",
-                "These recordings use a note the scale no longer has.",
-                |ui| {
-                    for index in extras.into_iter().rev() {
-                        let name = self.document.samples[index].name.clone();
-                        let root = self.document.samples[index].root;
-                        ui.horizontal(|ui| {
-                            ui.label(format!("{name}  {}", editor_ui::note_text(root)));
-                            if ui
-                                .button("Remove")
-                                .on_hover_text("Delete this recording.")
-                                .clicked()
-                            {
-                                self.document.samples.remove(index);
-                                self.touch();
-                            }
-                        });
-                    }
-                },
-            );
+            let text = crate::i18n::t();
+            editor_ui::section(ui, text.not_on_scale, text.not_on_scale_hint, |ui| {
+                for index in extras.into_iter().rev() {
+                    let name = self.document.samples[index].name.clone();
+                    let root = self.document.samples[index].root;
+                    ui.horizontal(|ui| {
+                        ui.label(format!("{name}  {}", editor_ui::note_text(root)));
+                        if ui
+                            .button(text.remove)
+                            .on_hover_text(text.delete_recording)
+                            .clicked()
+                        {
+                            self.document.samples.remove(index);
+                            self.touch();
+                        }
+                    });
+                }
+            });
         }
     }
 
@@ -922,6 +964,7 @@ impl InstrumentEditor {
     }
 
     fn drum_row_inner(&mut self, ui: &mut egui::Ui, midi: u8) {
+        let text = crate::i18n::t();
         let title = editor_ui::note_text(midi);
         let found = self
             .document
@@ -936,9 +979,9 @@ impl InstrumentEditor {
             ui,
             &title,
             if found.is_some() {
-                "Plays when this percussion note is punched."
+                text.plays_when_punched
             } else {
-                "No recording yet."
+                text.no_recording_yet
             },
             |ui| {
                 if let Some(index) = found {
@@ -949,20 +992,20 @@ impl InstrumentEditor {
                     let mut loop_end = self.document.samples[index].loop_end.max(loop_start);
                     let mut edited = false;
                     ui.horizontal(|ui| {
-                        ui.label("Name");
+                        ui.label(text.name);
                         edited |= ui.text_edit_singleline(&mut name).changed();
                     });
                     ui.horizontal(|ui| {
                         edited |= ui
-                            .checkbox(&mut use_loop, "Loop")
-                            .on_hover_text("Repeats from the start sample to the end sample.")
+                            .checkbox(&mut use_loop, text.loop_label)
+                            .on_hover_text(text.loop_hover)
                             .changed();
                         if use_loop {
-                            ui.label("Start");
+                            ui.label(text.loop_start);
                             edited |= ui
                                 .add(egui::DragValue::new(&mut loop_start).range(0..=10_000_000))
                                 .changed();
-                            ui.label("End");
+                            ui.label(text.loop_end);
                             edited |= ui
                                 .add(egui::DragValue::new(&mut loop_end).range(0..=10_000_000))
                                 .changed();
@@ -984,18 +1027,18 @@ impl InstrumentEditor {
                 ui.horizontal(|ui| {
                     load = ui
                         .button(if found.is_some() {
-                            "Replace WAV…"
+                            text.replace_wav
                         } else {
-                            "Assign WAV…"
+                            text.assign_wav
                         })
-                        .on_hover_text("Choose a WAV for this percussion note.")
+                        .on_hover_text(text.assign_wav_hover)
                         .clicked();
                     clear = ui
-                        .add_enabled(found.is_some(), egui::Button::new("Clear"))
+                        .add_enabled(found.is_some(), egui::Button::new(text.clear))
                         .on_hover_text(if found.is_some() {
-                            "Remove the recording for this note."
+                            text.clear_recording_hover
                         } else {
-                            "There is no recording to clear."
+                            text.nothing_to_clear
                         })
                         .clicked();
                 });
@@ -1010,19 +1053,17 @@ impl InstrumentEditor {
                 .samples
                 .retain(|sample| !(sample.drum && sample.root == midi));
             self.touch();
+            let note = editor_ui::note_text(midi);
             self.tell(
                 false,
-                format!(
-                    "Cleared the percussion sample for {}.",
-                    editor_ui::note_text(midi)
-                ),
+                crate::i18n::fill(crate::i18n::t().cleared_percussion, &[("note", &note)]),
             );
         }
     }
 
     fn scripts_page(&mut self, ui: &mut egui::Ui) {
         if self.document.scripts.is_empty() {
-            editor_ui::hint_line(ui, "No scripts in this bundle yet.");
+            editor_ui::hint_line(ui, crate::i18n::t().no_scripts);
         }
         let mut remove = None;
         let count = self.document.scripts.len();
@@ -1030,62 +1071,57 @@ impl InstrumentEditor {
             ui.push_id(index, |ui| {
                 let title = {
                     let name = self.document.scripts[index].name.trim();
+                    let text = crate::i18n::t();
                     if name.is_empty() {
-                        "Script".to_string()
+                        text.script_fallback.to_string()
                     } else {
                         name.to_string()
                     }
                 };
-                editor_ui::section(
-                    ui,
-                    &title,
-                    "Written back into the bundle when you save.",
-                    |ui| {
-                        ui.horizontal(|ui| {
-                            ui.label("Name");
-                            if ui
-                                .add(
-                                    egui::TextEdit::singleline(
-                                        &mut self.document.scripts[index].name,
-                                    )
+                let text = crate::i18n::t();
+                editor_ui::section(ui, &title, text.script_hint, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(text.name);
+                        if ui
+                            .add(
+                                egui::TextEdit::singleline(&mut self.document.scripts[index].name)
                                     .desired_width(ui.available_width()),
-                                )
-                                .changed()
-                            {
-                                self.touch();
-                            }
-                            let mut kind = self.document.scripts[index].kind;
-                            egui::ComboBox::from_id_salt("script-kind")
-                                .selected_text(script_kind_label(kind))
-                                .show_ui(ui, |ui| {
-                                    ui.selectable_value(&mut kind, ScriptKind::Import, "Import");
-                                    ui.selectable_value(&mut kind, ScriptKind::Export, "Export");
-                                });
-                            if kind != self.document.scripts[index].kind {
-                                self.document.scripts[index].kind = kind;
-                                self.touch();
-                            }
-                        });
-                        ui.label("Script");
-                        if egui::TextEdit::multiline(&mut self.document.scripts[index].content)
-                            .desired_rows(6)
-                            .desired_width(ui.available_width())
-                            .show(ui)
-                            .response
+                            )
                             .changed()
                         {
                             self.touch();
                         }
-                        ui.add_space(4.0);
-                        if ui
-                            .button("Remove script")
-                            .on_hover_text("Remove this script from the bundle.")
-                            .clicked()
-                        {
-                            remove = Some(index);
+                        let mut kind = self.document.scripts[index].kind;
+                        egui::ComboBox::from_id_salt("script-kind")
+                            .selected_text(script_kind_label(kind))
+                            .show_ui(ui, |ui| {
+                                ui.selectable_value(&mut kind, ScriptKind::Import, text.import);
+                                ui.selectable_value(&mut kind, ScriptKind::Export, text.export);
+                            });
+                        if kind != self.document.scripts[index].kind {
+                            self.document.scripts[index].kind = kind;
+                            self.touch();
                         }
-                    },
-                );
+                    });
+                    ui.label(text.script_body);
+                    if egui::TextEdit::multiline(&mut self.document.scripts[index].content)
+                        .desired_rows(6)
+                        .desired_width(ui.available_width())
+                        .show(ui)
+                        .response
+                        .changed()
+                    {
+                        self.touch();
+                    }
+                    ui.add_space(4.0);
+                    if ui
+                        .button(text.remove_script)
+                        .on_hover_text(text.remove_script_hover)
+                        .clicked()
+                    {
+                        remove = Some(index);
+                    }
+                });
             });
             ui.add_space(f32::from(crate::theme::SPACE_SM));
         });
@@ -1093,10 +1129,11 @@ impl InstrumentEditor {
             self.document.scripts.remove(index);
             self.touch();
         }
+        let text = crate::i18n::t();
         ui.horizontal(|ui| {
             if ui
-                .button("Add import script")
-                .on_hover_text("A script that reads MIDI into a book.")
+                .button(text.add_import_script)
+                .on_hover_text(text.add_import_hover)
                 .clicked()
             {
                 self.document.scripts.push(InstrumentScript {
@@ -1107,8 +1144,8 @@ impl InstrumentEditor {
                 self.touch();
             }
             if ui
-                .button("Add export script")
-                .on_hover_text("A script that writes a book out to MIDI.")
+                .button(text.add_export_script)
+                .on_hover_text(text.add_export_hover)
                 .clicked()
             {
                 self.document.scripts.push(InstrumentScript {
@@ -1170,22 +1207,26 @@ impl InstrumentEditor {
     fn open_dialog(&mut self) {
         if self.dirty && !self.confirm_open {
             self.confirm_open = true;
-            self.tell(
-                true,
-                "This instrument has unsaved edits. Open again to discard them.",
-            );
+            self.tell(true, crate::i18n::t().unsaved_open);
             return;
         }
         self.confirm_open = false;
+        let text = crate::i18n::t();
         let Some(path) = pick_file(
-            "Open instrument",
-            &[("Instrument bundle", &["instrumentbundle"][..])],
+            text.dialog_open_instrument,
+            &[(text.filter_bundle, &["instrumentbundle"][..])],
         ) else {
             return;
         };
         match Self::open(&path) {
             Ok(editor) => *self = editor,
-            Err(err) => self.tell(true, format!("Could not open the bundle: {err}")),
+            Err(err) => {
+                let err = err.to_string();
+                self.tell(
+                    true,
+                    crate::i18n::fill(crate::i18n::t().could_not_open_bundle, &[("err", &err)]),
+                );
+            }
         }
     }
 
@@ -1198,9 +1239,10 @@ impl InstrumentEditor {
     }
 
     fn save_as_dialog(&mut self) {
+        let text = crate::i18n::t();
         let Some(path) = save_file(
-            "Save instrument",
-            &[("Instrument bundle", &["instrumentbundle"][..])],
+            text.dialog_save_instrument,
+            &[(text.filter_bundle, &["instrumentbundle"][..])],
             &bundle_file_name(&self.document.name),
         ) else {
             return;
@@ -1221,48 +1263,76 @@ impl InstrumentEditor {
                 self.path = Some(path.to_path_buf());
                 self.dirty = false;
                 self.saved = Some(path.to_path_buf());
+                let shown = path.display().to_string();
+                let omitted_text = omitted.to_string();
                 let message = if omitted == 0 {
-                    format!("Saved {}", path.display())
+                    crate::i18n::fill(crate::i18n::t().saved_path, &[("path", &shown)])
                 } else {
-                    format!(
-                        "Saved {}. {omitted} samples without a range were left out of the file.",
-                        path.display()
+                    crate::i18n::fill(
+                        crate::i18n::t().saved_bundle_omitted,
+                        &[("path", &shown), ("omitted", &omitted_text)],
                     )
                 };
                 self.tell(false, message);
             }
-            Err(err) => self.tell(true, format!("Could not save the bundle: {err}")),
+            Err(err) => {
+                let err = err.to_string();
+                self.tell(
+                    true,
+                    crate::i18n::fill(crate::i18n::t().could_not_save_bundle, &[("err", &err)]),
+                );
+            }
         }
     }
 
     fn choose_picture(&mut self) {
-        let Some(path) = pick_file("Instrument picture", &[("JPEG", &["jpg", "jpeg"][..])]) else {
+        let text = crate::i18n::t();
+        let Some(path) = pick_file(
+            text.dialog_picture,
+            &[(text.filter_jpeg, &["jpg", "jpeg"][..])],
+        ) else {
             return;
         };
         let bytes = match std::fs::read(&path) {
             Ok(bytes) => bytes,
             Err(err) => {
-                self.tell(true, format!("Could not read the picture: {err}"));
+                let err = err.to_string();
+                self.tell(
+                    true,
+                    crate::i18n::fill(crate::i18n::t().could_not_read_picture, &[("err", &err)]),
+                );
                 return;
             }
         };
         if bytes.len() < 3 || bytes[0] != 0xFF || bytes[1] != 0xD8 || bytes[2] != 0xFF {
-            self.tell(true, "The picture must be a JPEG.");
+            self.tell(true, crate::i18n::t().picture_must_be_jpeg);
             return;
         }
         self.document.picture = Some(bytes);
         self.touch();
-        self.tell(false, format!("Picture loaded from {}.", path.display()));
+        let shown = path.display().to_string();
+        self.tell(
+            false,
+            crate::i18n::fill(crate::i18n::t().picture_loaded, &[("path", &shown)]),
+        );
     }
 
     fn import_gamme(&mut self) {
-        let Some(path) = pick_file("Import scale", &[("Scale", &["gamme"][..])]) else {
+        let text = crate::i18n::t();
+        let Some(path) = pick_file(
+            text.dialog_import_scale,
+            &[(text.filter_scale, &["gamme"][..])],
+        ) else {
             return;
         };
         let text = match std::fs::read_to_string(&path) {
             Ok(text) => text,
             Err(err) => {
-                self.tell(true, format!("Could not read the scale: {err}"));
+                let err = err.to_string();
+                self.tell(
+                    true,
+                    crate::i18n::fill(crate::i18n::t().could_not_read_scale, &[("err", &err)]),
+                );
                 return;
             }
         };
@@ -1272,19 +1342,27 @@ impl InstrumentEditor {
                 self.scale_editor.refresh();
                 self.ensure_sound_group();
                 self.touch();
+                let shown = path.display().to_string();
                 self.tell(
                     false,
-                    format!("Replaced the scale from {}.", path.display()),
+                    crate::i18n::fill(crate::i18n::t().replaced_scale, &[("path", &shown)]),
                 );
             }
-            Err(err) => self.tell(true, format!("Could not read the scale: {err}")),
+            Err(err) => {
+                let err = err.to_string();
+                self.tell(
+                    true,
+                    crate::i18n::fill(crate::i18n::t().could_not_read_scale, &[("err", &err)]),
+                );
+            }
         }
     }
 
     fn export_gamme(&mut self) {
+        let text = crate::i18n::t();
         let Some(path) = save_file(
-            "Save scale",
-            &[("Scale", &["gamme"][..])],
+            text.save_scale,
+            &[(text.filter_scale, &["gamme"][..])],
             &format!("{}.gamme", self.document.scale.name()),
         ) else {
             return;
@@ -1293,29 +1371,50 @@ impl InstrumentEditor {
         let text = match aprint_formats::write_gamme(&self.document.scale) {
             Ok(text) => text,
             Err(err) => {
-                self.tell(true, format!("Could not write the scale: {err}"));
+                let err = err.to_string();
+                self.tell(
+                    true,
+                    crate::i18n::fill(crate::i18n::t().could_not_write_scale, &[("err", &err)]),
+                );
                 return;
             }
         };
         match std::fs::write(&path, text) {
-            Ok(()) => self.tell(false, format!("Saved the scale to {}.", path.display())),
-            Err(err) => self.tell(true, format!("Could not write the scale: {err}")),
+            Ok(()) => {
+                let shown = path.display().to_string();
+                self.tell(
+                    false,
+                    crate::i18n::fill(crate::i18n::t().saved_scale_to, &[("path", &shown)]),
+                );
+            }
+            Err(err) => {
+                let err = err.to_string();
+                self.tell(
+                    true,
+                    crate::i18n::fill(crate::i18n::t().could_not_write_scale, &[("err", &err)]),
+                );
+            }
         }
     }
 
     fn add_wav(&mut self, drum: bool, midi: Option<u8>) {
-        let Some(path) = pick_file("Add WAV", &[("WAV", &["wav"][..])]) else {
+        let text = crate::i18n::t();
+        let Some(path) = pick_file(text.add_wav, &[(text.filter_wav, &["wav"][..])]) else {
             return;
         };
         let bytes = match std::fs::read(&path) {
             Ok(bytes) => bytes,
             Err(err) => {
-                self.tell(true, format!("Could not read the WAV: {err}"));
+                let err = err.to_string();
+                self.tell(
+                    true,
+                    crate::i18n::fill(crate::i18n::t().could_not_read_wav, &[("err", &err)]),
+                );
                 return;
             }
         };
         if bytes.len() < 12 || &bytes[..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
-            self.tell(true, "The file is not a WAV.");
+            self.tell(true, crate::i18n::t().not_a_wav);
             return;
         }
         let stem = path
@@ -1356,12 +1455,10 @@ impl InstrumentEditor {
                 });
             }
             self.touch();
+            let note = editor_ui::note_text(midi);
             self.tell(
                 false,
-                format!(
-                    "Assigned a percussion sample to {}.",
-                    editor_ui::note_text(midi)
-                ),
+                crate::i18n::fill(crate::i18n::t().assigned_percussion, &[("note", &note)]),
             );
             return;
         }
@@ -1394,12 +1491,10 @@ impl InstrumentEditor {
         });
         self.select_sample(Some(index));
         self.touch();
+        let group = self.sounds.group.clone();
         self.tell(
             false,
-            format!(
-                "Added the sample on {}. Drag a range on the keys, or click a note on the scale.",
-                self.sounds.group
-            ),
+            crate::i18n::fill(crate::i18n::t().added_sample_on, &[("group", &group)]),
         );
     }
 }
@@ -1450,15 +1545,32 @@ fn track_line(index: usize, track: &TrackDef) -> String {
     }
 }
 
+fn open_hover(dirty: bool, text: &crate::i18n::Text) -> &str {
+    if dirty {
+        text.hover_open_dirty
+    } else {
+        text.hover_open
+    }
+}
+
+fn save_hover(needs_path: bool, dirty: bool, text: &crate::i18n::Text) -> &str {
+    if needs_path {
+        text.hover_save_where
+    } else if dirty {
+        text.hover_save_write
+    } else {
+        text.hover_save_nothing
+    }
+}
+
 fn page_purpose(page: Page) -> &'static str {
+    let text = crate::i18n::t();
     match page {
-        Page::General => "Name the instrument and attach its picture.",
-        Page::Scale => {
-            "Paper, pipe stops, and tracks. Saving the instrument stores this scale in the bundle."
-        }
-        Page::Sounds => "Choose which recording plays for each note.",
-        Page::Drums => "One recording for each percussion note on the scale.",
-        Page::Scripts => "Scripts kept in the bundle for MIDI import and export.",
+        Page::General => text.purpose_general,
+        Page::Scale => text.purpose_scale,
+        Page::Sounds => text.purpose_sounds,
+        Page::Drums => text.purpose_drums,
+        Page::Scripts => text.purpose_scripts,
     }
 }
 
@@ -1488,71 +1600,244 @@ fn piano_bounds(scale: &Scale, samples: &[InstrumentSample], rows: &[usize]) -> 
     (lo.saturating_sub(2), hi.saturating_add(2).min(127))
 }
 
-fn midi_at(rect: egui::Rect, x: f32, lo: u8, hi: u8) -> u8 {
-    let span = u16::from(hi.saturating_sub(lo)) + 1;
-    let t = ((x - rect.min.x) / rect.width().max(1.0)).clamp(0.0, 0.999);
-    let offset = (t * f32::from(span)) as u16;
-    lo.saturating_add(u8::try_from(offset).unwrap_or(0)).min(hi)
+/// White keys stay wide enough to read a note name. A wider keyboard scrolls.
+const MIN_WHITE_KEY: f32 = 28.0;
+const PIANO_HEIGHT: f32 = 104.0;
+/// Cursor on the key under the pointer. Not a sample range.
+const MARKED_KEY: egui::Color32 = egui::Color32::from_rgb(180, 40, 40);
+
+struct PianoKey {
+    midi: u8,
+    rect: egui::Rect,
+    black: bool,
+}
+
+/// Include the white keys a black key sits on, so a sharp is never a lone block.
+fn seated_span(lo: u8, hi: u8) -> (u8, u8) {
+    let lo = if is_black_key(lo) {
+        lo.saturating_sub(1)
+    } else {
+        lo
+    };
+    let hi = if is_black_key(hi) {
+        hi.saturating_add(1).min(127)
+    } else {
+        hi
+    };
+    (lo, hi)
+}
+
+fn white_key_count(lo: u8, hi: u8) -> usize {
+    let (lo, hi) = seated_span(lo, hi);
+    (lo..=hi).filter(|midi| !is_black_key(*midi)).count()
+}
+
+fn layout_piano(rect: egui::Rect, lo: u8, hi: u8) -> Vec<PianoKey> {
+    let (lo, hi) = seated_span(lo, hi);
+    if lo > hi || rect.width() < 1.0 || rect.height() < 1.0 {
+        return Vec::new();
+    }
+    let whites: Vec<u8> = (lo..=hi).filter(|midi| !is_black_key(*midi)).collect();
+    if whites.is_empty() {
+        return Vec::new();
+    }
+    let white_w = rect.width() / whites.len() as f32;
+    let black_w = (white_w * 0.58).clamp(4.0, white_w * 0.72);
+    let black_h = rect.height() * 0.62;
+    let mut keys = Vec::with_capacity(usize::from(hi - lo) + 1);
+    for (index, midi) in whites.iter().copied().enumerate() {
+        let x = rect.min.x + index as f32 * white_w;
+        let width = if index + 1 == whites.len() {
+            (rect.right() - x).max(1.0)
+        } else {
+            (white_w - 1.0).max(1.0)
+        };
+        keys.push(PianoKey {
+            midi,
+            rect: egui::Rect::from_min_size(
+                egui::pos2(x, rect.min.y),
+                egui::vec2(width, rect.height()),
+            ),
+            black: false,
+        });
+    }
+    for midi in lo..=hi {
+        if !is_black_key(midi) {
+            continue;
+        }
+        let Some(prev_index) = whites.iter().position(|white| *white + 1 == midi) else {
+            continue;
+        };
+        let boundary = rect.min.x + (prev_index as f32 + 1.0) * white_w;
+        let mut x = boundary - black_w * 0.5;
+        let mut width = black_w;
+        if x < rect.left() {
+            width -= rect.left() - x;
+            x = rect.left();
+        }
+        if x + width > rect.right() {
+            width = rect.right() - x;
+        }
+        if width < 1.0 {
+            continue;
+        }
+        keys.push(PianoKey {
+            midi,
+            rect: egui::Rect::from_min_size(egui::pos2(x, rect.min.y), egui::vec2(width, black_h)),
+            black: true,
+        });
+    }
+    keys
+}
+
+fn midi_on_piano(keys: &[PianoKey], pos: egui::Pos2) -> Option<u8> {
+    if let Some(key) = keys
+        .iter()
+        .filter(|key| key.black)
+        .find(|key| key.rect.contains(pos))
+    {
+        return Some(key.midi);
+    }
+    keys.iter()
+        .filter(|key| !key.black)
+        .find(|key| key.rect.contains(pos))
+        .map(|key| key.midi)
+}
+
+fn midi_for_pointer(keys: &[PianoKey], pos: egui::Pos2) -> Option<u8> {
+    if let Some(midi) = midi_on_piano(keys, pos) {
+        return Some(midi);
+    }
+    let whites: Vec<_> = keys.iter().filter(|key| !key.black).collect();
+    let Some(first) = whites.first() else {
+        return None;
+    };
+    if pos.x <= first.rect.left() {
+        return Some(first.midi);
+    }
+    for key in &whites {
+        if pos.x >= key.rect.left() && pos.x < key.rect.right() + 1.0 {
+            return Some(key.midi);
+        }
+    }
+    whites.last().map(|key| key.midi)
 }
 
 fn paint_piano(
     painter: &egui::Painter,
     rect: egui::Rect,
-    lo: u8,
-    hi: u8,
+    keys: &[PianoKey],
     samples: &[InstrumentSample],
     rows: &[usize],
     selected: Option<usize>,
     marked: Option<u8>,
 ) {
-    let keys = egui::Rect::from_min_max(egui::pos2(rect.min.x, rect.min.y + 32.0), rect.max);
-    let span = u16::from(hi.saturating_sub(lo)) + 1;
-    let key_w = keys.width() / f32::from(span);
-    for offset in 0..span {
-        let midi = lo.saturating_add(u8::try_from(offset).unwrap_or(0));
-        let x = keys.min.x + f32::from(offset) * key_w;
-        let key =
-            egui::Rect::from_min_size(egui::pos2(x, keys.min.y), egui::vec2(key_w, keys.height()));
-        let black = is_black_key(midi);
-        painter.rect_filled(
-            key,
+    painter.rect_filled(rect, 0.0, crate::theme::PANEL);
+    for key in keys.iter().filter(|key| !key.black) {
+        painter.rect_filled(key.rect, 0.0, crate::theme::FIELD);
+        painter.rect_stroke(
+            key.rect,
             0.0,
-            if black {
-                egui::Color32::from_rgb(40, 40, 44)
-            } else {
-                egui::Color32::from_rgb(245, 244, 240)
-            },
+            egui::Stroke::new(1.0_f32, crate::theme::STROKE),
+            egui::StrokeKind::Inside,
         );
-    }
-    for (lane, index) in rows.iter().enumerate() {
-        let sample = &samples[*index];
-        if !sample.mapped {
-            continue;
+        if let Some((index, chosen)) = covering(samples, rows, selected, key.midi) {
+            painter.rect_filled(white_range_bar(key, chosen), 0.0, sample_color(index));
         }
-        let y = rect.min.y + 2.0 + (lane % 4) as f32 * 7.0;
-        let x0 = keys.min.x + f32::from(u16::from(sample.key_lo.saturating_sub(lo))) * key_w;
-        let x1 = keys.min.x + f32::from(u16::from(sample.key_hi.saturating_sub(lo)) + 1) * key_w;
-        let bar =
-            egui::Rect::from_min_max(egui::pos2(x0, y), egui::pos2(x1.max(x0 + 2.0), y + 6.0));
-        painter.rect_filled(bar, 1.0, sample_color(*index));
-        if selected == Some(*index) {
+        if let Some(label) = white_caption(key.midi, key.rect.width()) {
+            let size = if key.rect.width() >= 48.0 { 14.0 } else { 12.0 };
+            painter.text(
+                egui::pos2(
+                    key.rect.center().x,
+                    key.rect.bottom() - f32::from(crate::theme::SPACE_XS),
+                ),
+                egui::Align2::CENTER_BOTTOM,
+                label,
+                egui::FontId::new(size, egui::FontFamily::Proportional),
+                crate::theme::TEXT,
+            );
+        }
+    }
+    for key in keys.iter().filter(|key| key.black) {
+        painter.rect_filled(key.rect, 0.0, crate::theme::TEXT);
+        if let Some((index, chosen)) = covering(samples, rows, selected, key.midi) {
+            painter.rect_filled(black_range_bar(key, chosen), 0.0, sample_color(index));
+        }
+    }
+    if let Some(index) = selected {
+        let color = sample_color(index);
+        for key in keys
+            .iter()
+            .filter(|key| key_in_sample(samples, index, key.midi))
+        {
             painter.rect_stroke(
-                bar,
-                1.0,
-                egui::Stroke::new(1.5_f32, egui::Color32::from_rgb(20, 20, 20)),
+                key.rect,
+                0.0,
+                egui::Stroke::new(2.0_f32, color),
                 egui::StrokeKind::Inside,
             );
         }
     }
     if let Some(midi) = marked {
-        if (lo..=hi).contains(&midi) {
-            let x = keys.min.x + f32::from(u16::from(midi - lo)) * key_w + key_w * 0.5;
-            painter.line_segment(
-                [egui::pos2(x, rect.min.y), egui::pos2(x, rect.max.y)],
-                egui::Stroke::new(1.5_f32, egui::Color32::from_rgb(180, 40, 40)),
+        if let Some(key) = keys.iter().find(|key| key.midi == midi) {
+            painter.rect_stroke(
+                key.rect,
+                0.0,
+                egui::Stroke::new(2.0_f32, MARKED_KEY),
+                egui::StrokeKind::Inside,
             );
         }
     }
+}
+
+fn covering(
+    samples: &[InstrumentSample],
+    rows: &[usize],
+    selected: Option<usize>,
+    midi: u8,
+) -> Option<(usize, bool)> {
+    let mut other = None;
+    for index in rows {
+        if !key_in_sample(samples, *index, midi) {
+            continue;
+        }
+        if selected == Some(*index) {
+            return Some((*index, true));
+        }
+        other.get_or_insert(*index);
+    }
+    other.map(|index| (index, false))
+}
+
+fn key_in_sample(samples: &[InstrumentSample], index: usize, midi: u8) -> bool {
+    let Some(sample) = samples.get(index) else {
+        return false;
+    };
+    sample.mapped && midi >= sample.key_lo && midi <= sample.key_hi
+}
+
+fn white_range_bar(key: &PianoKey, chosen: bool) -> egui::Rect {
+    let height = if chosen { 8.0 } else { 4.0 };
+    let bottom = key.rect.bottom() - 20.0;
+    egui::Rect::from_min_max(
+        egui::pos2(key.rect.left() + 3.0, bottom - height),
+        egui::pos2(key.rect.right() - 3.0, bottom),
+    )
+}
+
+fn black_range_bar(key: &PianoKey, chosen: bool) -> egui::Rect {
+    let height = if chosen { 6.0 } else { 3.0 };
+    egui::Rect::from_min_max(
+        egui::pos2(key.rect.left() + 1.0, key.rect.bottom() - height - 2.0),
+        egui::pos2(key.rect.right() - 1.0, key.rect.bottom() - 2.0),
+    )
+}
+
+fn white_caption(midi: u8, width: f32) -> Option<String> {
+    if is_black_key(midi) || (width < 22.0 && midi % 12 != 0) {
+        return None;
+    }
+    Some(aprint_kernel::midi_label(i32::from(midi)))
 }
 
 fn is_black_key(midi: u8) -> bool {
@@ -1570,9 +1855,10 @@ fn sample_color(index: usize) -> egui::Color32 {
 }
 
 fn script_kind_label(kind: ScriptKind) -> &'static str {
+    let text = crate::i18n::t();
     match kind {
-        ScriptKind::Import => "Import",
-        ScriptKind::Export => "Export",
+        ScriptKind::Import => text.import,
+        ScriptKind::Export => text.export,
     }
 }
 
@@ -1733,6 +2019,50 @@ mod tests {
     #[test]
     fn corrupt_jpeg_is_not_a_thumbnail() {
         assert!(thumbnail_rgba(&[0xFF, 0xD8, 0xFF, 1, 2, 3]).is_err());
+    }
+
+    #[test]
+    fn a_black_key_sits_between_white_keys() {
+        let rect = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(240.0, 100.0));
+        let keys = layout_piano(rect, 61, 61);
+        let c = keys
+            .iter()
+            .find(|key| key.midi == 60 && !key.black)
+            .expect("C");
+        let sharp = keys
+            .iter()
+            .find(|key| key.midi == 61 && key.black)
+            .expect("C#");
+        let d = keys
+            .iter()
+            .find(|key| key.midi == 62 && !key.black)
+            .expect("D");
+        assert!(sharp.rect.height() < c.rect.height() * 0.75);
+        assert!(sharp.rect.width() < c.rect.width());
+        assert!(sharp.rect.center().x > c.rect.left() && sharp.rect.center().x < d.rect.right());
+        assert_eq!(midi_on_piano(&keys, sharp.rect.center()), Some(61));
+        let below = egui::pos2(sharp.rect.left() + 2.0, c.rect.bottom() - 4.0);
+        assert!(below.y > sharp.rect.bottom());
+        assert!(c.rect.contains(below));
+        assert_eq!(midi_on_piano(&keys, below), Some(60));
+    }
+
+    #[test]
+    fn white_keys_have_a_gap_between_e_and_f() {
+        let rect = egui::Rect::from_min_size(egui::pos2(10.0, 4.0), egui::vec2(7.0 * 40.0, 100.0));
+        let keys = layout_piano(rect, 60, 71);
+        assert_eq!(keys.iter().filter(|key| !key.black).count(), 7);
+        assert_eq!(keys.iter().filter(|key| key.black).count(), 5);
+        let e = keys.iter().find(|key| key.midi == 64).expect("E");
+        let f = keys.iter().find(|key| key.midi == 65).expect("F");
+        let between = keys.iter().any(|key| {
+            key.black
+                && key.rect.center().x > e.rect.center().x
+                && key.rect.center().x < f.rect.center().x
+        });
+        assert!(!between);
+        assert!(white_caption(60, 40.0).as_deref() == Some("C5"));
+        assert!(white_caption(61, 40.0).is_none());
     }
 
     #[test]

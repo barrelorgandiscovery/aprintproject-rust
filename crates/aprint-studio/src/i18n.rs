@@ -1,0 +1,675 @@
+//! User-visible copy for the studio and the instrument editor.
+//!
+//! English, French, Dutch, and German. Each key is one `catalog!` entry with
+//! all four languages. Omitting a language fails to compile. Empty copy and
+//! mismatched `{placeholders}` fail `cargo test -p aprint-studio i18n`.
+//!
+//! The product name, note names (`C5`), file extensions, and stored codes
+//! (`INPROGRESS`, `ALL`, `DEFAULT`) stay as they are. Millimetres stay `mm`.
+//!
+//! The chosen language is a user preference. This module stores it for the
+//! process in [`LANGUAGE`]. The preferences file stores [`Language::code`].
+
+use std::sync::atomic::{AtomicU8, Ordering};
+
+use eframe::egui;
+
+/// Process-local language. Preferences store [`Language::code`], not this number.
+static LANGUAGE: AtomicU8 = AtomicU8::new(Language::English as u8);
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[repr(u8)]
+pub enum Language {
+    English = 0,
+    French = 1,
+    Dutch = 2,
+    German = 3,
+}
+
+impl Language {
+    pub const ALL: [Language; 4] = [
+        Language::English,
+        Language::French,
+        Language::Dutch,
+        Language::German,
+    ];
+
+    /// Stable `--language` and preferences codes, in [`Language::ALL`] order.
+    pub const CODES: [&str; 4] = ["en", "fr", "nl", "de"];
+
+    /// The language's own name, in the language picker.
+    pub fn endonym(self) -> &'static str {
+        match self {
+            Language::English => "English",
+            Language::French => "Français",
+            Language::Dutch => "Nederlands",
+            Language::German => "Deutsch",
+        }
+    }
+
+    /// Code stored in preferences and accepted by `--language`.
+    pub fn code(self) -> &'static str {
+        match self {
+            Language::English => "en",
+            Language::French => "fr",
+            Language::Dutch => "nl",
+            Language::German => "de",
+        }
+    }
+
+    pub fn from_code_str(code: &str) -> Option<Self> {
+        match code {
+            "en" => Some(Language::English),
+            "fr" => Some(Language::French),
+            "nl" => Some(Language::Dutch),
+            "de" => Some(Language::German),
+            _ => None,
+        }
+    }
+
+    /// In-memory code for [`LANGUAGE`]. A number other than 1, 2, or 3 is English.
+    fn from_code(code: u8) -> Self {
+        match code {
+            1 => Language::French,
+            2 => Language::Dutch,
+            3 => Language::German,
+            _ => Language::English,
+        }
+    }
+}
+
+pub fn language() -> Language {
+    Language::from_code(LANGUAGE.load(Ordering::Relaxed))
+}
+
+/// Sets the interface language and remembers it once a session has started.
+pub fn set_language(language: Language) {
+    store_language(language);
+    crate::preferences::persist_language(language);
+}
+
+pub(crate) fn store_language(language: Language) {
+    LANGUAGE.store(language as u8, Ordering::Relaxed);
+}
+
+pub fn t() -> &'static Text {
+    text(language())
+}
+
+pub fn text(language: Language) -> &'static Text {
+    match language {
+        Language::English => &EN,
+        Language::French => &FR,
+        Language::Dutch => &NL,
+        Language::German => &DE,
+    }
+}
+
+/// Replaces `{name}` tokens. A missing token is left as written.
+pub fn fill(template: &str, pairs: &[(&str, &str)]) -> String {
+    let mut out = template.to_string();
+    for (key, value) in pairs {
+        let token = format!("{{{key}}}");
+        out = out.replace(&token, value);
+    }
+    out
+}
+
+/// Language submenu. The label follows the current language.
+pub fn language_menu(ui: &mut egui::Ui) {
+    let current = language();
+    let label = crate::icons::labeled(ui, crate::icons::LANGUAGE, t().menu_language);
+    ui.menu_button(label, |ui| {
+        for language in Language::ALL {
+            if ui
+                .selectable_label(current == language, language.endonym())
+                .clicked()
+            {
+                set_language(language);
+                ui.ctx().request_repaint();
+                ui.close_menu();
+            }
+        }
+    });
+}
+
+macro_rules! catalog {
+    ($(
+        $key:ident: {
+            en: $en:literal,
+            fr: $fr:literal,
+            nl: $nl:literal,
+            de: $de:literal
+        }
+    )*) => {
+        #[allow(dead_code)]
+        pub struct Text {
+            $(pub $key: &'static str,)*
+        }
+
+        static EN: Text = Text { $($key: $en,)* };
+        static FR: Text = Text { $($key: $fr,)* };
+        static NL: Text = Text { $($key: $nl,)* };
+        static DE: Text = Text { $($key: $de,)* };
+
+        const ROWS: &[(&str, &str, &str, &str)] = &[
+            $( ($en, $fr, $nl, $de), )*
+        ];
+    };
+}
+
+catalog! {
+    menu_file: { en: "File", fr: "Fichier", nl: "Bestand", de: "Datei" }
+    menu_edit: { en: "Edit", fr: "Édition", nl: "Bewerken", de: "Bearbeiten" }
+    menu_view: { en: "View", fr: "Affichage", nl: "Beeld", de: "Ansicht" }
+    menu_tools: { en: "Tools", fr: "Outils", nl: "Gereedschap", de: "Werkzeuge" }
+    menu_language: { en: "Language", fr: "Langue", nl: "Taal", de: "Sprache" }
+    menu_about: { en: "About", fr: "À propos", nl: "Over", de: "Über" }
+    about_help: { en: "Help", fr: "Aide", nl: "Hulp", de: "Hilfe" }
+
+    file_import_midi: { en: "Import MIDI…", fr: "Importer un MIDI…", nl: "MIDI importeren…", de: "MIDI importieren…" }
+    file_open_book: { en: "Open book…", fr: "Ouvrir un livre…", nl: "Boek openen…", de: "Buch öffnen…" }
+    file_save: { en: "Save", fr: "Enregistrer", nl: "Opslaan", de: "Speichern" }
+    file_save_2010: { en: "Save as 2010…", fr: "Enregistrer au format 2010…", nl: "Opslaan als 2010…", de: "Als 2010 speichern…" }
+    file_open_folder: { en: "Open instrument folder…", fr: "Ouvrir un dossier d'instruments…", nl: "Instrumentmap openen…", de: "Instrumentordner öffnen…" }
+    file_restore_scales: { en: "Restore shipped scales", fr: "Restaurer les gammes fournies", nl: "Meegeleverde schalen herstellen", de: "Mitgelieferte Skalen wiederherstellen" }
+    file_preferences: { en: "Preferences…", fr: "Préférences…", nl: "Voorkeuren…", de: "Einstellungen…" }
+
+    edit_undo: { en: "Undo", fr: "Annuler", nl: "Ongedaan maken", de: "Rückgängig" }
+    edit_redo: { en: "Redo", fr: "Rétablir", nl: "Opnieuw", de: "Wiederholen" }
+    edit_select_all: { en: "Select all", fr: "Tout sélectionner", nl: "Alles selecteren", de: "Alles auswählen" }
+    edit_delete: { en: "Delete selection", fr: "Supprimer la sélection", nl: "Selectie verwijderen", de: "Auswahl löschen" }
+    edit_copy: { en: "Copy", fr: "Copier", nl: "Kopiëren", de: "Kopieren" }
+    edit_paste: { en: "Paste", fr: "Coller", nl: "Plakken", de: "Einfügen" }
+    edit_merge: { en: "Merge overlaps", fr: "Fusionner les chevauchements", nl: "Overlappingen samenvoegen", de: "Überlappungen zusammenführen" }
+    edit_transpose: { en: "Transpose…", fr: "Transposer…", nl: "Transponeren…", de: "Transponieren…" }
+
+    tools_instrument: { en: "Instrument editor…", fr: "Éditeur d'instrument…", nl: "Instrumentbewerker…", de: "Instrumenteditor…" }
+    view_fit: { en: "Fit", fr: "Ajuster", nl: "Passend", de: "Einpassen" }
+    view_color_stop: { en: "Color by pipe stop", fr: "Couleur par jeu", nl: "Kleur per register", de: "Farbe nach Register" }
+    view_color_pitch: { en: "Color by pitch", fr: "Couleur par hauteur", nl: "Kleur per toonhoogte", de: "Farbe nach Tonhöhe" }
+
+    play: { en: "Play", fr: "Jouer", nl: "Afspelen", de: "Abspielen" }
+    stop: { en: "Stop", fr: "Arrêter", nl: "Stoppen", de: "Stopp" }
+    play_at_time: { en: "Play at time", fr: "Jouer à l'instant", nl: "Afspelen op tijdstip", de: "Ab Zeitpunkt abspielen" }
+    stopped: { en: "Stopped", fr: "Arrêté", nl: "Gestopt", de: "Gestoppt" }
+    playing: { en: "playing", fr: "lecture", nl: "afspelen", de: "Wiedergabe" }
+    pan: { en: "Pan", fr: "Déplacer", nl: "Schuiven", de: "Verschieben" }
+    create: { en: "Create", fr: "Créer", nl: "Maken", de: "Erzeugen" }
+    select: { en: "Select", fr: "Sélection", nl: "Selecteren", de: "Auswählen" }
+    space: { en: "Space", fr: "Espace", nl: "Ruimte", de: "Abstand" }
+    scale_tool: { en: "Scale", fr: "Échelle", nl: "Schalen", de: "Skalieren" }
+    zoom_in: { en: "Zoom in", fr: "Zoom avant", nl: "Inzoomen", de: "Vergrößern" }
+    zoom_out: { en: "Zoom out", fr: "Zoom arrière", nl: "Uitzoomen", de: "Verkleinern" }
+    zoom: { en: "Zoom", fr: "Zoom", nl: "Zoomen", de: "Zoom" }
+    zoomed_in: { en: "Zoomed in.", fr: "Zoom avant.", nl: "Ingezoomd.", de: "Vergrößert." }
+    zoomed_out: { en: "Zoomed out.", fr: "Zoom arrière.", nl: "Uitgezoomd.", de: "Verkleinert." }
+    clear_selection: { en: "Clear selection", fr: "Effacer la sélection", nl: "Selectie wissen", de: "Auswahl aufheben" }
+
+    tool_pan: { en: "Drag empty space to move the view. Drag a hole to move it.", fr: "Glissez le vide pour déplacer la vue. Glissez un trou pour le déplacer.", nl: "Sleep lege ruimte om de weergave te verplaatsen. Sleep een gat om het te verplaatsen.", de: "Leere Fläche ziehen, um die Ansicht zu verschieben. Ein Loch ziehen, um es zu verschieben." }
+    tool_create: { en: "Drag along a track to add a hole. The other button cuts that span.", fr: "Glissez le long d'une piste pour ajouter un trou. L'autre bouton coupe cet intervalle.", nl: "Sleep langs een spoor om een gat toe te voegen. De andere knop knipt dat stuk weg.", de: "Entlang einer Spur ziehen, um ein Loch hinzuzufügen. Die andere Taste schneidet diese Spanne aus." }
+    tool_select: { en: "Drag a rectangle around the holes to select.", fr: "Glissez un rectangle autour des trous pour les sélectionner.", nl: "Sleep een rechthoek om de gaten om ze te selecteren.", de: "Ein Rechteck um die Löcher ziehen, um sie auszuwählen." }
+    tool_space: { en: "Drag to insert or close a gap. Holes at or after the press move.", fr: "Glissez pour insérer ou fermer un intervalle. Les trous à partir du point pressé se déplacent.", nl: "Sleep om een tussenruimte in te voegen of te sluiten. Gaten op of na het punt schuiven mee.", de: "Ziehen, um eine Lücke einzufügen oder zu schließen. Löcher ab der Druckstelle verschieben sich." }
+    tool_scale: { en: "Drag to stretch every hole's start and length.", fr: "Glissez pour étirer le début et la longueur de chaque trou.", nl: "Sleep om het begin en de lengte van elk gat te rekken.", de: "Ziehen, um Anfang und Länge jedes Lochs zu strecken." }
+    tool_play_at_time: { en: "Drag along the book to hear the holes open at that time. Release to stop.", fr: "Glissez le long du livre pour entendre les trous ouverts à cet instant. Relâchez pour arrêter.", nl: "Sleep langs het boek om de gaten op dat tijdstip te horen. Laat los om te stoppen.", de: "Entlang des Buchs ziehen, um die dort offenen Löcher zu hören. Loslassen zum Stoppen." }
+    tool_zoom: { en: "Drag a rectangle to zoom in, or hold Shift to zoom out.", fr: "Glissez un rectangle pour zoomer, ou maintenez Maj pour le zoom arrière.", nl: "Sleep een rechthoek om in te zoomen, of houd Shift ingedrukt om uit te zoomen.", de: "Ein Rechteck ziehen zum Vergrößern, oder Umschalt halten zum Verkleinern." }
+    preferences_title: { en: "Preferences", fr: "Préférences", nl: "Voorkeuren", de: "Einstellungen" }
+    preferences_labels: { en: "Labels", fr: "Libellés", nl: "Labels", de: "Beschriftungen" }
+    preferences_labels_hint: { en: "Hidden labels stay on hover, and menus always keep the word.", fr: "Un libellé masqué reste au survol, et les menus gardent toujours le mot.", nl: "Een verborgen label blijft bij zweven, en menu's houden altijd het woord.", de: "Eine ausgeblendete Beschriftung bleibt beim Darüberfahren, und Menüs behalten immer das Wort." }
+    preferences_command_labels: { en: "Show labels on commands", fr: "Afficher les libellés des commandes", nl: "Labels bij opdrachten tonen", de: "Befehlsbeschriftungen anzeigen" }
+    preferences_tool_labels: { en: "Show labels on tools", fr: "Afficher les libellés des outils", nl: "Labels bij gereedschap tonen", de: "Werkzeugbeschriftungen anzeigen" }
+
+    dialog_open_book: { en: "Open book", fr: "Ouvrir un livre", nl: "Boek openen", de: "Buch öffnen" }
+    dialog_save_2010: { en: "Save as 2010", fr: "Enregistrer au format 2010", nl: "Opslaan als 2010", de: "Als 2010 speichern" }
+    dialog_save_book: { en: "Save book", fr: "Enregistrer le livre", nl: "Boek opslaan", de: "Buch speichern" }
+    dialog_folder: { en: "Instrument folder", fr: "Dossier d'instruments", nl: "Instrumentmap", de: "Instrumentordner" }
+    dialog_import_midi: { en: "Import MIDI", fr: "Importer un MIDI", nl: "MIDI importeren", de: "MIDI importieren" }
+    filter_book: { en: "Book", fr: "Livre", nl: "Boek", de: "Buch" }
+    transpose_title: { en: "Transpose", fr: "Transposer", nl: "Transponeren", de: "Transponieren" }
+    semitones: { en: "Semitones", fr: "Demi-tons", nl: "Halve tonen", de: "Halbtöne" }
+    apply: { en: "Apply", fr: "Appliquer", nl: "Toepassen", de: "Anwenden" }
+    cancel: { en: "Cancel", fr: "Annuler", nl: "Annuleren", de: "Abbrechen" }
+    transposition_semitones: { en: "Transposition in semitones", fr: "Transposition en demi-tons", nl: "Transpositie in halve tonen", de: "Transposition in Halbtönen" }
+    import: { en: "Import", fr: "Importer", nl: "Importeren", de: "Importieren" }
+    export: { en: "Export", fr: "Exporter", nl: "Exporteren", de: "Exportieren" }
+
+    welcome_native: { en: "Open a book or an instrument folder.", fr: "Ouvrez un livre ou un dossier d'instruments.", nl: "Open een boek of een instrumentmap.", de: "Öffnen Sie ein Buch oder einen Instrumentordner." }
+    welcome_web: { en: "Open a book from the File menu, or drop a .book file.", fr: "Ouvrez un livre par le menu Fichier, ou déposez un fichier .book.", nl: "Open een boek via het menu Bestand, of zet een .book-bestand neer.", de: "Öffnen Sie ein Buch über das Menü Datei, oder legen Sie eine .book-Datei ab." }
+    open_book_first: { en: "Open a book first.", fr: "Ouvrez d'abord un livre.", nl: "Open eerst een boek.", de: "Öffnen Sie zuerst ein Buch." }
+    open_folder_first: { en: "Open an instrument folder first.", fr: "Ouvrez d'abord un dossier d'instruments.", nl: "Open eerst een instrumentmap.", de: "Öffnen Sie zuerst einen Instrumentordner." }
+    open_folder_to_hear: { en: "Open an instrument folder to hear the book's instrument.", fr: "Ouvrez un dossier d'instruments pour entendre l'instrument du livre.", nl: "Open een instrumentmap om het instrument van het boek te horen.", de: "Öffnen Sie einen Instrumentordner, um das Instrument des Buchs zu hören." }
+    open_folder_to_save: { en: "Open an instrument folder to save a scale.", fr: "Ouvrez un dossier d'instruments pour enregistrer une gamme.", nl: "Open een instrumentmap om een schaal op te slaan.", de: "Öffnen Sie einen Instrumentordner, um eine Skala zu speichern." }
+    folder_is_desktop: { en: "The instrument folder is part of the desktop studio.", fr: "Le dossier d'instruments fait partie du studio pour ordinateur.", nl: "De instrumentmap hoort bij de studio op de computer.", de: "Der Instrumentordner gehört zum Desktop-Studio." }
+    choose_midi: { en: "Choose a MIDI file.", fr: "Choisissez un fichier MIDI.", nl: "Kies een MIDI-bestand.", de: "Wählen Sie eine MIDI-Datei." }
+    open_book_or_scale: { en: "Open a book or a scale before importing MIDI.", fr: "Ouvrez un livre ou une gamme avant d'importer un MIDI.", nl: "Open een boek of een schaal voordat u MIDI importeert.", de: "Öffnen Sie ein Buch oder eine Skala, bevor Sie MIDI importieren." }
+    select_scale_or_instrument: { en: "Select a scale or an instrument.", fr: "Sélectionnez une gamme ou un instrument.", nl: "Selecteer een schaal of een instrument.", de: "Wählen Sie eine Skala oder ein Instrument." }
+    select_instrument_or_scale: { en: "Select an instrument or a scale.", fr: "Sélectionnez un instrument ou une gamme.", nl: "Selecteer een instrument of een schaal.", de: "Wählen Sie ein Instrument oder eine Skala." }
+    restored_scales: { en: "Restored shipped scales.", fr: "Gammes fournies restaurées.", nl: "Meegeleverde schalen hersteld.", de: "Mitgelieferte Skalen wiederhergestellt." }
+    undid: { en: "Undid the last edit.", fr: "Dernière modification annulée.", nl: "Laatste bewerking ongedaan gemaakt.", de: "Letzte Bearbeitung rückgängig gemacht." }
+    redid: { en: "Redid the edit.", fr: "Modification rétablie.", nl: "Bewerking opnieuw uitgevoerd.", de: "Bearbeitung wiederholt." }
+    nothing_selected: { en: "Nothing selected.", fr: "Rien n'est sélectionné.", nl: "Niets geselecteerd.", de: "Nichts ausgewählt." }
+    clipboard_empty: { en: "Clipboard is empty.", fr: "Le presse-papiers est vide.", nl: "Het klembord is leeg.", de: "Die Zwischenablage ist leer." }
+    no_overlaps: { en: "No overlapping holes.", fr: "Aucun trou ne se chevauche.", nl: "Geen overlappende gaten.", de: "Keine überlappenden Löcher." }
+    transpose_zero: { en: "Transpose by 0 leaves every hole on its track.", fr: "Transposer de 0 laisse chaque trou sur sa piste.", nl: "Transponeren met 0 laat elk gat op zijn spoor.", de: "Transponieren um 0 lässt jedes Loch auf seiner Spur." }
+    stop_playback: { en: "Stop playback to play at a time.", fr: "Arrêtez la lecture pour jouer à un instant.", nl: "Stop het afspelen om op een tijdstip te spelen.", de: "Stoppen Sie die Wiedergabe, um ab einem Zeitpunkt abzuspielen." }
+    drag_two_pixels: { en: "Drag at least two pixels.", fr: "Glissez d'au moins deux pixels.", nl: "Sleep minstens twee pixels.", de: "Ziehen Sie mindestens zwei Pixel." }
+    drag_on_track: { en: "Drag on a track.", fr: "Glissez sur une piste.", nl: "Sleep op een spoor.", de: "Ziehen Sie auf einer Spur." }
+    opened_new_bundle: { en: "Opened a new bundle from the scale on screen.", fr: "Nouveau paquet ouvert à partir de la gamme à l'écran.", nl: "Nieuwe bundel geopend vanuit de schaal op het scherm.", de: "Neues Bündel aus der angezeigten Skala geöffnet." }
+    opened_new_instrument: { en: "Opened a new instrument.", fr: "Nouvel instrument ouvert.", nl: "Nieuw instrument geopend.", de: "Neues Instrument geöffnet." }
+    deleted_selection: { en: "Deleted the selection.", fr: "Sélection supprimée.", nl: "Selectie verwijderd.", de: "Auswahl gelöscht." }
+    pasted_holes: { en: "Pasted holes.", fr: "Trous collés.", nl: "Gaten geplakt.", de: "Löcher eingefügt." }
+    merged_overlaps: { en: "Merged overlapping holes.", fr: "Trous chevauchants fusionnés.", nl: "Overlappende gaten samengevoegd.", de: "Überlappende Löcher zusammengeführt." }
+    moved_holes: { en: "Moved holes.", fr: "Trous déplacés.", nl: "Gaten verplaatst.", de: "Löcher verschoben." }
+    cut_span: { en: "Cut the span.", fr: "Intervalle coupé.", nl: "Stuk weggeknipt.", de: "Spanne ausgeschnitten." }
+    nothing_to_cut: { en: "Nothing to cut.", fr: "Rien à couper.", nl: "Niets om weg te knippen.", de: "Nichts auszuschneiden." }
+    added_hole: { en: "Added a hole.", fr: "Trou ajouté.", nl: "Gat toegevoegd.", de: "Loch hinzugefügt." }
+    no_hole_added: { en: "No hole was added.", fr: "Aucun trou n'a été ajouté.", nl: "Er is geen gat toegevoegd.", de: "Es wurde kein Loch hinzugefügt." }
+    shifted_book: { en: "Shifted the book.", fr: "Livre décalé.", nl: "Boek verschoven.", de: "Buch verschoben." }
+    no_hole_moved: { en: "No hole moved.", fr: "Aucun trou n'a bougé.", nl: "Geen gat verplaatst.", de: "Kein Loch wurde verschoben." }
+    scaled_times: { en: "Scaled hole times.", fr: "Durées des trous mises à l'échelle.", nl: "Tijden van de gaten geschaald.", de: "Lochzeiten skaliert." }
+    times_unchanged: { en: "Times were unchanged.", fr: "Les durées n'ont pas changé.", nl: "De tijden zijn niet veranderd.", de: "Die Zeiten sind unverändert." }
+    no_issues: { en: "No issues.", fr: "Aucun problème.", nl: "Geen problemen.", de: "Keine Hinweise." }
+    extensions: { en: "Extensions", fr: "Extensions", nl: "Extensies", de: "Erweiterungen" }
+    none_paren: { en: "(none)", fr: "(aucun)", nl: "(geen)", de: "(keine)" }
+    instruments: { en: "Instruments", fr: "Instruments", nl: "Instrumenten", de: "Instrumente" }
+    filter: { en: "Filter", fr: "Filtre", nl: "Filter", de: "Filter" }
+    no_instruments: { en: "No instruments.", fr: "Aucun instrument.", nl: "Geen instrumenten.", de: "Keine Instrumente." }
+    edit_instrument: { en: "Edit instrument…", fr: "Modifier l'instrument…", nl: "Instrument bewerken…", de: "Instrument bearbeiten…" }
+    scales: { en: "Scales", fr: "Gammes", nl: "Schalen", de: "Skalen" }
+    no_scales: { en: "No scales.", fr: "Aucune gamme.", nl: "Geen schalen.", de: "Keine Skalen." }
+    scripts_and_transforms: { en: "Scripts and transformations", fr: "Scripts et transformations", nl: "Scripts en transformaties", de: "Skripte und Transformationen" }
+    none_in_repository: { en: "None in this repository.", fr: "Aucun dans ce dépôt.", nl: "Geen in deze verzameling.", de: "Keine in diesem Bestand." }
+    show_book_scale: { en: "Show book scale", fr: "Afficher la gamme du livre", nl: "Schaal van het boek tonen", de: "Skala des Buchs zeigen" }
+    speed: { en: "Speed", fr: "Vitesse", nl: "Snelheid", de: "Geschwindigkeit" }
+    save_scale: { en: "Save scale", fr: "Enregistrer la gamme", nl: "Schaal opslaan", de: "Skala speichern" }
+    pipe_stops: { en: "Pipe stops", fr: "Jeux", nl: "Registers", de: "Register" }
+    constraints: { en: "Constraints", fr: "Contrôles", nl: "Controles", de: "Prüfungen" }
+    none_word: { en: "none", fr: "aucun", nl: "geen", de: "keine" }
+    color_by_pitch_title: { en: "Color by pitch", fr: "Couleur par hauteur", nl: "Kleur per toonhoogte", de: "Farbe nach Tonhöhe" }
+    colors_are_overlay: { en: "Colors are a display overlay and stay out of the file.", fr: "Les couleurs sont un affichage et ne sont pas écrites dans le fichier.", nl: "Kleuren zijn een weergave en komen niet in het bestand.", de: "Farben sind eine Anzeige und stehen nicht in der Datei." }
+    issue_hole_short: { en: "Hole too short", fr: "Trou trop court", nl: "Gat te kort", de: "Loch zu kurz" }
+    issue_gap_short: { en: "Gap too short", fr: "Intervalle trop court", nl: "Tussenruimte te kort", de: "Lücke zu kurz" }
+    issue_overlap: { en: "Overlap", fr: "Chevauchement", nl: "Overlapping", de: "Überlappung" }
+    kind_silent: { en: "silent", fr: "vide", nl: "leeg", de: "still" }
+    kind_note_lower: { en: "note", fr: "note", nl: "noot", de: "Note" }
+    kind_percussion_lower: { en: "percussion", fr: "percussion", nl: "slagwerk", de: "Schlagzeug" }
+    kind_register_start: { en: "register start", fr: "registre ouvert", nl: "register aan", de: "Register an" }
+    kind_register_reset: { en: "register reset", fr: "registre fermé", nl: "register uit", de: "Register aus" }
+    column_track: { en: "tr", fr: "pst", nl: "sp", de: "sp" }
+    column_kind: { en: "kind", fr: "type", nl: "soort", de: "Art" }
+    column_midi: { en: "midi", fr: "midi", nl: "midi", de: "midi" }
+    untitled: { en: "untitled", fr: "sans titre", nl: "naamloos", de: "unbenannt" }
+
+    opened_book: { en: "Opened {name}.", fr: "Ouvert : {name}.", nl: "Geopend: {name}.", de: "Geöffnet: {name}." }
+    help_opened: { en: "Opened the help page.", fr: "Page d'aide ouverte.", nl: "Helppagina geopend.", de: "Hilfeseite geöffnet." }
+    help_open_failed: { en: "Could not open the help page: {err}", fr: "Impossible d'ouvrir la page d'aide : {err}", nl: "Kan de helppagina niet openen: {err}", de: "Konnte die Hilfeseite nicht öffnen: {err}" }
+    opened_folder: { en: "Opened {path} ({instruments} instruments, {scales} scales).", fr: "Ouvert : {path} ({instruments} instruments, {scales} gammes).", nl: "Geopend: {path} ({instruments} instrumenten, {scales} schalen).", de: "Geöffnet: {path} ({instruments} Instrumente, {scales} Skalen)." }
+    saved_path: { en: "Saved {path}", fr: "Enregistré : {path}", nl: "Opgeslagen: {path}", de: "Gespeichert: {path}" }
+    saved_2010: { en: "Saved 2010 format to {path}", fr: "Format 2010 enregistré dans {path}", nl: "2010-formaat opgeslagen in {path}", de: "2010-Format gespeichert unter {path}" }
+    could_not_open: { en: "Could not open {name}: {err}", fr: "Impossible d'ouvrir {name} : {err}", nl: "Kan {name} niet openen: {err}", de: "Konnte {name} nicht öffnen: {err}" }
+    could_not_open_utf8: { en: "Could not open {name}: the file is not UTF-8", fr: "Impossible d'ouvrir {name} : le fichier n'est pas en UTF-8", nl: "Kan {name} niet openen: het bestand is geen UTF-8", de: "Konnte {name} nicht öffnen: die Datei ist kein UTF-8" }
+    could_not_encode: { en: "Could not encode the book: {err}", fr: "Impossible d'encoder le livre : {err}", nl: "Kan het boek niet coderen: {err}", de: "Konnte das Buch nicht kodieren: {err}" }
+    could_not_save: { en: "Could not save: {err}", fr: "Impossible d'enregistrer : {err}", nl: "Kan niet opslaan: {err}", de: "Konnte nicht speichern: {err}" }
+    could_not_open_folder: { en: "Could not open folder: {err}", fr: "Impossible d'ouvrir le dossier : {err}", nl: "Kan de map niet openen: {err}", de: "Konnte den Ordner nicht öffnen: {err}" }
+    could_not_restore: { en: "Could not restore shipped scales: {err}", fr: "Impossible de restaurer les gammes fournies : {err}", nl: "Kan de meegeleverde schalen niet herstellen: {err}", de: "Konnte die mitgelieferten Skalen nicht wiederherstellen: {err}" }
+    could_not_list_scales: { en: "Could not list scales: {err}", fr: "Impossible de lister les gammes : {err}", nl: "Kan de schalen niet opsommen: {err}", de: "Konnte die Skalen nicht auflisten: {err}" }
+    could_not_list_instruments: { en: "Could not list instruments: {err}", fr: "Impossible de lister les instruments : {err}", nl: "Kan de instrumenten niet opsommen: {err}", de: "Konnte die Instrumente nicht auflisten: {err}" }
+    could_not_play: { en: "Could not play: {err}", fr: "Impossible de jouer : {err}", nl: "Kan niet afspelen: {err}", de: "Konnte nicht abspielen: {err}" }
+    could_not_merge: { en: "Could not merge overlaps: {err}", fr: "Impossible de fusionner les chevauchements : {err}", nl: "Kan overlappingen niet samenvoegen: {err}", de: "Konnte Überlappungen nicht zusammenführen: {err}" }
+    could_not_transpose: { en: "Could not transpose: {err}", fr: "Impossible de transposer : {err}", nl: "Kan niet transponeren: {err}", de: "Konnte nicht transponieren: {err}" }
+    could_not_import_midi: { en: "Could not import MIDI: {err}", fr: "Impossible d'importer le MIDI : {err}", nl: "Kan MIDI niet importeren: {err}", de: "Konnte MIDI nicht importieren: {err}" }
+    edit_failed: { en: "Edit failed: {err}", fr: "La modification a échoué : {err}", nl: "Bewerking mislukt: {err}", de: "Bearbeitung fehlgeschlagen: {err}" }
+    no_instrument_named: { en: "No instrument named {name} in the repository.", fr: "Aucun instrument nommé {name} dans le dépôt.", nl: "Geen instrument met de naam {name} in de verzameling.", de: "Kein Instrument namens {name} im Bestand." }
+    no_playable_samples: { en: "{label} has no playable samples.", fr: "{label} n'a aucun échantillon jouable.", nl: "{label} heeft geen afspeelbare samples.", de: "{label} hat keine abspielbaren Samples." }
+    instrument_ready: { en: "Instrument {name}.", fr: "Instrument {name}.", nl: "Instrument {name}.", de: "Instrument {name}." }
+    playing_with: { en: "Playing with {name}.", fr: "Lecture avec {name}.", nl: "Afspelen met {name}.", de: "Wiedergabe mit {name}." }
+    playing_problem: { en: "Playing. {msg}", fr: "Lecture. {msg}", nl: "Afspelen. {msg}", de: "Wiedergabe. {msg}" }
+    playing_word: { en: "Playing", fr: "Lecture", nl: "Afspelen", de: "Wiedergabe" }
+    issues_header: { en: "Issues ({n})", fr: "Problèmes ({n})", nl: "Problemen ({n})", de: "Hinweise ({n})" }
+    issue_line: { en: "{kind}: {ids}", fr: "{kind} : {ids}", nl: "{kind}: {ids}", de: "{kind}: {ids}" }
+    selected_holes: { en: "Selected {n} holes", fr: "{n} trous sélectionnés", nl: "{n} gaten geselecteerd", de: "{n} Löcher ausgewählt" }
+    selected_holes_sentence: { en: "Selected {n} holes.", fr: "{n} trous sélectionnés.", nl: "{n} gaten geselecteerd.", de: "{n} Löcher ausgewählt." }
+    copied_holes: { en: "Copied {n} holes.", fr: "{n} trous copiés.", nl: "{n} gaten gekopieerd.", de: "{n} Löcher kopiert." }
+    holes_no_track: { en: "{n} holes had no destination track.", fr: "{n} trous n'avaient pas de piste de destination.", nl: "{n} gaten hadden geen doelspoor.", de: "{n} Löcher hatten keine Zielspur." }
+    transposed: { en: "Transposed {count} holes by {semitones} semitones.", fr: "{count} trous transposés de {semitones} demi-tons.", nl: "{count} gaten getransponeerd met {semitones} halve tonen.", de: "{count} Löcher um {semitones} Halbtöne transponiert." }
+    transposed_stuck: { en: "Transposed {count} holes by {semitones} semitones. {stuck} stayed.", fr: "{count} trous transposés de {semitones} demi-tons. {stuck} sont restés.", nl: "{count} gaten getransponeerd met {semitones} halve tonen. {stuck} bleven liggen.", de: "{count} Löcher um {semitones} Halbtöne transponiert. {stuck} blieben." }
+    imported_midi: { en: "Imported {name}. {unmatched} notes had no track.", fr: "MIDI importé : {name}. {unmatched} notes n'avaient pas de piste.", nl: "Geïmporteerd: {name}. {unmatched} noten hadden geen spoor.", de: "Importiert: {name}. {unmatched} Noten hatten keine Spur." }
+    saved_scale_path: { en: "Saved scale {path}", fr: "Gamme enregistrée : {path}", nl: "Schaal opgeslagen: {path}", de: "Skala gespeichert: {path}" }
+    editing_path: { en: "Editing {path}", fr: "Modification de {path}", nl: "Bewerken van {path}", de: "Bearbeiten von {path}" }
+    instrument_line: { en: "Instrument {name}.", fr: "Instrument {name}.", nl: "Instrument {name}.", de: "Instrument {name}." }
+    minimum_hole: { en: "minimum hole length {mm}", fr: "longueur minimale de trou {mm}", nl: "minimale gatlengte {mm}", de: "minimale Lochlänge {mm}" }
+    minimum_gap: { en: "minimum gap {mm}", fr: "intervalle minimal {mm}", nl: "minimale tussenruimte {mm}", de: "minimale Lücke {mm}" }
+    window_studio: { en: "APrint Studio — {name}{mark}", fr: "APrint Studio — {name}{mark}", nl: "APrint Studio — {name}{mark}", de: "APrint Studio — {name}{mark}" }
+    window_studio_empty: { en: "APrint Studio{mark}", fr: "APrint Studio{mark}", nl: "APrint Studio{mark}", de: "APrint Studio{mark}" }
+    open_book_hint: { en: "Open a book from the File menu.", fr: "Ouvrez un livre par le menu Fichier.", nl: "Open een boek via het menu Bestand.", de: "Öffnen Sie ein Buch über das Menü Datei." }
+
+    page_general: { en: "General", fr: "Général", nl: "Algemeen", de: "Allgemein" }
+    page_scale: { en: "Scale", fr: "Gamme", nl: "Schaal", de: "Skala" }
+    page_sounds: { en: "Sounds", fr: "Sons", nl: "Klanken", de: "Klänge" }
+    page_drums: { en: "Drums", fr: "Percussions", nl: "Slagwerk", de: "Schlagzeug" }
+    page_scripts: { en: "Scripts", fr: "Scripts", nl: "Scripts", de: "Skripte" }
+    purpose_general: { en: "Name the instrument and attach its picture.", fr: "Nommez l'instrument et joignez son image.", nl: "Geef het instrument een naam en voeg een afbeelding toe.", de: "Benennen Sie das Instrument und fügen Sie ein Bild hinzu." }
+    purpose_scale: { en: "Paper, pipe stops, and tracks. Saving the instrument stores this scale in the bundle.", fr: "Papier, jeux et pistes. Enregistrer l'instrument écrit cette gamme dans le paquet.", nl: "Papier, registers en sporen. Het instrument opslaan bewaart deze schaal in de bundel.", de: "Papier, Register und Spuren. Beim Speichern des Instruments landet diese Skala im Bündel." }
+    purpose_sounds: { en: "Choose which recording plays for each note.", fr: "Choisissez quel enregistrement joue pour chaque note.", nl: "Kies welke opname voor elke noot speelt.", de: "Wählen Sie, welche Aufnahme für jede Note spielt." }
+    purpose_drums: { en: "One recording for each percussion note on the scale.", fr: "Un enregistrement pour chaque note de percussion de la gamme.", nl: "Eén opname voor elke slagwerknoot van de schaal.", de: "Eine Aufnahme für jede Schlagzeugnote der Skala." }
+    purpose_scripts: { en: "Scripts kept in the bundle for MIDI import and export.", fr: "Scripts conservés dans le paquet pour l'import et l'export MIDI.", nl: "Scripts in de bundel voor MIDI-import en -export.", de: "Skripte im Bündel für MIDI-Import und -Export." }
+
+    open: { en: "Open…", fr: "Ouvrir…", nl: "Openen…", de: "Öffnen…" }
+    save_ellipsis: { en: "Save…", fr: "Enregistrer…", nl: "Opslaan…", de: "Speichern…" }
+    save_as: { en: "Save as…", fr: "Enregistrer sous…", nl: "Opslaan als…", de: "Speichern unter…" }
+    hover_open_dirty: { en: "Unsaved edits. Click again after the warning to discard them.", fr: "Modifications non enregistrées. Cliquez encore après l'avertissement pour les abandonner.", nl: "Niet-opgeslagen wijzigingen. Klik nogmaals na de waarschuwing om ze te verwerpen.", de: "Ungespeicherte Änderungen. Nach der Warnung erneut klicken, um sie zu verwerfen." }
+    hover_open: { en: "Open an instrument bundle.", fr: "Ouvrir un paquet d'instrument.", nl: "Een instrumentbundel openen.", de: "Ein Instrumentbündel öffnen." }
+    hover_save_where: { en: "Choose where to write the bundle.", fr: "Choisissez où écrire le paquet.", nl: "Kies waar de bundel wordt geschreven.", de: "Wählen Sie, wohin das Bündel geschrieben wird." }
+    hover_save_write: { en: "Write the open bundle.", fr: "Écrire le paquet ouvert.", nl: "De geopende bundel schrijven.", de: "Das geöffnete Bündel schreiben." }
+    hover_save_nothing: { en: "Nothing new to save.", fr: "Rien de nouveau à enregistrer.", nl: "Niets nieuws om op te slaan.", de: "Nichts Neues zu speichern." }
+    hover_save_as: { en: "Write a copy to a new file.", fr: "Écrire une copie dans un nouveau fichier.", nl: "Een kopie naar een nieuw bestand schrijven.", de: "Eine Kopie in eine neue Datei schreiben." }
+    unsaved_changes: { en: "Unsaved changes", fr: "Modifications non enregistrées", nl: "Niet-opgeslagen wijzigingen", de: "Ungespeicherte Änderungen" }
+    saved_word: { en: "Saved", fr: "Enregistré", nl: "Opgeslagen", de: "Gespeichert" }
+    window_instrument: { en: "Instrument — {name}{mark}", fr: "Instrument — {name}{mark}", nl: "Instrument — {name}{mark}", de: "Instrument — {name}{mark}" }
+
+    identity: { en: "Identity", fr: "Identité", nl: "Identiteit", de: "Identität" }
+    identity_hint: { en: "The name is the window title and is stored in the bundle.", fr: "Le nom est le titre de la fenêtre et il est stocké dans le paquet.", nl: "De naam is de venstertitel en staat in de bundel.", de: "Der Name ist der Fenstertitel und wird im Bündel gespeichert." }
+    name: { en: "Name", fr: "Nom", nl: "Naam", de: "Name" }
+    description: { en: "Description", fr: "Description", nl: "Beschrijving", de: "Beschreibung" }
+    picture: { en: "Picture", fr: "Image", nl: "Afbeelding", de: "Bild" }
+    picture_hint: { en: "A JPEG kept in the bundle.", fr: "Un JPEG conservé dans le paquet.", nl: "Een JPEG in de bundel.", de: "Ein JPEG im Bündel." }
+    picture_broken: { en: "This picture could not be shown. Choose a JPEG file.", fr: "Cette image ne peut pas être affichée. Choisissez un fichier JPEG.", nl: "Deze afbeelding kan niet worden getoond. Kies een JPEG-bestand.", de: "Dieses Bild kann nicht angezeigt werden. Wählen Sie eine JPEG-Datei." }
+    no_picture: { en: "No picture yet. Choose a JPEG.", fr: "Pas encore d'image. Choisissez un JPEG.", nl: "Nog geen afbeelding. Kies een JPEG.", de: "Noch kein Bild. Wählen Sie ein JPEG." }
+    choose_jpeg: { en: "Choose JPEG…", fr: "Choisir un JPEG…", nl: "JPEG kiezen…", de: "JPEG wählen…" }
+    replace_picture: { en: "Replace the picture with a JPEG file.", fr: "Remplacer l'image par un fichier JPEG.", nl: "De afbeelding vervangen door een JPEG-bestand.", de: "Das Bild durch eine JPEG-Datei ersetzen." }
+    remove_picture: { en: "Remove picture", fr: "Retirer l'image", nl: "Afbeelding verwijderen", de: "Bild entfernen" }
+    remove_picture_hover: { en: "Remove the picture from this instrument.", fr: "Retirer l'image de cet instrument.", nl: "De afbeelding van dit instrument verwijderen.", de: "Das Bild von diesem Instrument entfernen." }
+    no_picture_to_remove: { en: "There is no picture to remove.", fr: "Il n'y a pas d'image à retirer.", nl: "Er is geen afbeelding om te verwijderen.", de: "Es gibt kein Bild zum Entfernen." }
+    removed_picture: { en: "Removed the picture. Save the bundle to keep that.", fr: "Image retirée. Enregistrez le paquet pour conserver ce changement.", nl: "Afbeelding verwijderd. Sla de bundel op om dat te bewaren.", de: "Bild entfernt. Speichern Sie das Bündel, damit das erhalten bleibt." }
+    glance: { en: "At a glance", fr: "Aperçu", nl: "Overzicht", de: "Überblick" }
+    glance_hint: { en: "Change these on the Scale, Sounds, Drums, and Scripts pages.", fr: "Modifiez-les dans les pages Gamme, Sons, Percussions et Scripts.", nl: "Wijzig dit op de pagina's Schaal, Klanken, Slagwerk en Scripts.", de: "Ändern Sie das auf den Seiten Skala, Klänge, Schlagzeug und Skripte." }
+    glance_scale: { en: "Scale: {name}", fr: "Gamme : {name}", nl: "Schaal: {name}", de: "Skala: {name}" }
+    glance_tracks: { en: "{n} tracks", fr: "{n} pistes", nl: "{n} sporen", de: "{n} Spuren" }
+    glance_groups: { en: "{n} pipe-stop groups", fr: "{n} groupes de jeux", nl: "{n} registergroepen", de: "{n} Registergruppen" }
+    glance_speed: { en: "Speed {speed} mm/s", fr: "Vitesse {speed} mm/s", nl: "Snelheid {speed} mm/s", de: "Geschwindigkeit {speed} mm/s" }
+    glance_samples: { en: "{n} samples in use", fr: "{n} échantillons utilisés", nl: "{n} samples in gebruik", de: "{n} Samples in Verwendung" }
+    glance_drums: { en: "{n} percussion samples", fr: "{n} échantillons de percussion", nl: "{n} slagwerksamples", de: "{n} Schlagzeug-Samples" }
+    glance_scripts: { en: "{n} scripts", fr: "{n} scripts", nl: "{n} scripts", de: "{n} Skripte" }
+
+    scale_file: { en: "Scale file", fr: "Fichier de gamme", nl: "Schaalbestand", de: "Skaladatei" }
+    scale_file_hint: { en: "Import replaces the scale in this instrument. Saving the instrument writes it into the bundle.", fr: "L'import remplace la gamme de cet instrument. Enregistrer l'instrument l'écrit dans le paquet.", nl: "Importeren vervangt de schaal van dit instrument. Het instrument opslaan schrijft haar in de bundel.", de: "Import ersetzt die Skala dieses Instruments. Beim Speichern des Instruments wird sie ins Bündel geschrieben." }
+    import_gamme: { en: "Import .gamme…", fr: "Importer une .gamme…", nl: ".gamme importeren…", de: ".gamme importieren…" }
+    import_gamme_hover: { en: "Replace the scale shown below.", fr: "Remplacer la gamme affichée ci-dessous.", nl: "De schaal hieronder vervangen.", de: "Die unten gezeigte Skala ersetzen." }
+    save_gamme: { en: "Save scale as .gamme…", fr: "Enregistrer la gamme en .gamme…", nl: "Schaal opslaan als .gamme…", de: "Skala als .gamme speichern…" }
+    save_gamme_hover: { en: "Write only the scale, not the samples.", fr: "Écrire seulement la gamme, pas les échantillons.", nl: "Alleen de schaal schrijven, niet de samples.", de: "Nur die Skala schreiben, nicht die Samples." }
+    dialog_import_scale: { en: "Import scale", fr: "Importer une gamme", nl: "Schaal importeren", de: "Skala importieren" }
+    dialog_picture: { en: "Instrument picture", fr: "Image de l'instrument", nl: "Instrumentafbeelding", de: "Instrumentbild" }
+    dialog_open_instrument: { en: "Open instrument", fr: "Ouvrir un instrument", nl: "Instrument openen", de: "Instrument öffnen" }
+    dialog_save_instrument: { en: "Save instrument", fr: "Enregistrer l'instrument", nl: "Instrument opslaan", de: "Instrument speichern" }
+    filter_bundle: { en: "Instrument bundle", fr: "Paquet d'instrument", nl: "Instrumentbundel", de: "Instrumentbündel" }
+    filter_scale: { en: "Scale", fr: "Gamme", nl: "Schaal", de: "Skala" }
+    filter_jpeg: { en: "JPEG", fr: "JPEG", nl: "JPEG", de: "JPEG" }
+    filter_wav: { en: "WAV", fr: "WAV", nl: "WAV", de: "WAV" }
+
+    scale_section: { en: "Scale", fr: "Gamme", nl: "Schaal", de: "Skala" }
+    scale_hint: { en: "The name is written into the gamme file.", fr: "Le nom est écrit dans le fichier gamme.", nl: "De naam wordt in het gamme-bestand geschreven.", de: "Der Name wird in die Gamme-Datei geschrieben." }
+    notes: { en: "Notes", fr: "Notes", nl: "Notities", de: "Notizen" }
+    track_count_hint: { en: "{n} tracks. Insert and remove them in Tracks below.", fr: "{n} pistes. Insérez-les et retirez-les dans Pistes, plus bas.", nl: "{n} sporen. Voeg ze toe of verwijder ze bij Sporen hieronder.", de: "{n} Spuren. Einfügen und Entfernen steht unten bei Spuren." }
+    paper: { en: "Paper", fr: "Papier", nl: "Papier", de: "Papier" }
+    paper_hint: { en: "Positions are millimetres. Speed is millimetres per second.", fr: "Les positions sont en millimètres. La vitesse est en millimètres par seconde.", nl: "Posities zijn millimeters. Snelheid is millimeters per seconde.", de: "Positionen sind Millimeter. Die Geschwindigkeit ist Millimeter pro Sekunde." }
+    field_width: { en: "Width", fr: "Largeur", nl: "Breedte", de: "Breite" }
+    field_first_track: { en: "First track", fr: "Première piste", nl: "Eerste spoor", de: "Erste Spur" }
+    field_between: { en: "Between tracks", fr: "Entre les pistes", nl: "Tussen sporen", de: "Zwischen Spuren" }
+    field_perforation: { en: "Perforation", fr: "Perforation", nl: "Perforatie", de: "Perforation" }
+    hint_width: { en: "Width of the paper strip.", fr: "Largeur de la bande de papier.", nl: "Breedte van de papierstrook.", de: "Breite des Papierstreifens." }
+    hint_first_track: { en: "Distance from the left edge of the paper to track 0.", fr: "Distance du bord gauche du papier à la piste 0.", nl: "Afstand van de linkerrand van het papier tot spoor 0.", de: "Abstand vom linken Papierrand zu Spur 0." }
+    hint_between: { en: "Distance from one track axis to the next.", fr: "Distance d'un axe de piste au suivant.", nl: "Afstand van de ene spooras naar de volgende.", de: "Abstand von einer Spurachse zur nächsten." }
+    hint_perforation: { en: "Width of a hole across the paper.", fr: "Largeur d'un trou en travers du papier.", nl: "Breedte van een gat dwars op het papier.", de: "Breite eines Lochs quer zum Papier." }
+    hint_speed: { en: "How fast the book moves.", fr: "Vitesse de défilement du livre.", nl: "Hoe snel het boek beweegt.", de: "Wie schnell sich das Buch bewegt." }
+    hole_checks: { en: "Hole checks", fr: "Contrôles des trous", nl: "Gatcontroles", de: "Lochprüfungen" }
+    hole_checks_hint: { en: "The book window reports holes that break these limits.", fr: "La fenêtre du livre signale les trous qui dépassent ces limites.", nl: "Het boekvenster meldt gaten die deze grenzen overschrijden.", de: "Das Buchfenster meldet Löcher, die diese Grenzen verletzen." }
+    minimum_hole_length: { en: "Minimum hole length", fr: "Longueur minimale d'un trou", nl: "Minimale gatlengte", de: "Minimale Lochlänge" }
+    minimum_hole_hint: { en: "A shorter hole is reported in the book window.", fr: "Un trou plus court est signalé dans la fenêtre du livre.", nl: "Een korter gat wordt gemeld in het boekvenster.", de: "Ein kürzeres Loch wird im Buchfenster gemeldet." }
+    minimum_gap_label: { en: "Minimum gap", fr: "Intervalle minimal", nl: "Minimale tussenruimte", de: "Minimale Lücke" }
+    minimum_gap_hint: { en: "A smaller gap between two holes on the same track is reported in the book window.", fr: "Un intervalle plus petit entre deux trous de la même piste est signalé dans la fenêtre du livre.", nl: "Een kleinere tussenruimte tussen twee gaten op hetzelfde spoor wordt gemeld in het boekvenster.", de: "Eine kleinere Lücke zwischen zwei Löchern derselben Spur wird im Buchfenster gemeldet." }
+    pipe_stops_hint: { en: "A note track can belong to a group. A register track turns a stop on or off.", fr: "Une piste de note peut appartenir à un groupe. Une piste de registre allume ou éteint un jeu.", nl: "Een nootspoor kan bij een groep horen. Een registerspoor zet een register aan of uit.", de: "Eine Notenspur kann zu einer Gruppe gehören. Eine Registerspur schaltet ein Register ein oder aus." }
+    no_groups: { en: "No pipe-stop groups yet. Add one below.", fr: "Pas encore de groupe de jeux. Ajoutez-en un ci-dessous.", nl: "Nog geen registergroepen. Voeg er hieronder een toe.", de: "Noch keine Registergruppen. Fügen Sie unten eine hinzu." }
+    group_name: { en: "Group name", fr: "Nom du groupe", nl: "Groepsnaam", de: "Gruppenname" }
+    no_stops: { en: "This group has no stops yet.", fr: "Ce groupe n'a pas encore de jeu.", nl: "Deze groep heeft nog geen registers.", de: "Diese Gruppe hat noch keine Register." }
+    stop_label: { en: "Stop", fr: "Jeu", nl: "Register", de: "Register" }
+    register: { en: "Register", fr: "Registre", nl: "Register", de: "Register" }
+    register_hover: { en: "A register track can turn this stop on or off. It then has its own samples.", fr: "Une piste de registre peut allumer ou éteindre ce jeu. Il a alors ses propres échantillons.", nl: "Een registerspoor kan dit register aan of uit zetten. Het heeft dan eigen samples.", de: "Eine Registerspur kann dieses Register ein- oder ausschalten. Es hat dann eigene Samples." }
+    remove_stop: { en: "Remove stop", fr: "Retirer le jeu", nl: "Register verwijderen", de: "Register entfernen" }
+    remove_stop_hover: { en: "Remove this stop from the group.", fr: "Retirer ce jeu du groupe.", nl: "Dit register uit de groep verwijderen.", de: "Dieses Register aus der Gruppe entfernen." }
+    add_stop: { en: "Add stop", fr: "Ajouter un jeu", nl: "Register toevoegen", de: "Register hinzufügen" }
+    add_stop_hover: { en: "Add a stop to this group.", fr: "Ajouter un jeu à ce groupe.", nl: "Een register aan deze groep toevoegen.", de: "Ein Register zu dieser Gruppe hinzufügen." }
+    remove_group: { en: "Remove group", fr: "Retirer le groupe", nl: "Groep verwijderen", de: "Gruppe entfernen" }
+    remove_group_hover: { en: "Remove this group and its stops. Tracks that name it keep the name.", fr: "Retirer ce groupe et ses jeux. Les pistes qui le nomment gardent le nom.", nl: "Deze groep en haar registers verwijderen. Sporen die de naam gebruiken houden de naam.", de: "Diese Gruppe und ihre Register entfernen. Spuren, die den Namen nennen, behalten ihn." }
+    new_group: { en: "New group", fr: "Nouveau groupe", nl: "Nieuwe groep", de: "Neue Gruppe" }
+    add_pipe_group: { en: "Add pipe-stop group", fr: "Ajouter un groupe de jeux", nl: "Registergroep toevoegen", de: "Registergruppe hinzufügen" }
+    add_pipe_group_hover: { en: "Add a pipe-stop group.", fr: "Ajouter un groupe de jeux.", nl: "Een registergroep toevoegen.", de: "Eine Registergruppe hinzufügen." }
+    type_group_first: { en: "Type a group name first.", fr: "Saisissez d'abord un nom de groupe.", nl: "Typ eerst een groepsnaam.", de: "Geben Sie zuerst einen Gruppennamen ein." }
+    tracks: { en: "Tracks", fr: "Pistes", nl: "Sporen", de: "Spuren" }
+    tracks_hint: { en: "Track 0 is the first row of the book.", fr: "La piste 0 est la première rangée du livre.", nl: "Spoor 0 is de eerste rij van het boek.", de: "Spur 0 ist die erste Reihe des Buchs." }
+    insert_track: { en: "Insert empty track", fr: "Insérer une piste vide", nl: "Leeg spoor invoegen", de: "Leere Spur einfügen" }
+    insert_track_hover: { en: "Insert an empty track after the selected one.", fr: "Insérer une piste vide après celle qui est sélectionnée.", nl: "Een leeg spoor invoegen na het geselecteerde.", de: "Eine leere Spur nach der ausgewählten einfügen." }
+    track_limit: { en: "A scale has at most 300 tracks.", fr: "Une gamme a au plus 300 pistes.", nl: "Een schaal heeft hoogstens 300 sporen.", de: "Eine Skala hat höchstens 300 Spuren." }
+    remove_track: { en: "Remove track", fr: "Retirer la piste", nl: "Spoor verwijderen", de: "Spur entfernen" }
+    select_track_first: { en: "Select a track first.", fr: "Sélectionnez d'abord une piste.", nl: "Selecteer eerst een spoor.", de: "Wählen Sie zuerst eine Spur." }
+    keep_one_track: { en: "A scale keeps at least one track.", fr: "Une gamme garde au moins une piste.", nl: "Een schaal houdt minstens één spoor.", de: "Eine Skala behält mindestens eine Spur." }
+    remove_track_hover: { en: "Remove the selected track.", fr: "Retirer la piste sélectionnée.", nl: "Het geselecteerde spoor verwijderen.", de: "Die ausgewählte Spur entfernen." }
+    add_several: { en: "Add several notes", fr: "Ajouter plusieurs notes", nl: "Meerdere noten toevoegen", de: "Mehrere Noten hinzufügen" }
+    add_several_hint: { en: "Appends note tracks at the end of the scale, one per step from the starting note.", fr: "Ajoute des pistes de notes à la fin de la gamme, une par degré à partir de la note de départ.", nl: "Voegt nootsporen toe aan het eind van de schaal, één per stap vanaf de beginnoot.", de: "Hängt Notenspuren an das Ende der Skala, eine pro Schritt ab der Startnote." }
+    from_note: { en: "From", fr: "Depuis", nl: "Vanaf", de: "Ab" }
+    count: { en: "Count", fr: "Nombre", nl: "Aantal", de: "Anzahl" }
+    pipe_stop: { en: "Pipe stop", fr: "Jeu", nl: "Register", de: "Register" }
+    none_choice: { en: "None", fr: "Aucun", nl: "Geen", de: "Keins" }
+    insert_notes: { en: "Insert notes", fr: "Insérer les notes", nl: "Noten invoegen", de: "Noten einfügen" }
+    insert_notes_hover: { en: "Add these notes after the last track.", fr: "Ajouter ces notes après la dernière piste.", nl: "Deze noten na het laatste spoor toevoegen.", de: "Diese Noten nach der letzten Spur hinzufügen." }
+    select_track_to_edit: { en: "Select a track in the list to edit it.", fr: "Sélectionnez une piste dans la liste pour la modifier.", nl: "Selecteer een spoor in de lijst om het te bewerken.", de: "Wählen Sie eine Spur in der Liste, um sie zu bearbeiten." }
+    track_heading: { en: "Track {index}", fr: "Piste {index}", nl: "Spoor {index}", de: "Spur {index}" }
+    track_silent: { en: "This track has no holes.", fr: "Cette piste n'a pas de trous.", nl: "Dit spoor heeft geen gaten.", de: "Diese Spur hat keine Löcher." }
+    kind_empty: { en: "Empty", fr: "Vide", nl: "Leeg", de: "Leer" }
+    kind_note: { en: "Note", fr: "Note", nl: "Noot", de: "Note" }
+    kind_percussion: { en: "Percussion", fr: "Percussion", nl: "Slagwerk", de: "Schlagzeug" }
+    kind_register_on: { en: "Register on", fr: "Registre ouvert", nl: "Register aan", de: "Register an" }
+    kind_register_off: { en: "Register off", fr: "Registre fermé", nl: "Register uit", de: "Register aus" }
+    note_label: { en: "Note", fr: "Note", nl: "Noot", de: "Note" }
+    turns_on: { en: "Turns this stop on.", fr: "Allume ce jeu.", nl: "Zet dit register aan.", de: "Schaltet dieses Register ein." }
+    group_label: { en: "Group", fr: "Groupe", nl: "Groep", de: "Gruppe" }
+    turns_off: { en: "Turns stops off. Group ALL turns every stop off.", fr: "Éteint les jeux. Le groupe ALL éteint tous les jeux.", nl: "Zet registers uit. Groep ALL zet elk register uit.", de: "Schaltet Register aus. Die Gruppe ALL schaltet jedes Register aus." }
+    delay: { en: "Delay", fr: "Retard", nl: "Vertraging", de: "Verzögerung" }
+    delay_hint: { en: "Millimetres of paper before this hole takes effect.", fr: "Millimètres de papier avant que ce trou agisse.", nl: "Millimeters papier voordat dit gat ingaat.", de: "Millimeter Papier, bevor dieses Loch wirkt." }
+    length: { en: "Length", fr: "Longueur", nl: "Lengte", de: "Länge" }
+    length_hint: { en: "How long the hole stays open, in millimetres.", fr: "Durée d'ouverture du trou, en millimètres.", nl: "Hoe lang het gat open blijft, in millimeters.", de: "Wie lange das Loch offen bleibt, in Millimetern." }
+    more_about: { en: "More about this scale", fr: "Plus sur cette gamme", nl: "Meer over deze schaal", de: "Mehr zu dieser Skala" }
+    more_about_hint: { en: "Contact, progress, and extra properties. The book window does not need these.", fr: "Contact, avancement et propriétés supplémentaires. La fenêtre du livre n'en a pas besoin.", nl: "Contact, voortgang en extra eigenschappen. Het boekvenster heeft deze niet nodig.", de: "Kontakt, Fortschritt und weitere Eigenschaften. Das Buchfenster braucht sie nicht." }
+    contact: { en: "Contact", fr: "Contact", nl: "Contact", de: "Kontakt" }
+    contact_hover: { en: "Who to reach about this scale.", fr: "Qui contacter au sujet de cette gamme.", nl: "Wie te bereiken over deze schaal.", de: "Wen man zu dieser Skala erreichen kann." }
+    state: { en: "State", fr: "État", nl: "Status", de: "Status" }
+    state_hover: { en: "How far this scale has been prepared.", fr: "Avancement de la préparation de cette gamme.", nl: "Hoe ver deze schaal is voorbereid.", de: "Wie weit diese Skala vorbereitet ist." }
+    state_not_set: { en: "Not set", fr: "Non défini", nl: "Niet ingesteld", de: "Nicht gesetzt" }
+    state_in_progress: { en: "In progress", fr: "En cours", nl: "Bezig", de: "In Arbeit" }
+    state_completed: { en: "Completed", fr: "Terminé", nl: "Voltooid", de: "Abgeschlossen" }
+    rendering: { en: "Rendering", fr: "Rendu", nl: "Weergave", de: "Darstellung" }
+    rendering_hover: { en: "Name of a rendering stored with the scale.", fr: "Nom d'un rendu stocké avec la gamme.", nl: "Naam van een weergave die bij de schaal hoort.", de: "Name einer mit der Skala gespeicherten Darstellung." }
+    inverted_view: { en: "Inverted view", fr: "Vue inversée", nl: "Omgekeerde weergave", de: "Umgekehrte Ansicht" }
+    inverted_hover: { en: "Track 0 is drawn at the other edge of the screen.", fr: "La piste 0 est dessinée sur l'autre bord de l'écran.", nl: "Spoor 0 wordt aan de andere rand van het scherm getekend.", de: "Spur 0 wird am anderen Bildschirmrand gezeichnet." }
+    extra_properties: { en: "Extra properties", fr: "Propriétés supplémentaires", nl: "Extra eigenschappen", de: "Weitere Eigenschaften" }
+    extra_properties_hint: { en: "Kept with the scale when you save.", fr: "Conservées avec la gamme quand vous enregistrez.", nl: "Blijven bij de schaal als u opslaat.", de: "Bleiben bei der Skala, wenn Sie speichern." }
+    remove: { en: "Remove", fr: "Retirer", nl: "Verwijderen", de: "Entfernen" }
+    new_property: { en: "New property", fr: "Nouvelle propriété", nl: "Nieuwe eigenschap", de: "Neue Eigenschaft" }
+    add_property: { en: "Add property", fr: "Ajouter la propriété", nl: "Eigenschap toevoegen", de: "Eigenschaft hinzufügen" }
+    add_property_hover: { en: "Add this property.", fr: "Ajouter cette propriété.", nl: "Deze eigenschap toevoegen.", de: "Diese Eigenschaft hinzufügen." }
+    type_property_first: { en: "Type a property name first.", fr: "Saisissez d'abord un nom de propriété.", nl: "Typ eerst een eigenschapsnaam.", de: "Geben Sie zuerst einen Eigenschaftsnamen ein." }
+    scale_needs_name: { en: "The scale needs a name. Type one to keep this change.", fr: "La gamme a besoin d'un nom. Saisissez-en un pour garder ce changement.", nl: "De schaal heeft een naam nodig. Typ er een om deze wijziging te houden.", de: "Die Skala braucht einen Namen. Geben Sie einen ein, damit diese Änderung bleibt." }
+    must_be_positive: { en: "{field} must be greater than zero. The previous value is still in use.", fr: "{field} doit être supérieur à zéro. La valeur précédente est encore utilisée.", nl: "{field} moet groter zijn dan nul. De vorige waarde blijft in gebruik.", de: "{field} muss größer als null sein. Der vorherige Wert bleibt in Verwendung." }
+    scale_needs_track: { en: "A scale needs at least one track.", fr: "Une gamme a besoin d'au moins une piste.", nl: "Een schaal heeft minstens één spoor nodig.", de: "Eine Skala braucht mindestens eine Spur." }
+
+    show: { en: "Show", fr: "Afficher", nl: "Tonen", de: "Zeigen" }
+    sounds_scope: { en: "Everything below is for this stop.", fr: "Tout ce qui suit concerne ce jeu.", nl: "Alles hieronder hoort bij dit register.", de: "Alles darunter gilt für dieses Register." }
+    for_stop: { en: "For {stop}", fr: "Pour {stop}", nl: "Voor {stop}", de: "Für {stop}" }
+    keyboard: { en: "Keyboard", fr: "Clavier", nl: "Klavier", de: "Klaviatur" }
+    sound_group_long: { en: "DEFAULT plays on every note. A group's DEFAULT plays that group. A named stop plays only while that stop is on.", fr: "DEFAULT joue sur chaque note. Le DEFAULT d'un groupe joue ce groupe. Un jeu nommé ne joue que pendant qu'il est allumé.", nl: "DEFAULT speelt op elke noot. De DEFAULT van een groep speelt die groep. Een genoemd register speelt alleen terwijl het aan staat.", de: "DEFAULT spielt auf jeder Note. Das DEFAULT einer Gruppe spielt diese Gruppe. Ein benanntes Register spielt nur, solange es an ist." }
+    plays_every: { en: "Plays on every note.", fr: "Joue sur chaque note.", nl: "Speelt op elke noot.", de: "Spielt auf jeder Note." }
+    plays_group: { en: "Plays on every note of {group}.", fr: "Joue sur chaque note de {group}.", nl: "Speelt op elke noot van {group}.", de: "Spielt auf jeder Note von {group}." }
+    plays_while: { en: "Plays on {group} while {stop} is on.", fr: "Joue sur {group} pendant que {stop} est allumé.", nl: "Speelt op {group} terwijl {stop} aan staat.", de: "Spielt auf {group}, solange {stop} an ist." }
+    samples_under_name: { en: "Samples stored under this name.", fr: "Échantillons stockés sous ce nom.", nl: "Samples opgeslagen onder deze naam.", de: "Samples, die unter diesem Namen gespeichert sind." }
+    samples: { en: "Samples", fr: "Échantillons", nl: "Samples", de: "Samples" }
+    samples_hint: { en: "Select one to edit its name, range, and loop.", fr: "Sélectionnez-en un pour modifier son nom, son étendue et sa boucle.", nl: "Selecteer er een om naam, bereik en lus te bewerken.", de: "Wählen Sie eines, um Name, Bereich und Schleife zu bearbeiten." }
+    where_it_plays: { en: "Where it plays", fr: "Où il joue", nl: "Waar het speelt", de: "Wo es spielt" }
+    where_it_plays_hint: { en: "Drag across the keys to set the selected sample. Click a scale note to extend that range.", fr: "Glissez sur les touches pour régler l'échantillon sélectionné. Cliquez une note de la gamme pour étendre l'étendue.", nl: "Sleep over de toetsen om de geselecteerde sample in te stellen. Klik een schaalnoot om dat bereik te verlengen.", de: "Über die Tasten ziehen, um das gewählte Sample zu setzen. Eine Skalennote anklicken, um den Bereich zu verlängern." }
+    no_note: { en: "no note", fr: "aucune note", nl: "geen noot", de: "keine Note" }
+    marked_note: { en: "Marked note: {marked}.", fr: "Note marquée : {marked}.", nl: "Gemarkeerde noot: {marked}.", de: "Markierte Note: {marked}." }
+    no_samples_here: { en: "No samples on this pipe stop. Add one under New sample.", fr: "Aucun échantillon sur ce jeu. Ajoutez-en un sous Nouvel échantillon.", nl: "Geen samples op dit register. Voeg er een toe bij Nieuw sample.", de: "Keine Samples auf diesem Register. Fügen Sie eines unter Neues Sample hinzu." }
+    no_range: { en: "No range", fr: "Pas d'étendue", nl: "Geen bereik", de: "Kein Bereich" }
+    sample_row: { en: "{name}   {range}   root {root}", fr: "{name}   {range}   fondamentale {root}", nl: "{name}   {range}   grondtoon {root}", de: "{name}   {range}   Grundton {root}" }
+    select_sample: { en: "Select a sample to edit it.", fr: "Sélectionnez un échantillon pour le modifier.", nl: "Selecteer een sample om hem te bewerken.", de: "Wählen Sie ein Sample, um es zu bearbeiten." }
+    root: { en: "Root", fr: "Fondamentale", nl: "Grondtoon", de: "Grundton" }
+    root_hover: { en: "The pitch this recording was made at.", fr: "La hauteur à laquelle cet enregistrement a été fait.", nl: "De toonhoogte waarop deze opname is gemaakt.", de: "Die Tonhöhe, in der diese Aufnahme gemacht wurde." }
+    to_note: { en: "to", fr: "à", nl: "tot", de: "bis" }
+    loop_label: { en: "Loop", fr: "Boucle", nl: "Lus", de: "Schleife" }
+    loop_hover: { en: "Repeats from the start sample to the end sample.", fr: "Répète de l'échantillon de début à l'échantillon de fin.", nl: "Herhaalt van het beginsample tot het eindsample.", de: "Wiederholt vom Startsample bis zum Endsample." }
+    loop_start: { en: "Start", fr: "Début", nl: "Begin", de: "Start" }
+    loop_start_hover: { en: "First sample of the loop.", fr: "Premier échantillon de la boucle.", nl: "Eerste sample van de lus.", de: "Erstes Sample der Schleife." }
+    loop_end: { en: "End", fr: "Fin", nl: "Einde", de: "Ende" }
+    loop_end_hover: { en: "Last sample of the loop.", fr: "Dernier échantillon de la boucle.", nl: "Laatste sample van de lus.", de: "Letztes Sample der Schleife." }
+    move_sample_hover: { en: "Move this sample to another pipe stop.", fr: "Déplacer cet échantillon vers un autre jeu.", nl: "Dit sample naar een ander register verplaatsen.", de: "Dieses Sample auf ein anderes Register verschieben." }
+    clear_range: { en: "Clear range", fr: "Effacer l'étendue", nl: "Bereik wissen", de: "Bereich löschen" }
+    clear_range_hover: { en: "Keep the sample here, and leave it out of the saved bundle.", fr: "Garder l'échantillon ici, et le laisser hors du paquet enregistré.", nl: "Het sample hier houden en het uit de opgeslagen bundel laten.", de: "Das Sample hier behalten und es aus dem gespeicherten Bündel lassen." }
+    remove_sample: { en: "Remove sample", fr: "Retirer l'échantillon", nl: "Sample verwijderen", de: "Sample entfernen" }
+    remove_this_sample: { en: "Remove this sample", fr: "Retirer cet échantillon", nl: "Dit sample verwijderen", de: "Dieses Sample entfernen" }
+    remove_sample_confirm_hover: { en: "Delete this recording from the instrument.", fr: "Supprimer cet enregistrement de l'instrument.", nl: "Deze opname uit het instrument verwijderen.", de: "Diese Aufnahme aus dem Instrument löschen." }
+    remove_sample_ask_hover: { en: "Asks once more before deleting.", fr: "Demande une confirmation avant de supprimer.", nl: "Vraagt nog een keer voordat het wordt verwijderd.", de: "Fragt noch einmal, bevor gelöscht wird." }
+    cleared_range: { en: "Cleared the range. The sample stays in the list and is left out of the saved bundle.", fr: "Étendue effacée. L'échantillon reste dans la liste et n'est pas écrit dans le paquet.", nl: "Bereik gewist. Het sample blijft in de lijst en komt niet in de opgeslagen bundel.", de: "Bereich gelöscht. Das Sample bleibt in der Liste und fehlt im gespeicherten Bündel." }
+    removed_sample: { en: "Removed the sample.", fr: "Échantillon retiré.", nl: "Sample verwijderd.", de: "Sample entfernt." }
+    confirm_remove_sample: { en: "Click Remove this sample to delete it.", fr: "Cliquez sur Retirer cet échantillon pour le supprimer.", nl: "Klik op Dit sample verwijderen om het te wissen.", de: "Klicken Sie auf Dieses Sample entfernen, um es zu löschen." }
+    new_sample: { en: "New sample", fr: "Nouvel échantillon", nl: "Nieuw sample", de: "Neues Sample" }
+    add_wav: { en: "Add WAV…", fr: "Ajouter un WAV…", nl: "WAV toevoegen…", de: "WAV hinzufügen…" }
+    add_wav_hover: { en: "Choose a WAV file for this pipe stop.", fr: "Choisissez un fichier WAV pour ce jeu.", nl: "Kies een WAV-bestand voor dit register.", de: "Wählen Sie eine WAV-Datei für dieses Register." }
+    not_on_scale: { en: "Not on this scale", fr: "Absent de cette gamme", nl: "Niet op deze schaal", de: "Nicht auf dieser Skala" }
+    not_on_scale_hint: { en: "These recordings use a note the scale no longer has.", fr: "Ces enregistrements utilisent une note que la gamme n'a plus.", nl: "Deze opnamen gebruiken een noot die de schaal niet meer heeft.", de: "Diese Aufnahmen nutzen eine Note, die die Skala nicht mehr hat." }
+    delete_recording: { en: "Delete this recording.", fr: "Supprimer cet enregistrement.", nl: "Deze opname verwijderen.", de: "Diese Aufnahme löschen." }
+    no_percussion: { en: "This scale has no percussion tracks. On the Scale page, set a track to Percussion.", fr: "Cette gamme n'a pas de piste de percussion. Dans la page Gamme, mettez une piste en Percussion.", nl: "Deze schaal heeft geen slagwerksporen. Zet op de pagina Schaal een spoor op Slagwerk.", de: "Diese Skala hat keine Schlagzeugspuren. Setzen Sie auf der Seite Skala eine Spur auf Schlagzeug." }
+    plays_when_punched: { en: "Plays when this percussion note is punched.", fr: "Joue quand cette note de percussion est perforée.", nl: "Speelt wanneer deze slagwerknoot is geperforeerd.", de: "Spielt, wenn diese Schlagzeugnote gestanzt ist." }
+    no_recording_yet: { en: "No recording yet.", fr: "Pas encore d'enregistrement.", nl: "Nog geen opname.", de: "Noch keine Aufnahme." }
+    replace_wav: { en: "Replace WAV…", fr: "Remplacer le WAV…", nl: "WAV vervangen…", de: "WAV ersetzen…" }
+    assign_wav: { en: "Assign WAV…", fr: "Assigner un WAV…", nl: "WAV toewijzen…", de: "WAV zuweisen…" }
+    assign_wav_hover: { en: "Choose a WAV for this percussion note.", fr: "Choisissez un WAV pour cette note de percussion.", nl: "Kies een WAV voor deze slagwerknoot.", de: "Wählen Sie ein WAV für diese Schlagzeugnote." }
+    clear: { en: "Clear", fr: "Effacer", nl: "Wissen", de: "Löschen" }
+    clear_recording_hover: { en: "Remove the recording for this note.", fr: "Retirer l'enregistrement de cette note.", nl: "De opname van deze noot verwijderen.", de: "Die Aufnahme dieser Note entfernen." }
+    nothing_to_clear: { en: "There is no recording to clear.", fr: "Il n'y a pas d'enregistrement à effacer.", nl: "Er is geen opname om te wissen.", de: "Es gibt keine Aufnahme zum Löschen." }
+    cleared_percussion: { en: "Cleared the percussion sample for {note}.", fr: "Échantillon de percussion effacé pour {note}.", nl: "Slagwerksample gewist voor {note}.", de: "Schlagzeug-Sample gelöscht für {note}." }
+    no_scripts: { en: "No scripts in this bundle yet.", fr: "Pas encore de script dans ce paquet.", nl: "Nog geen scripts in deze bundel.", de: "Noch keine Skripte in diesem Bündel." }
+    script_fallback: { en: "Script", fr: "Script", nl: "Script", de: "Skript" }
+    script_hint: { en: "Written back into the bundle when you save.", fr: "Réécrit dans le paquet quand vous enregistrez.", nl: "Wordt in de bundel geschreven als u opslaat.", de: "Wird beim Speichern ins Bündel geschrieben." }
+    script_body: { en: "Script", fr: "Script", nl: "Script", de: "Skript" }
+    remove_script: { en: "Remove script", fr: "Retirer le script", nl: "Script verwijderen", de: "Skript entfernen" }
+    remove_script_hover: { en: "Remove this script from the bundle.", fr: "Retirer ce script du paquet.", nl: "Dit script uit de bundel verwijderen.", de: "Dieses Skript aus dem Bündel entfernen." }
+    add_import_script: { en: "Add import script", fr: "Ajouter un script d'import", nl: "Importscript toevoegen", de: "Importskript hinzufügen" }
+    add_import_hover: { en: "A script that reads MIDI into a book.", fr: "Un script qui lit un MIDI vers un livre.", nl: "Een script dat MIDI in een boek leest.", de: "Ein Skript, das MIDI in ein Buch liest." }
+    add_export_script: { en: "Add export script", fr: "Ajouter un script d'export", nl: "Exportscript toevoegen", de: "Exportskript hinzufügen" }
+    add_export_hover: { en: "A script that writes a book out to MIDI.", fr: "Un script qui écrit un livre vers un MIDI.", nl: "Een script dat een boek naar MIDI schrijft.", de: "Ein Skript, das ein Buch nach MIDI schreibt." }
+    picture_alt: { en: "Instrument picture", fr: "Image de l'instrument", nl: "Instrumentafbeelding", de: "Instrumentbild" }
+
+    unsaved_open: { en: "This instrument has unsaved edits. Open again to discard them.", fr: "Cet instrument a des modifications non enregistrées. Ouvrez encore pour les abandonner.", nl: "Dit instrument heeft niet-opgeslagen wijzigingen. Open nogmaals om ze te verwerpen.", de: "Dieses Instrument hat ungespeicherte Änderungen. Erneut öffnen, um sie zu verwerfen." }
+    opened_path: { en: "Opened {path}", fr: "Ouvert : {path}", nl: "Geopend: {path}", de: "Geöffnet: {path}" }
+    could_not_open_bundle: { en: "Could not open the bundle: {err}", fr: "Impossible d'ouvrir le paquet : {err}", nl: "Kan de bundel niet openen: {err}", de: "Konnte das Bündel nicht öffnen: {err}" }
+    saved_bundle_omitted: { en: "Saved {path}. {omitted} samples without a range were left out of the file.", fr: "Enregistré : {path}. {omitted} échantillons sans étendue ont été laissés hors du fichier.", nl: "Opgeslagen: {path}. {omitted} samples zonder bereik zijn uit het bestand gelaten.", de: "Gespeichert: {path}. {omitted} Samples ohne Bereich wurden nicht in die Datei geschrieben." }
+    could_not_save_bundle: { en: "Could not save the bundle: {err}", fr: "Impossible d'enregistrer le paquet : {err}", nl: "Kan de bundel niet opslaan: {err}", de: "Konnte das Bündel nicht speichern: {err}" }
+    could_not_read_picture: { en: "Could not read the picture: {err}", fr: "Impossible de lire l'image : {err}", nl: "Kan de afbeelding niet lezen: {err}", de: "Konnte das Bild nicht lesen: {err}" }
+    picture_must_be_jpeg: { en: "The picture must be a JPEG.", fr: "L'image doit être un JPEG.", nl: "De afbeelding moet een JPEG zijn.", de: "Das Bild muss ein JPEG sein." }
+    picture_loaded: { en: "Picture loaded from {path}.", fr: "Image chargée depuis {path}.", nl: "Afbeelding geladen uit {path}.", de: "Bild geladen aus {path}." }
+    could_not_read_scale: { en: "Could not read the scale: {err}", fr: "Impossible de lire la gamme : {err}", nl: "Kan de schaal niet lezen: {err}", de: "Konnte die Skala nicht lesen: {err}" }
+    replaced_scale: { en: "Replaced the scale from {path}.", fr: "Gamme remplacée depuis {path}.", nl: "Schaal vervangen vanuit {path}.", de: "Skala ersetzt aus {path}." }
+    could_not_write_scale: { en: "Could not write the scale: {err}", fr: "Impossible d'écrire la gamme : {err}", nl: "Kan de schaal niet schrijven: {err}", de: "Konnte die Skala nicht schreiben: {err}" }
+    saved_scale_to: { en: "Saved the scale to {path}.", fr: "Gamme enregistrée dans {path}.", nl: "Schaal opgeslagen in {path}.", de: "Skala gespeichert unter {path}." }
+    could_not_read_wav: { en: "Could not read the WAV: {err}", fr: "Impossible de lire le WAV : {err}", nl: "Kan de WAV niet lezen: {err}", de: "Konnte das WAV nicht lesen: {err}" }
+    not_a_wav: { en: "The file is not a WAV.", fr: "Le fichier n'est pas un WAV.", nl: "Het bestand is geen WAV.", de: "Die Datei ist kein WAV." }
+    assigned_percussion: { en: "Assigned a percussion sample to {note}.", fr: "Échantillon de percussion assigné à {note}.", nl: "Slagwerksample toegewezen aan {note}.", de: "Schlagzeug-Sample zugewiesen an {note}." }
+    added_sample_on: { en: "Added the sample on {group}. Drag a range on the keys, or click a note on the scale.", fr: "Échantillon ajouté sur {group}. Glissez une étendue sur les touches, ou cliquez une note de la gamme.", nl: "Sample toegevoegd op {group}. Sleep een bereik op de toetsen, of klik een noot op de schaal.", de: "Sample hinzugefügt auf {group}. Ziehen Sie einen Bereich auf den Tasten, oder klicken Sie eine Note der Skala." }
+    track_note_group: { en: "{index}  {note}  {group}", fr: "{index}  {note}  {group}", nl: "{index}  {note}  {group}", de: "{index}  {note}  {group}" }
+    track_note: { en: "{index}  {note}", fr: "{index}  {note}", nl: "{index}  {note}", de: "{index}  {note}" }
+    track_percussion_line: { en: "{index}  {kind}  {note}", fr: "{index}  {kind}  {note}", nl: "{index}  {kind}  {note}", de: "{index}  {kind}  {note}" }
+    track_register_on_line: { en: "{index}  {kind}  {group} {stop}", fr: "{index}  {kind}  {group} {stop}", nl: "{index}  {kind}  {group} {stop}", de: "{index}  {kind}  {group} {stop}" }
+    track_register_off_line: { en: "{index}  {kind}  {group}", fr: "{index}  {kind}  {group}", nl: "{index}  {kind}  {group}", de: "{index}  {kind}  {group}" }
+    range_hover: { en: "The notes this sample answers. Drag the keys, or click notes on the scale.", fr: "Les notes auxquelles cet échantillon répond. Glissez les touches, ou cliquez des notes de la gamme.", nl: "De noten waarop dit sample antwoordt. Sleep de toetsen, of klik noten op de schaal.", de: "Die Noten, auf die dieses Sample antwortet. Ziehen Sie die Tasten, oder klicken Sie Noten der Skala." }
+    added_notes: { en: "Added {n} notes from {note}.", fr: "{n} notes ajoutées à partir de {note}.", nl: "{n} noten toegevoegd vanaf {note}.", de: "{n} Noten hinzugefügt ab {note}." }
+    stopped_at_limit: { en: " Stopped at 300 tracks or at {note}.", fr: " Arrêt à 300 pistes ou à {note}.", nl: " Gestopt bij 300 sporen of bij {note}.", de: " Gestoppt bei 300 Spuren oder bei {note}." }
+    notes_ceiling: { en: "Notes only go up to {note}. Choose a lower starting note.", fr: "Les notes ne vont que jusqu'à {note}. Choisissez une note de départ plus basse.", nl: "Noten gaan maar tot {note}. Kies een lagere beginnoot.", de: "Noten gehen nur bis {note}. Wählen Sie eine tiefere Startnote." }
+    scripts_and_transformations: { en: "Scripts and transformations", fr: "Scripts et transformations", nl: "Scripts en transformaties", de: "Skripte und Transformationen" }
+    colors_stay_out: { en: "Colors are a display overlay and stay out of the file.", fr: "Les couleurs sont un calque d'affichage et restent hors du fichier.", nl: "Kleuren zijn een weergavelaag en blijven buiten het bestand.", de: "Farben sind eine Anzeigeebene und bleiben außerhalb der Datei." }
+    selected_sample: { en: "Selected sample", fr: "Échantillon sélectionné", nl: "Geselecteerd sample", de: "Ausgewähltes Sample" }
+    recording_plays: { en: "This recording plays on the range below.", fr: "Cet enregistrement joue sur l'étendue ci-dessous.", nl: "Deze opname speelt op het bereik hieronder.", de: "Diese Aufnahme spielt auf dem Bereich unten." }
+    use_range: { en: "Use this range", fr: "Utiliser cette étendue", nl: "Dit bereik gebruiken", de: "Diesen Bereich verwenden" }
+    use_range_hover: { en: "A sample without a range stays in this list and is left out of the saved bundle.", fr: "Un échantillon sans étendue reste dans cette liste et n'est pas écrit dans le paquet.", nl: "Een sample zonder bereik blijft in deze lijst en komt niet in de opgeslagen bundel.", de: "Ein Sample ohne Bereich bleibt in dieser Liste und fehlt im gespeicherten Bündel." }
+    new_sample_hint: { en: "Choose a WAV. It starts on its root note.", fr: "Choisissez un WAV. Il commence sur sa note fondamentale.", nl: "Kies een WAV. Het begint op zijn grondtoon.", de: "Wählen Sie ein WAV. Es beginnt auf seinem Grundton." }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{fill, text, Language, ROWS};
+
+    fn placeholders(template: &str) -> Vec<&str> {
+        let mut found = Vec::new();
+        let mut rest = template;
+        while let Some(start) = rest.find('{') {
+            let after = &rest[start + 1..];
+            let Some(end) = after.find('}') else {
+                break;
+            };
+            found.push(&after[..end]);
+            rest = &after[end + 1..];
+        }
+        found.sort_unstable();
+        found
+    }
+
+    #[test]
+    fn every_language_has_the_same_placeholders() {
+        for (english, french, dutch, german) in ROWS {
+            let expected = placeholders(english);
+            assert_eq!(placeholders(french), expected, "{english}");
+            assert_eq!(placeholders(dutch), expected, "{english}");
+            assert_eq!(placeholders(german), expected, "{english}");
+        }
+    }
+
+    #[test]
+    fn every_message_is_written() {
+        for (english, french, dutch, german) in ROWS {
+            assert!(!english.is_empty());
+            assert!(!french.is_empty());
+            assert!(!dutch.is_empty());
+            assert!(!german.is_empty());
+        }
+    }
+
+    #[test]
+    fn language_codes_roundtrip_in_catalog_order() {
+        let codes: Vec<_> = Language::ALL
+            .iter()
+            .map(|language| language.code())
+            .collect();
+        assert_eq!(codes.as_slice(), Language::CODES.as_slice());
+        for code in Language::CODES {
+            let language = Language::from_code_str(code).expect(code);
+            assert_eq!(language.code(), code);
+            assert!(code.parse::<u8>().is_err(), "{code}");
+        }
+        assert_eq!(Language::from_code_str("EN"), None);
+        assert_eq!(Language::from_code_str("es"), None);
+    }
+
+    #[test]
+    fn english_keeps_the_status_lines_tests_look_for() {
+        let english = text(Language::English);
+        assert_eq!(english.opened_book, "Opened {name}.");
+        assert_eq!(
+            english.no_instrument_named,
+            "No instrument named {name} in the repository."
+        );
+        assert!(english
+            .scale_needs_name
+            .starts_with("The scale needs a name"));
+        assert_eq!(
+            fill(english.opened_book, &[("name", "plain.book")]),
+            "Opened plain.book."
+        );
+    }
+}

@@ -117,6 +117,56 @@ pub fn danger_button(ui: &mut egui::Ui, text: &str) -> egui::Response {
 
 `error_banner` fills with `error_plate` and draws text with `error_fg_color`.
 
+## Icons
+
+Phosphor Regular, TrueType, MIT (`crates/aprint-studio/assets/icons/Phosphor.ttf` and `LICENSE.txt`). `theme::install` calls `icons::install`, which adds the face as family `aprint-icons`. Glyphs are private-use codepoints. The widget helpers are `command_button`, `tool_button`, `primary_command`, and `tab_bar` / `Tabs::tab` in `editor_ui.rs`. The icon is laid out `space_xs` before the word, two points larger than `TextStyle::Button`, so the ink matches the label.
+
+`icons::ROLES` is the list. A new role is a new char there, a new constant, and a new row here. The test `font_is_truetype_and_every_role_has_its_own_glyph` checks that the file is TrueType, that each role has a glyph, and that no two roles share one. Icon text uses `Color32::PLACEHOLDER` so the widget picks the ink. A toolbar primary passes white.
+
+| Role | Constant | Phosphor | Code |
+|---|---|---|---|
+| Open book, book tab | `BOOK` | book-open | U+E0E6 |
+| Open instrument folder | `FOLDER` | folder-open | U+E256 |
+| Open instrument bundle | `BUNDLE` | package | U+E390 |
+| Save | `SAVE` | floppy-disk | U+E248 |
+| Save as, Save as 2010 | `SAVE_AS` | file-plus | U+E236 |
+| Import MIDI | `IMPORT` | file-arrow-down | U+E232 |
+| Restore shipped scales | `RESTORE` | arrow-counter-clockwise | U+E038 |
+| Undo | `UNDO` | arrow-u-up-left | U+E08A |
+| Redo | `REDO` | arrow-u-up-right | U+E08C |
+| Select all | `SELECT_ALL` | selection-all | U+E746 |
+| Select tool | `SELECT` | cursor | U+E1DC |
+| Clear selection | `CLEAR_SELECTION` | selection-slash | U+E69E |
+| Delete selection | `DELETE` | trash | U+E4A6 |
+| Copy | `COPY` | copy | U+E1CA |
+| Paste | `PASTE` | clipboard-text | U+E198 |
+| Merge overlaps | `MERGE` | git-merge | U+E280 |
+| Transpose | `TRANSPOSE` | arrows-down-up | U+E098 |
+| Instrument editor | `INSTRUMENT` | piano-keys | U+E9C8 |
+| Pan | `PAN` | hand | U+E298 |
+| Create | `CREATE` | pencil-simple | U+E3B4 |
+| Space | `SPACE` | arrows-out-line-horizontal | U+E534 |
+| Scale tool (stretch time) | `STRETCH` | arrows-left-right | U+E0A0 |
+| Zoom in | `ZOOM_IN` | magnifying-glass-plus | U+E310 |
+| Zoom out | `ZOOM_OUT` | magnifying-glass-minus | U+E30E |
+| Zoom to a box | `ZOOM_BOX` | bounding-box | U+E6CE |
+| Preferences | `PREFERENCES` | gear | U+E270 |
+| Fit | `FIT` | frame-corners | U+E626 |
+| Play | `PLAY` | play | U+E3D0 |
+| Stop | `STOP` | stop | U+E46C |
+| Play at time | `AUDITION` | ear | U+E70C |
+| General tab | `GENERAL` | identification-card | U+E2C8 |
+| Scale tab | `MUSICAL_SCALE` | music-notes | U+E340 |
+| Sounds tab | `SOUNDS` | waveform | U+E802 |
+| Drums tab | `DRUMS` | circles-four | U+E190 |
+| Scripts tab | `SCRIPTS` | code | U+E1BC |
+| Help | `HELP` | question | U+E3E8 |
+| Language | `LANGUAGE` | translate | U+E4A2 |
+
+`DRUMS` is four pads. Phosphor Regular has no drum. The tab word is "Drums".
+
+A toolbar mode is a raised button. The active mode uses the selection fill, the accent stroke, and radius 2. A tab has no frame. `tab_bar` draws a 1 px hairline along the bottom of the strip and a 2 px accent line under the current tab, on the window fill. Book tabs are the `books` top panel, separator off, bottom margin 0, so that line is the edge above the canvas.
+
 ## Eighteen criteria
 
 Bastien, J. M. C. and Scapin, D. L. (1993). *Ergonomic criteria for the evaluation of human-computer interfaces.* INRIA technical report 156, version 2.1. Eight main criteria, eighteen elementary ones.
@@ -125,7 +175,7 @@ Bastien, J. M. C. and Scapin, D. L. (1993). *Ergonomic criteria for the evaluati
 |---|---|
 | Prompting (Incitation) | The screen says the format, the unit, the mode, and the actions that are possible now. |
 | Grouping by location (Groupement par la localisation) | Items of one task are in one section. The gap matches the space table. Unrelated tasks are separated by `space_lg` or more. Equal gaps are a fail. |
-| Grouping by format (Groupement par le format) | Shared format shows what is the same and what is special: accent fill = primary, error color = error, weak text = hint. |
+| Grouping by format (Groupement par le format) | Shared format shows what is the same and what is special: accent fill = primary, error color = error, weak text = hint. A toolbar mode is a raised button, a tab is a flat label with an underline. |
 | Immediate feedback (Feedback immédiat) | The result of the action is visible at once: status text, selection, or the new value. |
 | Legibility (Lisibilité) | Body 14 on `window` or `panel`. Hints are small and weak. Action labels are not weak. |
 | Concision (Concision) | Short labels, one-sentence hints, units shown rather than typed. |
@@ -138,7 +188,7 @@ Bastien, J. M. C. and Scapin, D. L. (1993). *Ergonomic criteria for the evaluati
 | Error protection (Protection contre les erreurs) | Impossible and destructive actions are disabled or confirmed. |
 | Quality of error messages (Qualité des messages d'erreur) | The message names the cause and the correction, in plain language. |
 | Error correction (Correction des erreurs) | Fixing the input does not mean retyping the rest of the form. |
-| Consistency (Homogénéité / Cohérence) | The same action, the same word, the same control, in every window. |
+| Consistency (Homogénéité / Cohérence) | The same action, the same word, the same icon, the same control, in every window. |
 | Significance of codes (Signifiance des codes) | A code is paired with a word the user already uses (`C5 (60)`, `In progress`). |
 | Compatibility (Compatibilité) | Layout matches the book: time on x, tracks on y, transport grouped. |
 

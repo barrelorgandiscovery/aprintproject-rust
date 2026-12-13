@@ -37,7 +37,8 @@ impl eframe::App for InstrumentApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         ctx.send_viewport_cmd(egui::ViewportCommand::Title(self.editor.title()));
         egui::CentralPanel::default().show(ctx, |ui| {
-            self.editor.ui(ui);
+            self.editor
+                .ui(ui, crate::instrument_editor::InstrumentWindow::Standalone);
         });
     }
 }

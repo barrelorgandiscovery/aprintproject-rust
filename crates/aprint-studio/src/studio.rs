@@ -15,15 +15,42 @@ use aprint_repository::{filter_by_name, InstalledInstrument, InstrumentSample, L
 use eframe::egui;
 
 use crate::display_metrics::{as_count, frame_us_from_cpu, DisplayMetrics, DisplaySample};
+use crate::editor_ui;
+use crate::icons;
 use crate::instrument_editor::InstrumentEditor;
 use crate::view::{
     edit_changes_holes, fit_height_px_per_mm, follow_origin_x_mm, format_minutes_seconds,
     fresh_hole_ids, hit_hole, hole_rect_mm, hole_screen_rect, hole_stroke_visible, holes_at_time,
     paste_delta_us, pitch_class_name, pitch_rgb, ruler_step_us, shift_start, shifted_paste,
-    track_overlaps_view, zoom_about, ViewTransform, FIT_MARGIN_MM,
+    track_overlaps_view, zoom_about, zoom_box, ViewTransform, FIT_MARGIN_MM,
 };
 
 const RULER_H: f32 = 24.0;
+
+/// Platform help opened from the About menu.
+const HELP_URL: &str = "https://www.barrel-organ-discovery.org";
+
+/// Opens the platform help page. The web build uses a new browser tab.
+/// The desktop build hands the address to `xdg-open`.
+fn open_help_page(ctx: &egui::Context) -> Result<(), String> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        ctx.open_url(egui::OpenUrl::new_tab(HELP_URL));
+        Ok(())
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = ctx;
+        let mut child = std::process::Command::new("xdg-open")
+            .arg(HELP_URL)
+            .spawn()
+            .map_err(|err| err.to_string())?;
+        std::thread::spawn(move || {
+            let _ = child.wait();
+        });
+        Ok(())
+    }
+}
 
 fn playback_zones<'a>(scale: &Scale, samples: &'a [InstrumentSample]) -> Vec<WavZone<'a>> {
     let map = PresetMap::from_scale(scale);
@@ -60,6 +87,7 @@ enum Tool {
     Select,
     Space,
     ScaleTimes,
+    ZoomBox,
     PlayAtTime,
 }
 
@@ -105,7 +133,7 @@ enum PendingView {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-pub fn run(host: Host, repository: Option<PathBuf>) -> eframe::Result<()> {
+pub fn run(host: Host, repository: Option<PathBuf>, book: Option<PathBuf>) -> eframe::Result<()> {
     // One frame queued keeps the book view responsive.
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default().with_inner_size([1280.0, 800.0]),
@@ -118,7 +146,7 @@ pub fn run(host: Host, repository: Option<PathBuf>) -> eframe::Result<()> {
         options,
         Box::new(move |cc| {
             crate::theme::install(&cc.egui_ctx);
-            Ok(Box::new(StudioApp::new(host, repository)))
+            Ok(Box::new(StudioApp::new(host, repository, book)))
         }),
     )
 }
@@ -129,6 +157,7 @@ pub(crate) async fn start(
     runner: &eframe::WebRunner,
     canvas: web_sys::HtmlCanvasElement,
 ) -> Result<(), wasm_bindgen::JsValue> {
+    crate::preferences::begin_session(None);
     let options = eframe::WebOptions {
         wgpu_options: wgpu_options(),
         ..Default::default()
@@ -142,7 +171,7 @@ pub(crate) async fn start(
                 crate::theme::install(&cc.egui_ctx);
                 let mut host = Host::new();
                 aprint_app::load_extensions(&mut host);
-                Ok(Box::new(StudioApp::new(host, None)))
+                Ok(Box::new(StudioApp::new(host, None, None)))
             }),
         )
         .await
@@ -230,6 +259,9 @@ struct StudioApp {
     selection: HashSet<HoleId>,
     clipboard: Vec<Hole>,
     tool: Tool,
+    preferences_open: bool,
+    draft_command_labels: bool,
+    draft_tool_labels: bool,
     gesture: Gesture,
     /// Playhead in microseconds when playback is stopped. Playback uses the player clock.
     playhead_us: i64,
@@ -257,7 +289,7 @@ struct StudioApp {
 }
 
 impl StudioApp {
-    fn new(host: Host, repository: Option<PathBuf>) -> Self {
+    fn new(host: Host, repository: Option<PathBuf>, book: Option<PathBuf>) -> Self {
         let pending_view = if host.active_book().is_some() {
             PendingView::ShowStart
         } else {
@@ -284,6 +316,9 @@ impl StudioApp {
             selection: HashSet::new(),
             clipboard: Vec::new(),
             tool: Tool::Create,
+            preferences_open: false,
+            draft_command_labels: true,
+            draft_tool_labels: true,
             gesture: Gesture::None,
             playhead_us: 0,
             audition_holes: HashSet::new(),
@@ -301,9 +336,9 @@ impl StudioApp {
             instrument_window: None,
             discard_instrument_edits: false,
             status: if cfg!(target_arch = "wasm32") {
-                "Open a book from the File menu, or drop a .book file.".into()
+                crate::i18n::t().welcome_web.into()
             } else {
-                "Open a book or an instrument folder.".into()
+                crate::i18n::t().welcome_native.into()
             },
             #[cfg(target_arch = "wasm32")]
             files: crate::files::Port::new(),
@@ -313,6 +348,12 @@ impl StudioApp {
         if let Some(path) = repository {
             app.open_library(&path);
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(path) = book {
+            app.open_book_path(path);
+        }
+        #[cfg(target_arch = "wasm32")]
+        let _ = book;
         app
     }
 
@@ -382,110 +423,173 @@ impl StudioApp {
     }
 
     fn menus(&mut self, ui: &mut egui::Ui) {
+        let text = crate::i18n::t();
         egui::menu::bar(ui, |ui| {
-            ui.menu_button("File", |ui| {
-                if ui.button("Import MIDI…").clicked() {
+            ui.menu_button(text.menu_file, |ui| {
+                if editor_ui::command_button(ui, icons::IMPORT, text.file_import_midi).clicked() {
                     self.pending = Some(Pending::ImportMidi);
                     ui.close_menu();
                 }
-                if ui.button("Open book…").clicked() {
+                if editor_ui::command_button(ui, icons::BOOK, text.file_open_book).clicked() {
                     self.pending = Some(Pending::OpenBook);
                     ui.close_menu();
                 }
-                if ui.button("Save").clicked() {
+                if editor_ui::command_button(ui, icons::SAVE, text.file_save).clicked() {
                     self.pending = Some(Pending::Save);
                     ui.close_menu();
                 }
-                if ui.button("Save as 2010…").clicked() {
+                if editor_ui::command_button(ui, icons::SAVE_AS, text.file_save_2010).clicked() {
                     self.pending = Some(Pending::Save2010);
                     ui.close_menu();
                 }
                 ui.separator();
-                if ui.button("Open instrument folder…").clicked() {
+                if editor_ui::command_button(ui, icons::FOLDER, text.file_open_folder).clicked() {
                     self.pending = Some(Pending::OpenFolder);
                     ui.close_menu();
                 }
-                if ui.button("Restore shipped scales").clicked() {
+                if editor_ui::command_button(ui, icons::RESTORE, text.file_restore_scales).clicked()
+                {
                     self.restore_shipped();
                     ui.close_menu();
                 }
+                ui.separator();
+                if editor_ui::command_button(ui, icons::PREFERENCES, text.file_preferences)
+                    .clicked()
+                {
+                    let labels = crate::preferences::current();
+                    self.draft_command_labels = labels.command_labels;
+                    self.draft_tool_labels = labels.tool_labels;
+                    self.preferences_open = true;
+                    ui.close_menu();
+                }
             });
-            ui.menu_button("Edit", |ui| {
-                if ui.button("Undo").clicked() {
+            ui.menu_button(text.menu_edit, |ui| {
+                if editor_ui::command_button(ui, icons::UNDO, text.edit_undo).clicked() {
                     self.undo();
                     ui.close_menu();
                 }
-                if ui.button("Redo").clicked() {
+                if editor_ui::command_button(ui, icons::REDO, text.edit_redo).clicked() {
                     self.redo();
                     ui.close_menu();
                 }
                 ui.separator();
-                if ui.button("Select all").clicked() {
+                if editor_ui::command_button(ui, icons::SELECT_ALL, text.edit_select_all).clicked()
+                {
                     self.select_all();
                     ui.close_menu();
                 }
-                if ui.button("Delete selection").clicked() {
+                if editor_ui::command_button(ui, icons::DELETE, text.edit_delete).clicked() {
                     self.delete_selection();
                     ui.close_menu();
                 }
-                if ui.button("Copy").clicked() {
+                if editor_ui::command_button(ui, icons::COPY, text.edit_copy).clicked() {
                     self.copy_selection();
                     ui.close_menu();
                 }
-                if ui.button("Paste").clicked() {
+                if editor_ui::command_button(ui, icons::PASTE, text.edit_paste).clicked() {
                     self.paste();
                     ui.close_menu();
                 }
                 ui.separator();
-                if ui.button("Merge overlaps").clicked() {
+                if editor_ui::command_button(ui, icons::MERGE, text.edit_merge).clicked() {
                     self.merge();
                     ui.close_menu();
                 }
-                if ui.button("Transpose…").clicked() {
+                if editor_ui::command_button(ui, icons::TRANSPOSE, text.edit_transpose).clicked() {
                     self.transpose_open = true;
                     ui.close_menu();
                 }
             });
-            ui.menu_button("Tools", |ui| {
-                if ui.button("Instrument editor…").clicked() {
+            ui.menu_button(text.menu_tools, |ui| {
+                if editor_ui::command_button(ui, icons::INSTRUMENT, text.tools_instrument).clicked()
+                {
                     self.open_instrument_editor();
                     ui.close_menu();
                 }
             });
-            ui.menu_button("View", |ui| {
-                if ui.button("Fit").clicked() {
+            ui.menu_button(text.menu_view, |ui| {
+                if editor_ui::command_button(ui, icons::FIT, text.view_fit).clicked() {
                     self.pending_view = PendingView::FitHeight;
                     ui.close_menu();
                 }
-                ui.checkbox(&mut self.color_by_stop, "Color by pipe stop");
-                ui.checkbox(&mut self.color_by_pitch, "Color by pitch");
+                ui.checkbox(&mut self.color_by_stop, text.view_color_stop);
+                ui.checkbox(&mut self.color_by_pitch, text.view_color_pitch);
+            });
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.menu_button(text.menu_about, |ui| {
+                    if editor_ui::command_button(ui, icons::HELP, text.about_help)
+                        .on_hover_text(HELP_URL)
+                        .clicked()
+                    {
+                        self.open_help(ui.ctx());
+                        ui.close_menu();
+                    }
+                    ui.separator();
+                    crate::i18n::language_menu(ui);
+                });
             });
         });
     }
 
+    fn open_help(&mut self, ctx: &egui::Context) {
+        match open_help_page(ctx) {
+            Ok(()) => self.status = crate::i18n::t().help_opened.into(),
+            Err(err) => {
+                self.status =
+                    crate::i18n::fill(crate::i18n::t().help_open_failed, &[("err", &err)]);
+            }
+        }
+    }
+
     fn transport(&mut self, ui: &mut egui::Ui) {
+        let text = crate::i18n::t();
+        let labels = crate::preferences::current();
         ui.horizontal(|ui| {
             let can_play = self.host.active_book().is_some();
-            if ui
-                .add_enabled(can_play, egui::Button::new("Play"))
-                .clicked()
+            if finish_command(
+                editor_ui::primary_command(
+                    ui,
+                    can_play,
+                    icons::PLAY,
+                    command_text(labels, text.play),
+                ),
+                labels,
+                text.play,
+            )
+            .clicked()
             {
                 self.play();
             }
-            if ui.button("Stop").clicked() {
+            if finish_command(
+                editor_ui::command_button(ui, icons::STOP, command_text(labels, text.stop)),
+                labels,
+                text.stop,
+            )
+            .clicked()
+            {
                 self.halt_audio();
-                self.status = "Stopped".into();
+                self.status = text.stopped.into();
             }
-            if ui
-                .selectable_label(self.tool == Tool::PlayAtTime, "Play at time")
-                .on_hover_text(tool_hint(Tool::PlayAtTime))
-                .clicked()
+            ui.separator();
+            if finish_tool(
+                editor_ui::tool_button(
+                    ui,
+                    self.tool == Tool::PlayAtTime,
+                    icons::AUDITION,
+                    tool_text(labels, text.play_at_time),
+                ),
+                labels,
+                text.play_at_time,
+                tool_hint(Tool::PlayAtTime),
+            )
+            .clicked()
             {
                 self.tool = Tool::PlayAtTime;
             }
+            ui.separator();
             ui.monospace(format_minutes_seconds(self.shown_us()));
             if self.playing {
-                ui.label("playing");
+                ui.label(text.playing);
             }
             if let Some(title) = self.host.active_book().map(|book| book.title().to_string()) {
                 if !title.is_empty() {
@@ -509,54 +613,159 @@ impl StudioApp {
     }
 
     fn toolbar(&mut self, ui: &mut egui::Ui) {
+        let text = crate::i18n::t();
+        let labels = crate::preferences::current();
         ui.horizontal(|ui| {
-            for (tool, label) in [
-                (Tool::Pan, "Pan"),
-                (Tool::Create, "Create"),
-                (Tool::Select, "Select"),
-                (Tool::Space, "Space"),
-                (Tool::ScaleTimes, "Scale"),
+            for (tool, icon, label) in [
+                (Tool::Pan, icons::PAN, text.pan),
+                (Tool::Create, icons::CREATE, text.create),
+                (Tool::Select, icons::SELECT, text.select),
+                (Tool::Space, icons::SPACE, text.space),
+                (Tool::ScaleTimes, icons::STRETCH, text.scale_tool),
+                (Tool::ZoomBox, icons::ZOOM_BOX, text.zoom),
             ] {
-                if ui
-                    .selectable_label(self.tool == tool, label)
-                    .on_hover_text(tool_hint(tool))
-                    .clicked()
+                if finish_tool(
+                    editor_ui::tool_button(ui, self.tool == tool, icon, tool_text(labels, label)),
+                    labels,
+                    label,
+                    tool_hint(tool),
+                )
+                .clicked()
                 {
                     self.tool = tool;
                 }
             }
             ui.separator();
-            if ui.button("Zoom in").clicked() {
+            if finish_command(
+                editor_ui::command_button(ui, icons::ZOOM_IN, command_text(labels, text.zoom_in)),
+                labels,
+                text.zoom_in,
+            )
+            .clicked()
+            {
                 self.view.px_per_mm = (self.view.px_per_mm * 1.25).min(80.0);
             }
-            if ui.button("Zoom out").clicked() {
+            if finish_command(
+                editor_ui::command_button(ui, icons::ZOOM_OUT, command_text(labels, text.zoom_out)),
+                labels,
+                text.zoom_out,
+            )
+            .clicked()
+            {
                 self.view.px_per_mm = (self.view.px_per_mm / 1.25).max(0.05);
             }
-            if ui.button("Fit").clicked() {
+            if finish_command(
+                editor_ui::command_button(ui, icons::FIT, command_text(labels, text.view_fit)),
+                labels,
+                text.view_fit,
+            )
+            .clicked()
+            {
                 self.pending_view = PendingView::FitHeight;
             }
             ui.separator();
-            if ui.button("Undo").clicked() {
+            if finish_command(
+                editor_ui::command_button(ui, icons::UNDO, command_text(labels, text.edit_undo)),
+                labels,
+                text.edit_undo,
+            )
+            .clicked()
+            {
                 self.undo();
             }
-            if ui.button("Redo").clicked() {
+            if finish_command(
+                editor_ui::command_button(ui, icons::REDO, command_text(labels, text.edit_redo)),
+                labels,
+                text.edit_redo,
+            )
+            .clicked()
+            {
                 self.redo();
             }
-            if ui.button("Clear selection").clicked() {
+            if finish_command(
+                editor_ui::command_button(
+                    ui,
+                    icons::CLEAR_SELECTION,
+                    command_text(labels, text.clear_selection),
+                ),
+                labels,
+                text.clear_selection,
+            )
+            .clicked()
+            {
                 self.selection.clear();
             }
-            for (index, title, active) in self.host.open_books() {
-                if ui.selectable_label(active, title).clicked() {
-                    self.cancel_audition();
-                    self.host.set_active(index);
-                    self.selection.clear();
-                    self.gesture = Gesture::None;
-                    self.playhead_us = 0;
-                    self.pending_view = PendingView::ShowStart;
-                    self.announce_book_instrument(String::new());
+        });
+    }
+
+    fn preferences_window(&mut self, ctx: &egui::Context) {
+        if !self.preferences_open {
+            return;
+        }
+        let mut open = true;
+        let text = crate::i18n::t();
+        egui::Window::new(text.preferences_title)
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(false)
+            .show(ctx, |ui| {
+                editor_ui::section(
+                    ui,
+                    text.preferences_labels,
+                    text.preferences_labels_hint,
+                    |ui| {
+                        ui.checkbox(
+                            &mut self.draft_command_labels,
+                            text.preferences_command_labels,
+                        );
+                        ui.checkbox(&mut self.draft_tool_labels, text.preferences_tool_labels);
+                        ui.spacing_mut().item_spacing.y = f32::from(crate::theme::SPACE_MD);
+                        ui.horizontal(|ui| {
+                            if editor_ui::primary_button(ui, true, text.apply).clicked() {
+                                let commands = self.draft_command_labels;
+                                let tools = self.draft_tool_labels;
+                                let current = crate::preferences::current();
+                                crate::preferences::update(|edit| {
+                                    if commands != current.command_labels {
+                                        edit.set_command_labels(commands);
+                                    }
+                                    if tools != current.tool_labels {
+                                        edit.set_tool_labels(tools);
+                                    }
+                                });
+                                self.preferences_open = false;
+                            }
+                            if ui.button(text.cancel).clicked() {
+                                self.preferences_open = false;
+                            }
+                        });
+                    },
+                );
+            });
+        if !open {
+            self.preferences_open = false;
+        }
+    }
+
+    fn book_tabs(&mut self, ui: &mut egui::Ui) {
+        let books = self.host.open_books();
+        let mut activate = None;
+        editor_ui::tab_bar(ui, |tabs| {
+            for (index, title, active) in &books {
+                if tabs.tab(*active, icons::BOOK, title).clicked() {
+                    activate = Some(*index);
                 }
             }
         });
+        if let Some(index) = activate {
+            self.cancel_audition();
+            self.host.set_active(index);
+            self.selection.clear();
+            self.gesture = Gesture::None;
+            self.playhead_us = 0;
+            self.pending_view = PendingView::ShowStart;
+            self.announce_book_instrument(String::new());
+        }
     }
 
     fn open_book_dialog(&mut self, ctx: &egui::Context) {
@@ -574,13 +783,19 @@ impl StudioApp {
             else {
                 return;
             };
-            match std::fs::read(&path) {
-                Ok(bytes) => {
-                    let name = path.display().to_string();
-                    self.open_book_bytes(&name, &bytes, Some(path));
-                }
-                Err(err) => self.status = format!("Could not open {}: {err}", path.display()),
+            self.open_book_path(path);
+        }
+    }
+
+    /// Opens a book from a path. A missing or unreadable file stays in the status line.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn open_book_path(&mut self, path: PathBuf) {
+        match std::fs::read(&path) {
+            Ok(bytes) => {
+                let name = path.display().to_string();
+                self.open_book_bytes(&name, &bytes, Some(path));
             }
+            Err(err) => self.status = format!("Could not open {}: {err}", path.display()),
         }
     }
 
@@ -603,7 +818,10 @@ impl StudioApp {
                 self.playhead_us = 0;
                 self.audition_holes.clear();
                 self.pending_view = PendingView::ShowStart;
-                self.announce_book_instrument(format!("Opened {name}."));
+                self.announce_book_instrument(crate::i18n::fill(
+                    crate::i18n::t().opened_book,
+                    &[("name", &name)],
+                ));
             }
             Err(err) => self.status = format!("Could not open {name}: {err}"),
         }
@@ -612,7 +830,7 @@ impl StudioApp {
     fn save(&mut self, ctx: &egui::Context, as_2010: bool) {
         let xml = {
             let Some(book) = self.host.active_book() else {
-                self.status = "Open a book first.".into();
+                self.status = crate::i18n::t().open_book_first.into();
                 return;
             };
             let encoded = if as_2010 {
@@ -689,7 +907,7 @@ impl StudioApp {
     fn open_folder_dialog(&mut self) {
         #[cfg(target_arch = "wasm32")]
         {
-            self.status = "The instrument folder is part of the desktop studio.".into();
+            self.status = crate::i18n::t().folder_is_desktop.into();
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
@@ -721,7 +939,7 @@ impl StudioApp {
 
     fn restore_shipped(&mut self) {
         let Some(library) = self.library.as_ref() else {
-            self.status = "Open an instrument folder first.".into();
+            self.status = crate::i18n::t().open_folder_first.into();
             return;
         };
         if let Err(err) = library.restore_shipped() {
@@ -729,7 +947,7 @@ impl StudioApp {
             return;
         }
         self.reload_library();
-        self.status = "Restored shipped scales.".into();
+        self.status = crate::i18n::t().restored_scales.into();
     }
 
     fn reload_library(&mut self) {
@@ -769,7 +987,7 @@ impl StudioApp {
         let note = self.ensure_book_instrument();
         let result = {
             let Some(book) = self.host.active_book() else {
-                self.status = "Open a book first.".into();
+                self.status = crate::i18n::t().open_book_first.into();
                 return;
             };
             self.player.play(book, self.soundfont.as_deref(), TimeUs(0))
@@ -835,7 +1053,7 @@ impl StudioApp {
     fn undo(&mut self) {
         self.gesture = Gesture::None;
         match self.host.undo() {
-            Ok(()) => self.status = "Undid the last edit.".into(),
+            Ok(()) => self.status = crate::i18n::t().undid.into(),
             Err(err) => self.status = err.to_string(),
         }
     }
@@ -843,14 +1061,14 @@ impl StudioApp {
     fn redo(&mut self) {
         self.gesture = Gesture::None;
         match self.host.redo() {
-            Ok(()) => self.status = "Redid the edit.".into(),
+            Ok(()) => self.status = crate::i18n::t().redid.into(),
             Err(err) => self.status = err.to_string(),
         }
     }
 
     fn select_all(&mut self) {
         let Some(book) = self.host.active_book() else {
-            self.status = "Open a book first.".into();
+            self.status = crate::i18n::t().open_book_first.into();
             return;
         };
         self.selection = book.holes().into_iter().map(|(id, _)| id).collect();
@@ -870,7 +1088,7 @@ impl StudioApp {
     fn delete_selection(&mut self) {
         let holes = self.selected_holes();
         if holes.is_empty() {
-            self.status = "Nothing selected.".into();
+            self.status = crate::i18n::t().nothing_selected.into();
             return;
         }
         if self.apply_edit(Edit::RemoveHoles { holes }, "Deleted the selection.") {
@@ -881,7 +1099,7 @@ impl StudioApp {
     fn copy_selection(&mut self) {
         let holes = self.selected_holes();
         if holes.is_empty() {
-            self.status = "Nothing selected.".into();
+            self.status = crate::i18n::t().nothing_selected.into();
             return;
         }
         self.clipboard = holes.into_iter().map(|(_, hole)| hole).collect();
@@ -890,7 +1108,7 @@ impl StudioApp {
 
     fn paste(&mut self) {
         if self.clipboard.is_empty() {
-            self.status = "Clipboard is empty.".into();
+            self.status = crate::i18n::t().clipboard_empty.into();
             return;
         }
         let delta = paste_delta_us(&self.clipboard, self.player.position());
@@ -901,7 +1119,7 @@ impl StudioApp {
             .collect();
         let ids = {
             let Some(book) = self.host.active_book() else {
-                self.status = "Open a book first.".into();
+                self.status = crate::i18n::t().open_book_first.into();
                 return;
             };
             fresh_hole_ids(book.holes().into_iter().map(|(id, _)| id), shifted.len())
@@ -917,7 +1135,7 @@ impl StudioApp {
     fn merge(&mut self) {
         let staged = {
             let Some(book) = self.host.active_book_mut() else {
-                self.status = "Open a book first.".into();
+                self.status = crate::i18n::t().open_book_first.into();
                 return;
             };
             match merge_overlaps(book) {
@@ -933,7 +1151,7 @@ impl StudioApp {
             Ok(Some(edit)) => {
                 self.apply_edit(edit, "Merged overlapping holes.");
             }
-            Ok(None) => self.status = "No overlapping holes.".into(),
+            Ok(None) => self.status = crate::i18n::t().no_overlaps.into(),
             Err(err) => self.status = format!("Could not merge overlaps: {err}"),
         }
     }
@@ -942,12 +1160,12 @@ impl StudioApp {
     /// back, then one [`Edit::ReplaceHoles`] is applied so [`Host::undo`] restores them.
     fn transpose(&mut self, semitones: i32) {
         if semitones == 0 {
-            self.status = "Transpose by 0 leaves every hole on its track.".into();
+            self.status = crate::i18n::t().transpose_zero.into();
             return;
         }
         let staged = {
             let Some(book) = self.host.active_book_mut() else {
-                self.status = "Open a book first.".into();
+                self.status = crate::i18n::t().open_book_first.into();
                 return;
             };
             let before = book.holes();
@@ -1054,7 +1272,10 @@ impl StudioApp {
                     "Open an instrument folder to hear the book's instrument.".into(),
                 )
             } else {
-                InstrumentNote::Problem(format!("No instrument named {name} in the repository."))
+                InstrumentNote::Problem(crate::i18n::fill(
+                    crate::i18n::t().no_instrument_named,
+                    &[("name", &name)],
+                ))
             };
         };
         match self.load_instrument_font(&installed) {
@@ -1088,7 +1309,7 @@ impl StudioApp {
         installed: &InstalledInstrument,
     ) -> Result<Option<Vec<u8>>, String> {
         let Some(library) = self.library.as_ref() else {
-            return Err("Open an instrument folder first.".into());
+            return Err(crate::i18n::t().open_folder_first.into());
         };
         match library.read_soundfont(installed) {
             Ok(Some(bytes)) => return Ok(Some(bytes)),
@@ -1163,7 +1384,7 @@ impl StudioApp {
     fn show_book_scale(&mut self) {
         let scale = {
             let Some(book) = self.host.active_book() else {
-                self.status = "Open a book first.".into();
+                self.status = crate::i18n::t().open_book_first.into();
                 return;
             };
             book.scale().clone()
@@ -1176,7 +1397,7 @@ impl StudioApp {
 
     fn save_working_scale(&mut self) {
         let Some(scale) = self.working_scale.clone() else {
-            self.status = "Select a scale or an instrument.".into();
+            self.status = crate::i18n::t().select_scale_or_instrument.into();
             return;
         };
         let rebuilt = match scale_with_speed(&scale, self.speed) {
@@ -1188,7 +1409,7 @@ impl StudioApp {
         };
         let written = {
             let Some(library) = self.library.as_ref() else {
-                self.status = "Open an instrument folder to save a scale.".into();
+                self.status = crate::i18n::t().open_folder_to_save.into();
                 return;
             };
             library.write_scale(&rebuilt)
@@ -1223,9 +1444,9 @@ impl StudioApp {
         }
         if let Some(scale) = self.working_scale.clone() {
             editor.set_scale(scale);
-            self.status = "Opened a new bundle from the scale on screen.".into();
+            self.status = crate::i18n::t().opened_new_bundle.into();
         } else {
-            self.status = "Opened a new instrument.".into();
+            self.status = crate::i18n::t().opened_new_instrument.into();
         }
         self.instrument_window = Some(editor);
     }
@@ -1251,7 +1472,7 @@ impl StudioApp {
             .default_size([980.0, 680.0])
             .resizable(true)
             .show(ctx, |ui| {
-                editor.ui(ui);
+                editor.ui(ui, crate::instrument_editor::InstrumentWindow::Included);
             });
         let saved = self
             .instrument_window
@@ -1298,31 +1519,36 @@ impl StudioApp {
     }
 
     fn issues_ui(&mut self, ui: &mut egui::Ui) {
+        let text = crate::i18n::t();
         let issues = self.host.active_book().map(check).unwrap_or_default();
-        egui::CollapsingHeader::new(format!("Issues ({})", issues.len()))
-            .default_open(true)
-            .show(ui, |ui| {
-                if issues.is_empty() {
-                    ui.label("No issues.");
-                    return;
+        egui::CollapsingHeader::new(crate::i18n::fill(
+            text.issues_header,
+            &[("n", &issues.len().to_string())],
+        ))
+        .default_open(true)
+        .show(ui, |ui| {
+            if issues.is_empty() {
+                ui.label(text.no_issues);
+                return;
+            }
+            for issue in &issues {
+                if ui.button(issue_text(issue)).clicked() {
+                    self.scroll_to = issue.holes.first().copied();
+                    self.selection = issue.holes.iter().copied().collect();
                 }
-                for issue in &issues {
-                    if ui.button(issue_text(issue)).clicked() {
-                        self.scroll_to = issue.holes.first().copied();
-                        self.selection = issue.holes.iter().copied().collect();
-                    }
-                }
-            });
+            }
+        });
     }
 
     fn extensions_ui(&self, ui: &mut egui::Ui) {
         let ids = self.host.extension_ids();
         let commands = self.host.book_commands();
-        egui::CollapsingHeader::new("Extensions")
+        let text = crate::i18n::t();
+        egui::CollapsingHeader::new(text.extensions)
             .default_open(true)
             .show(ui, |ui| {
                 if ids.is_empty() {
-                    ui.label("(none)");
+                    ui.label(text.none_paren);
                 } else {
                     for id in ids {
                         ui.label(id);
@@ -1335,10 +1561,11 @@ impl StudioApp {
     }
 
     fn library_ui(&mut self, ui: &mut egui::Ui) {
-        egui::CollapsingHeader::new("Instruments")
+        let text = crate::i18n::t();
+        egui::CollapsingHeader::new(text.instruments)
             .default_open(true)
             .show(ui, |ui| {
-                ui.label("Filter");
+                ui.label(text.filter);
                 ui.text_edit_singleline(&mut self.name_filter);
                 let filter = self.name_filter.clone();
                 let instrument_names: Vec<String> = filter_by_name(
@@ -1356,11 +1583,11 @@ impl StudioApp {
                         .collect();
                 let mut instrument_click = None;
                 let mut scale_click = None;
-                ui.label("Instruments");
+                ui.label(text.instruments);
                 if instrument_names.is_empty() {
-                    ui.label("No instruments.");
+                    ui.label(text.no_instruments);
                 }
-                if ui.button("Edit instrument…").clicked() {
+                if ui.button(text.edit_instrument).clicked() {
                     self.open_instrument_editor();
                 }
                 for name in &instrument_names {
@@ -1369,9 +1596,9 @@ impl StudioApp {
                         instrument_click = Some(name.clone());
                     }
                 }
-                ui.label("Scales");
+                ui.label(text.scales);
                 if scale_names.is_empty() {
-                    ui.label("No scales.");
+                    ui.label(text.no_scales);
                 }
                 for name in &scale_names {
                     let selected = self.selected_scale.as_deref() == Some(name.as_str());
@@ -1391,9 +1618,9 @@ impl StudioApp {
             .as_ref()
             .and_then(|library| library.processes().ok())
             .unwrap_or_default();
-        egui::CollapsingHeader::new("Scripts and transformations").show(ui, |ui| {
+        egui::CollapsingHeader::new(text.scripts_and_transformations).show(ui, |ui| {
             if processes.is_empty() {
-                ui.label("None in this repository.");
+                ui.label(text.none_in_repository);
             }
             for path in processes {
                 let name = path
@@ -1406,30 +1633,34 @@ impl StudioApp {
     }
 
     fn scale_ui(&mut self, ui: &mut egui::Ui) {
-        egui::CollapsingHeader::new("Scale")
+        let text = crate::i18n::t();
+        egui::CollapsingHeader::new(text.scale_section)
             .default_open(true)
             .show(ui, |ui| {
-                if ui.button("Show book scale").clicked() {
+                if ui.button(text.show_book_scale).clicked() {
                     self.show_book_scale();
                 }
                 ui.horizontal(|ui| {
-                    ui.label("Speed");
+                    ui.label(text.speed);
                     ui.add(
                         egui::DragValue::new(&mut self.speed)
                             .speed(0.1)
                             .range(0.01..=2_000.0)
                             .suffix(" mm/s"),
                     );
-                    if ui.button("Save scale").clicked() {
+                    if ui.button(text.save_scale).clicked() {
                         self.save_working_scale();
                     }
                 });
                 let Some(scale) = self.working_scale.clone() else {
-                    ui.label("Select an instrument or a scale.");
+                    ui.label(text.select_instrument_or_scale);
                     return;
                 };
                 ui.label(scale.name());
-                ui.monospace(format!("{:>4}  {:<16}  midi", "tr", "kind"));
+                ui.monospace(format!(
+                    "{:>4}  {:<16}  midi",
+                    text.column_track, text.column_kind
+                ));
                 for (index, track) in scale.tracks().iter().enumerate() {
                     ui.monospace(format!(
                         "{:>4}  {:<16}  {}",
@@ -1438,18 +1669,18 @@ impl StudioApp {
                         track_midi_label(track)
                     ));
                 }
-                ui.label("Pipe stops");
+                ui.label(text.pipe_stops);
                 if scale.pipe_stops().is_empty() {
-                    ui.label("none");
+                    ui.label(text.none_word);
                 }
                 for group in scale.pipe_stops() {
                     let stops: Vec<&str> =
                         group.stops.iter().map(|stop| stop.name.as_str()).collect();
                     ui.label(format!("{}: {}", group.name, stops.join(", ")));
                 }
-                ui.label("Constraints");
+                ui.label(text.constraints);
                 if scale.constraints().is_empty() {
-                    ui.label("none");
+                    ui.label(text.none_word);
                 }
                 for constraint in scale.constraints() {
                     ui.label(constraint_label(constraint));
@@ -1458,7 +1689,8 @@ impl StudioApp {
     }
 
     fn pitch_legend(&self, ui: &mut egui::Ui) {
-        ui.label("Color by pitch");
+        let text = crate::i18n::t();
+        ui.label(text.color_by_pitch_title);
         ui.horizontal_wrapped(|ui| {
             for pitch in 0..12u8 {
                 let (red, green, blue) = pitch_rgb(pitch);
@@ -1469,7 +1701,7 @@ impl StudioApp {
                 ui.label(pitch_class_name(pitch));
             }
         });
-        ui.label("Colors are a display overlay and stay out of the file.");
+        ui.label(text.colors_stay_out);
     }
 
     fn transpose_window(&mut self, ctx: &egui::Context) {
@@ -1477,20 +1709,21 @@ impl StudioApp {
             return;
         }
         let mut open = true;
-        egui::Window::new("Transpose")
+        let text = crate::i18n::t();
+        egui::Window::new(text.transpose_title)
             .open(&mut open)
             .collapsible(false)
             .resizable(false)
             .show(ctx, |ui| {
-                ui.label("Semitones");
+                ui.label(text.semitones);
                 ui.add(egui::DragValue::new(&mut self.semitones).range(-96..=96));
                 ui.horizontal(|ui| {
-                    if ui.button("Apply").clicked() {
+                    if ui.button(text.apply).clicked() {
                         let semitones = self.semitones;
                         self.transpose(semitones);
                         self.transpose_open = false;
                     }
-                    if ui.button("Cancel").clicked() {
+                    if ui.button(text.cancel).clicked() {
                         self.transpose_open = false;
                     }
                 });
@@ -1505,14 +1738,15 @@ impl StudioApp {
             return;
         }
         let mut open = true;
-        egui::Window::new("Import MIDI")
+        let text = crate::i18n::t();
+        egui::Window::new(text.dialog_import_midi)
             .open(&mut open)
             .collapsible(false)
             .resizable(false)
             .show(ctx, |ui| {
-                ui.label("Transposition in semitones");
+                ui.label(text.transposition_semitones);
                 ui.add(egui::DragValue::new(&mut self.semitones).range(-24..=24));
-                if ui.button("Import").clicked() {
+                if ui.button(text.import).clicked() {
                     self.run_midi_import();
                     self.import_open = false;
                 }
@@ -1524,7 +1758,7 @@ impl StudioApp {
 
     fn run_midi_import(&mut self) {
         let Some(data) = self.import_bytes.clone() else {
-            self.status = "Choose a MIDI file.".into();
+            self.status = crate::i18n::t().choose_midi.into();
             return;
         };
         let name = if self.import_name.is_empty() {
@@ -1539,7 +1773,7 @@ impl StudioApp {
             .or_else(|| self.working_scale.clone())
             .or_else(|| self.scales.first().cloned());
         let Some(scale) = scale else {
-            self.status = "Open a book or a scale before importing MIDI.".into();
+            self.status = crate::i18n::t().open_book_or_scale.into();
             return;
         };
         match aprint_formats::import_midi(&data, &scale, self.semitones) {
@@ -1597,7 +1831,7 @@ impl StudioApp {
         if let Some(id) = self.scroll_to.take() {
             self.scroll_hole_into_view(id, f64::from(book_size.y));
         }
-        self.handle_pointer(ui, &response, book_origin);
+        self.handle_pointer(ui, &response, book_origin, book_size);
         let started = Instant::now();
         let mut load = self.paint_book(&painter, book_origin, book_size);
         load.shapes = load.shapes.saturating_add(self.draw_ruler(&painter, rect));
@@ -1692,7 +1926,10 @@ impl StudioApp {
         ui: &egui::Ui,
         response: &egui::Response,
         book_origin: egui::Pos2,
+        book_size: egui::Vec2,
     ) {
+        let view_w = f64::from(book_size.x);
+        let view_h = f64::from(book_size.y);
         if response.hovered() {
             let scroll = ui.input(|input| input.raw_scroll_delta.y);
             if scroll.abs() > 0.0 {
@@ -1754,7 +1991,13 @@ impl StudioApp {
         if response.drag_stopped() && matches!(self.gesture, Gesture::Move { .. }) {
             self.commit_move();
         } else if response.drag_stopped() && matches!(self.gesture, Gesture::Rubber { .. }) {
-            self.commit_rubber();
+            if self.tool == Tool::ZoomBox {
+                let shift = ui.input(|input| input.modifiers.shift);
+                if let Gesture::Rubber { shift: stored, .. } = &mut self.gesture {
+                    *stored = shift;
+                }
+            }
+            self.commit_rubber(view_w, view_h);
         } else if response.drag_stopped() && matches!(self.gesture, Gesture::Audition) {
             self.end_audition();
         } else if response.drag_stopped() {
@@ -1762,7 +2005,17 @@ impl StudioApp {
         }
         if response.clicked() {
             let shift = ui.input(|input| input.modifiers.shift);
-            self.handle_click(response.interact_pointer_pos(), book_origin, shift);
+            if self.tool == Tool::ZoomBox {
+                self.zoom_at_pointer(
+                    response.interact_pointer_pos(),
+                    book_origin,
+                    shift,
+                    view_w,
+                    view_h,
+                );
+            } else {
+                self.handle_click(response.interact_pointer_pos(), book_origin, shift);
+            }
         }
     }
 
@@ -1779,7 +2032,7 @@ impl StudioApp {
         };
         if matches!(
             self.tool,
-            Tool::Create | Tool::Select | Tool::Space | Tool::ScaleTimes
+            Tool::Create | Tool::Select | Tool::Space | Tool::ScaleTimes | Tool::ZoomBox
         ) {
             self.gesture = Gesture::Rubber {
                 x0: x_mm,
@@ -1875,7 +2128,7 @@ impl StudioApp {
         self.apply_edit(Edit::ReplaceHoles { holes: replaced }, "Moved holes.");
     }
 
-    fn commit_rubber(&mut self) {
+    fn commit_rubber(&mut self, view_w_px: f64, view_h_px: f64) {
         let Gesture::Rubber {
             x0,
             y0,
@@ -1894,8 +2147,50 @@ impl StudioApp {
             Tool::Select => self.commit_select(x0, y0, x1, y1, shift),
             Tool::Space => self.commit_space(x0, x1),
             Tool::ScaleTimes => self.commit_scale(x0, x1),
+            Tool::ZoomBox => self.apply_zoom_box(x0, y0, x1, y1, shift, view_w_px, view_h_px),
             Tool::Pan | Tool::PlayAtTime => {}
         }
+    }
+
+    fn zoom_at_pointer(
+        &mut self,
+        pos: Option<egui::Pos2>,
+        origin: egui::Pos2,
+        shift: bool,
+        view_w_px: f64,
+        view_h_px: f64,
+    ) {
+        let Some((x_mm, y_mm)) = self.book_mm(pos, origin) else {
+            return;
+        };
+        self.apply_zoom_box(x_mm, y_mm, x_mm, y_mm, shift, view_w_px, view_h_px);
+    }
+
+    fn apply_zoom_box(
+        &mut self,
+        x0: f64,
+        y0: f64,
+        x1: f64,
+        y1: f64,
+        zoom_out: bool,
+        view_w_px: f64,
+        view_h_px: f64,
+    ) {
+        zoom_box(
+            &mut self.view,
+            x0,
+            y0,
+            x1,
+            y1,
+            view_w_px,
+            view_h_px,
+            zoom_out,
+        );
+        self.status = if zoom_out {
+            crate::i18n::t().zoomed_out.into()
+        } else {
+            crate::i18n::t().zoomed_in.into()
+        };
     }
 
     fn pointer_audition(&mut self, ui: &egui::Ui, response: &egui::Response, origin: egui::Pos2) {
@@ -1923,7 +2218,7 @@ impl StudioApp {
 
     fn try_begin_audition(&mut self, pos: Option<egui::Pos2>, origin: egui::Pos2) {
         if self.playing {
-            self.status = "Stop playback to play at a time.".into();
+            self.status = crate::i18n::t().stop_playback.into();
             return;
         }
         let Some((x_mm, y_mm)) = self.book_mm(pos, origin) else {
@@ -1991,15 +2286,15 @@ impl StudioApp {
 
     fn commit_create(&mut self, x0: f64, y0: f64, x1: f64, pixel_span: f64, cut: bool) {
         if pixel_span < 2.0 {
-            self.status = "Drag at least two pixels.".into();
+            self.status = crate::i18n::t().drag_two_pixels.into();
             return;
         }
         let Some(scale) = self.host.active_book().map(|book| book.scale().clone()) else {
-            self.status = "Open a book first.".into();
+            self.status = crate::i18n::t().open_book_first.into();
             return;
         };
         let Some(track) = track_at(&scale, y0) else {
-            self.status = "Drag on a track.".into();
+            self.status = crate::i18n::t().drag_on_track.into();
             return;
         };
         let start_mm = x0.min(x1);
@@ -2049,7 +2344,7 @@ impl StudioApp {
 
     fn commit_space(&mut self, x0: f64, x1: f64) {
         let Some(book) = self.host.active_book() else {
-            self.status = "Open a book first.".into();
+            self.status = crate::i18n::t().open_book_first.into();
             return;
         };
         let from = book.scale().mm_to_time(Mm(x0));
@@ -2079,7 +2374,7 @@ impl StudioApp {
     ) {
         let staged = {
             let Some(book) = self.host.active_book_mut() else {
-                self.status = "Open a book first.".into();
+                self.status = crate::i18n::t().open_book_first.into();
                 return;
             };
             match op(book) {
@@ -2315,6 +2610,15 @@ impl eframe::App for StudioApp {
         egui::TopBottomPanel::top("menu").show(ctx, |ui| self.menus(ui));
         egui::TopBottomPanel::top("tools").show(ctx, |ui| self.toolbar(ui));
         egui::TopBottomPanel::top("transport").show(ctx, |ui| self.transport(ui));
+        if self.host.document_count() > 0 {
+            let style = ctx.style();
+            let mut frame = egui::Frame::side_top_panel(&style);
+            frame.inner_margin.bottom = 0;
+            egui::TopBottomPanel::top("books")
+                .show_separator_line(false)
+                .frame(frame)
+                .show(ctx, |ui| self.book_tabs(ui));
+        }
         egui::TopBottomPanel::bottom("status").show(ctx, |ui| {
             ui.label(&self.status);
         });
@@ -2326,6 +2630,7 @@ impl eframe::App for StudioApp {
         egui::CentralPanel::default().show(ctx, |ui| self.canvas(ui));
         self.transpose_window(ctx);
         self.import_window(ctx);
+        self.preferences_window(ctx);
         self.instrument_editor_window(ctx);
         self.run_pending(ctx);
         self.poll_files();
@@ -2390,15 +2695,7 @@ impl StudioApp {
             }
             #[cfg(not(target_arch = "wasm32"))]
             if let Some(path) = file.path.clone() {
-                match std::fs::read(&path) {
-                    Ok(bytes) => {
-                        let name = path.display().to_string();
-                        self.open_book_bytes(&name, &bytes, Some(path));
-                    }
-                    Err(err) => {
-                        self.status = format!("Could not open {}: {err}", path.display());
-                    }
-                }
+                self.open_book_path(path);
             }
         }
     }
@@ -2431,12 +2728,13 @@ fn scale_with_speed(scale: &Scale, speed_mm_s: f64) -> Result<Scale, aprint_kern
 }
 
 fn track_kind(track: &TrackDef) -> &'static str {
+    let text = crate::i18n::t();
     match track {
-        TrackDef::Silent => "silent",
-        TrackDef::Note { .. } => "note",
-        TrackDef::Percussion { .. } => "percussion",
-        TrackDef::RegisterStart { .. } => "register start",
-        TrackDef::RegisterReset { .. } => "register reset",
+        TrackDef::Silent => text.kind_silent,
+        TrackDef::Note { .. } => text.kind_note_lower,
+        TrackDef::Percussion { .. } => text.kind_percussion_lower,
+        TrackDef::RegisterStart { .. } => text.kind_register_start,
+        TrackDef::RegisterReset { .. } => text.kind_register_reset,
     }
 }
 
@@ -2583,16 +2881,57 @@ fn track_at(scale: &Scale, y_mm: f64) -> Option<TrackIndex> {
     u16::try_from(index).ok().map(TrackIndex)
 }
 
+fn finish_command(
+    response: egui::Response,
+    labels: crate::preferences::Preferences,
+    label: &str,
+) -> egui::Response {
+    if labels.command_labels {
+        response
+    } else {
+        response.on_hover_text(label)
+    }
+}
+
+fn finish_tool(
+    response: egui::Response,
+    labels: crate::preferences::Preferences,
+    label: &str,
+    hint: &str,
+) -> egui::Response {
+    if labels.tool_labels {
+        response.on_hover_text(hint)
+    } else {
+        response.on_hover_text(format!("{label}. {hint}"))
+    }
+}
+
+fn command_text(labels: crate::preferences::Preferences, label: &str) -> &str {
+    if labels.command_labels {
+        label
+    } else {
+        ""
+    }
+}
+
+fn tool_text(labels: crate::preferences::Preferences, label: &str) -> &str {
+    if labels.tool_labels {
+        label
+    } else {
+        ""
+    }
+}
+
 fn tool_hint(tool: Tool) -> &'static str {
+    let text = crate::i18n::t();
     match tool {
-        Tool::Pan => "Drag empty space to move the view. Drag a hole to move it.",
-        Tool::Create => "Drag along a track to add a hole. The other button cuts that span.",
-        Tool::Select => "Drag a rectangle around the holes to select.",
-        Tool::Space => "Drag to insert or close a gap. Holes at or after the press move.",
-        Tool::ScaleTimes => "Drag to stretch every hole's start and length.",
-        Tool::PlayAtTime => {
-            "Drag along the book to hear the holes open at that time. Release to stop."
-        }
+        Tool::Pan => text.tool_pan,
+        Tool::Create => text.tool_create,
+        Tool::Select => text.tool_select,
+        Tool::Space => text.tool_space,
+        Tool::ScaleTimes => text.tool_scale,
+        Tool::ZoomBox => text.tool_zoom,
+        Tool::PlayAtTime => text.tool_play_at_time,
     }
 }
 
@@ -2673,7 +3012,7 @@ mod tests {
     #[test]
     fn preferred_instrument_name_loads_the_repository_bundle() {
         let root = aprint_repository::repository_data_dir();
-        let mut app = StudioApp::new(Host::new(), Some(root));
+        let mut app = StudioApp::new(Host::new(), Some(root), None);
         let xml = book_xml("Ariston 24 touches");
         app.open_book_bytes("tune.book", xml.as_bytes(), None);
         assert_eq!(app.instrument_for.as_deref(), Some("Ariston 24 touches"));
@@ -2693,6 +3032,29 @@ mod tests {
         app.open_book_bytes("plain.book", unnamed.as_bytes(), None);
         assert!(app.soundfont.is_some());
         assert!(app.status.starts_with("Opened plain.book"));
+    }
+
+    #[test]
+    fn startup_path_opens_that_book() {
+        let dir =
+            std::env::temp_dir().join(format!("aprint-studio-open-{}-book", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("scratch");
+        let path = dir.join("plain.book");
+        std::fs::write(&path, book_xml("")).expect("write");
+        let app = StudioApp::new(Host::new(), None, Some(path.clone()));
+        assert_eq!(app.host.active_path(), Some(path.as_path()));
+        assert!(app.status.starts_with("Opened "), "{}", app.status);
+
+        let missing = dir.join("missing.book");
+        let app = StudioApp::new(Host::new(), None, Some(missing.clone()));
+        assert!(app.host.active_book().is_none());
+        assert!(
+            app.status.contains(&missing.display().to_string()),
+            "{}",
+            app.status
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

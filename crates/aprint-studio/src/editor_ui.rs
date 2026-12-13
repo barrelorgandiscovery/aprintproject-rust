@@ -59,6 +59,97 @@ pub fn danger_button(ui: &mut egui::Ui, text: &str) -> egui::Response {
     )
 }
 
+/// The one filled action on a toolbar. The icon and the word are white.
+pub fn primary_command(ui: &mut egui::Ui, enabled: bool, icon: char, text: &str) -> egui::Response {
+    let label = crate::icons::labeled_color(ui, icon, text, egui::Color32::WHITE);
+    ui.add_enabled(
+        enabled,
+        egui::Button::new(label)
+            .fill(theme::ACCENT)
+            .stroke(egui::Stroke::new(1.0_f32, theme::ACCENT)),
+    )
+}
+
+/// A menu row or a toolbar command. Raised like any other button. The word stays.
+pub fn command_button(ui: &mut egui::Ui, icon: char, label: &str) -> egui::Response {
+    let label = crate::icons::labeled(ui, icon, label);
+    ui.button(label)
+}
+
+/// One mode in a toolbar. The active mode uses the selection fill and the accent stroke.
+pub fn tool_button(ui: &mut egui::Ui, selected: bool, icon: char, label: &str) -> egui::Response {
+    let label = crate::icons::labeled(ui, icon, label);
+    ui.add(
+        egui::Button::new(label)
+            .selected(selected)
+            .corner_radius(egui::CornerRadius::same(2)),
+    )
+}
+
+/// A strip of places: which page, or which book. Tabs are flat. The current one carries the accent line.
+pub struct Tabs<'a> {
+    ui: &'a mut egui::Ui,
+    selected: &'a mut Vec<egui::Rect>,
+}
+
+impl Tabs<'_> {
+    pub fn tab(&mut self, selected: bool, icon: char, label: &str) -> egui::Response {
+        let text = crate::icons::labeled(self.ui, icon, label);
+        let mut button = egui::Button::new(text)
+            .stroke(egui::Stroke::NONE)
+            .corner_radius(egui::CornerRadius::same(2));
+        if selected {
+            button = button.fill(theme::WINDOW);
+        }
+        let response = self.ui.add(button);
+        if selected {
+            self.selected.push(response.rect);
+        }
+        response
+    }
+}
+
+pub fn tab_bar(ui: &mut egui::Ui, body: impl FnOnce(&mut Tabs<'_>)) {
+    ui.scope(|ui| {
+        ui.spacing_mut().item_spacing.x = f32::from(theme::SPACE_XS);
+        let idle = egui::Stroke::NONE;
+        {
+            let widgets = &mut ui.visuals_mut().widgets;
+            widgets.inactive.weak_bg_fill = egui::Color32::TRANSPARENT;
+            widgets.inactive.bg_stroke = idle;
+            widgets.hovered.bg_stroke = idle;
+            widgets.active.bg_stroke = idle;
+            widgets.open.bg_stroke = idle;
+        }
+        let span = ui.available_width();
+        let mut selected = Vec::new();
+        let row = ui.horizontal(|ui| {
+            let mut tabs = Tabs {
+                ui,
+                selected: &mut selected,
+            };
+            body(&mut tabs);
+        });
+        let rect = row.response.rect;
+        let bottom = rect.bottom();
+        ui.painter().rect_filled(
+            egui::Rect::from_min_size(egui::pos2(rect.left(), bottom - 1.0), egui::vec2(span, 1.0)),
+            0.0,
+            theme::STROKE,
+        );
+        for tab in selected {
+            ui.painter().rect_filled(
+                egui::Rect::from_min_max(
+                    egui::pos2(tab.left(), bottom - 2.0),
+                    egui::pos2(tab.right(), bottom),
+                ),
+                0.0,
+                theme::ACCENT,
+            );
+        }
+    });
+}
+
 /// A problem the user can act on. Shown above the form it belongs to.
 pub fn error_banner(ui: &mut egui::Ui, text: &str) {
     if text.is_empty() {
@@ -141,23 +232,25 @@ pub fn note_text(midi: u8) -> String {
 
 /// What a sample group key means on the sound page.
 pub fn sound_group_hint(key: &str) -> String {
+    let text = crate::i18n::t();
     if key == "DEFAULT" {
-        return "Plays on every note.".into();
+        return text.plays_every.into();
     }
     if let Some(group) = key.strip_suffix("-DEFAULT") {
-        return format!("Plays on every note of {group}.");
+        return crate::i18n::fill(text.plays_group, &[("group", group)]);
     }
     if let Some((group, stop)) = key.split_once('-') {
-        return format!("Plays on {group} while {stop} is on.");
+        return crate::i18n::fill(text.plays_while, &[("group", group), ("stop", stop)]);
     }
-    "Samples stored under this name.".into()
+    text.samples_under_name.into()
 }
 
 pub fn state_label(value: &str) -> &str {
+    let text = crate::i18n::t();
     match value {
-        "" => "Not set",
-        "INPROGRESS" => "In progress",
-        "COMPLETED" => "Completed",
+        "" => text.state_not_set,
+        "INPROGRESS" => text.state_in_progress,
+        "COMPLETED" => text.state_completed,
         _ => value,
     }
 }

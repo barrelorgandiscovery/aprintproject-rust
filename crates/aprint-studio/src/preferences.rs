@@ -1,0 +1,469 @@
+//! Saved settings for the studio and a standalone instrument editor.
+//!
+//! Native storage is `$XDG_CONFIG_HOME/aprint-studio/preferences.json`, or
+//! `$HOME/.config/aprint-studio/preferences.json` when that variable is unset
+//! or empty. The web build uses `localStorage` key `aprint-studio.preferences`.
+//!
+//! The file is one JSON object. A missing key, or a value of the wrong shape,
+//! reads as that setting's default and is left untouched until a setter
+//! replaces it. Unknown keys are written back. A `schema` higher than
+//! [`SCHEMA`], or a `schema` that is not an integer, is left as it is.
+//! A file that is missing is created on the first change. A file that is not
+//! a JSON object, or that cannot be read, is not written.
+
+use std::sync::{Mutex, OnceLock};
+
+use serde_json::{Map, Value};
+
+use crate::i18n::{self, Language};
+
+/// Migrations this build knows. A newer file keeps its higher schema number.
+const SCHEMA: u64 = 0;
+
+const MIGRATIONS: &[fn(&mut Map<String, Value>)] = &[];
+
+const _: () = assert!(MIGRATIONS.len() as u64 == SCHEMA);
+
+const KEY_SCHEMA: &str = "schema";
+const KEY_LANGUAGE: &str = "language";
+const KEY_COMMAND_LABELS: &str = "command_labels";
+const KEY_TOOL_LABELS: &str = "tool_labels";
+
+#[cfg(target_arch = "wasm32")]
+const WEB_KEY: &str = "aprint-studio.preferences";
+
+/// Known settings. Unknown keys stay in the document and are not fields here.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Preferences {
+    pub language: Language,
+    pub command_labels: bool,
+    pub tool_labels: bool,
+}
+
+impl Default for Preferences {
+    fn default() -> Self {
+        Self {
+            language: Language::English,
+            command_labels: true,
+            tool_labels: true,
+        }
+    }
+}
+
+impl Preferences {
+    fn from_doc(doc: &Map<String, Value>) -> Self {
+        Self {
+            language: read_language(doc),
+            command_labels: read_flag(doc, KEY_COMMAND_LABELS),
+            tool_labels: read_flag(doc, KEY_TOOL_LABELS),
+        }
+    }
+}
+
+/// One edit of the stored document. Each setter inserts only its own key.
+pub struct Edit<'a> {
+    doc: &'a mut Map<String, Value>,
+}
+
+impl Edit<'_> {
+    pub fn set_language(&mut self, language: Language) {
+        self.doc
+            .insert(KEY_LANGUAGE.into(), Value::String(language.code().into()));
+    }
+
+    pub fn set_command_labels(&mut self, show: bool) {
+        self.doc
+            .insert(KEY_COMMAND_LABELS.into(), Value::Bool(show));
+    }
+
+    pub fn set_tool_labels(&mut self, show: bool) {
+        self.doc.insert(KEY_TOOL_LABELS.into(), Value::Bool(show));
+    }
+}
+
+struct Session {
+    started: bool,
+    writable: bool,
+    doc: Map<String, Value>,
+    #[cfg(not(target_arch = "wasm32"))]
+    path: Option<std::path::PathBuf>,
+}
+
+impl Session {
+    fn empty() -> Self {
+        Self {
+            started: false,
+            writable: false,
+            doc: Map::new(),
+            #[cfg(not(target_arch = "wasm32"))]
+            path: None,
+        }
+    }
+}
+
+fn lock() -> std::sync::MutexGuard<'static, Session> {
+    static SESSION: OnceLock<Mutex<Session>> = OnceLock::new();
+    let session = SESSION.get_or_init(|| Mutex::new(Session::empty()));
+    session.lock().unwrap_or_else(|poison| poison.into_inner())
+}
+
+/// Loads the saved language, then applies `language` when the launch asked for one.
+///
+/// The override is written back when the file can be updated. A launch that
+/// changes nothing does not write.
+pub fn begin_session(language: Option<Language>) {
+    let loaded = read_store();
+    let (mut doc, writable) = match loaded {
+        Loaded::Missing => (Map::new(), true),
+        Loaded::Object(doc) => (doc, true),
+        Loaded::Untouched => (Map::new(), false),
+    };
+    let mut changed = writable && migrate(&mut doc);
+    if let Some(language) = language {
+        i18n::store_language(language);
+        if writable && doc.get(KEY_LANGUAGE) != Some(&Value::String(language.code().into())) {
+            Edit { doc: &mut doc }.set_language(language);
+            changed = true;
+        }
+    } else {
+        i18n::store_language(read_language(&doc));
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    let path = config_path();
+    if writable && changed {
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(path) = &path {
+            let _ = write_file(path, &encode(&doc));
+        }
+        #[cfg(target_arch = "wasm32")]
+        let _ = write_web(&encode(&doc));
+    }
+    let mut session = lock();
+    session.started = true;
+    session.writable = writable;
+    session.doc = doc;
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        session.path = path;
+    }
+}
+
+/// The settings currently in the session. Defaults until [`begin_session`].
+pub fn current() -> Preferences {
+    Preferences::from_doc(&lock().doc)
+}
+
+/// Changes the document and writes it when the file can be updated.
+///
+/// Does nothing before [`begin_session`]. A file that cannot be read stays on disk.
+pub fn update(edit: impl FnOnce(&mut Edit<'_>)) {
+    let mut session = lock();
+    if !session.started {
+        return;
+    }
+    let before = session.doc.clone();
+    edit(&mut Edit {
+        doc: &mut session.doc,
+    });
+    if session.writable && session.doc != before {
+        let text = encode(&session.doc);
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(path) = &session.path {
+            let _ = write_file(path, &text);
+        }
+        #[cfg(target_arch = "wasm32")]
+        let _ = write_web(&text);
+    }
+}
+
+/// Writes the language after [`i18n::set_language`], once a session has started.
+pub fn persist_language(language: Language) {
+    update(|edit| edit.set_language(language));
+}
+
+fn read_language(doc: &Map<String, Value>) -> Language {
+    match doc.get(KEY_LANGUAGE) {
+        Some(Value::String(code)) => Language::from_code_str(code).unwrap_or(Language::English),
+        _ => Language::English,
+    }
+}
+
+fn read_flag(doc: &Map<String, Value>, key: &str) -> bool {
+    match doc.get(key) {
+        Some(Value::Bool(value)) => *value,
+        _ => true,
+    }
+}
+
+/// Runs migrations when `schema` is an integer below [`SCHEMA`].
+///
+/// Returns whether the document changed. A higher schema, or a schema that is
+/// not an integer, is left in place.
+fn migrate(doc: &mut Map<String, Value>) -> bool {
+    let schema = match doc.get(KEY_SCHEMA) {
+        Some(Value::Number(number)) => match number.as_u64() {
+            Some(schema) => schema,
+            None => return false,
+        },
+        Some(_) => return false,
+        None => 0,
+    };
+    if schema > SCHEMA {
+        return false;
+    }
+    let mut schema = schema;
+    let mut changed = false;
+    while schema < SCHEMA {
+        MIGRATIONS[schema as usize](doc);
+        schema += 1;
+        changed = true;
+    }
+    if changed {
+        doc.insert(KEY_SCHEMA.into(), Value::from(schema));
+    }
+    changed
+}
+
+enum Loaded {
+    Missing,
+    Object(Map<String, Value>),
+    Untouched,
+}
+
+fn parse_document(text: &str) -> Loaded {
+    match serde_json::from_str::<Value>(text) {
+        Ok(Value::Object(doc)) => Loaded::Object(doc),
+        _ => Loaded::Untouched,
+    }
+}
+
+fn encode(doc: &Map<String, Value>) -> String {
+    let mut text = serde_json::to_string_pretty(doc).unwrap_or_else(|_| "{}".to_string());
+    text.push('\n');
+    text
+}
+
+fn read_store() -> Loaded {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let Some(storage) = local_storage() else {
+            return Loaded::Untouched;
+        };
+        match storage.get_item(WEB_KEY) {
+            Ok(None) => Loaded::Missing,
+            Ok(Some(text)) => parse_document(&text),
+            Err(_) => Loaded::Untouched,
+        }
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let Some(path) = config_path() else {
+            return Loaded::Untouched;
+        };
+        match std::fs::read_to_string(&path) {
+            Ok(text) => parse_document(&text),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Loaded::Missing,
+            Err(_) => Loaded::Untouched,
+        }
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn write_web(text: &str) -> bool {
+    let Some(storage) = local_storage() else {
+        return false;
+    };
+    storage.set_item(WEB_KEY, text).is_ok()
+}
+
+#[cfg(target_arch = "wasm32")]
+fn local_storage() -> Option<web_sys::Storage> {
+    web_sys::window()?.local_storage().ok()?
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn write_file(path: &std::path::Path, text: &str) -> bool {
+    let Some(parent) = path.parent() else {
+        return false;
+    };
+    if std::fs::create_dir_all(parent).is_err() {
+        return false;
+    }
+    let tmp = path.with_extension("json.tmp");
+    if std::fs::write(&tmp, text).is_err() {
+        return false;
+    }
+    if std::fs::rename(&tmp, path).is_err() {
+        let _ = std::fs::remove_file(&tmp);
+        return false;
+    }
+    true
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn config_path() -> Option<std::path::PathBuf> {
+    #[cfg(test)]
+    if let Some(dir) = TEST_DIR
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner())
+        .clone()
+    {
+        return Some(dir.join("preferences.json"));
+    }
+    let base = std::env::var_os("XDG_CONFIG_HOME").filter(|value| !value.is_empty());
+    let base = base.map(std::path::PathBuf::from).or_else(|| {
+        std::env::var_os("HOME").map(|home| std::path::PathBuf::from(home).join(".config"))
+    })?;
+    Some(base.join("aprint-studio").join("preferences.json"))
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+static TEST_DIR: Mutex<Option<std::path::PathBuf>> = Mutex::new(None);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn object(value: Value) -> Map<String, Value> {
+        match value {
+            Value::Object(doc) => doc,
+            _ => panic!("expected an object"),
+        }
+    }
+
+    #[test]
+    fn absent_keys_use_defaults_and_are_not_inserted() {
+        let doc = object(json!({"extra": 1}));
+        assert_eq!(read_language(&doc), Language::English);
+        assert!(read_flag(&doc, KEY_COMMAND_LABELS));
+        assert!(read_flag(&doc, KEY_TOOL_LABELS));
+        assert!(!doc.contains_key(KEY_LANGUAGE));
+        assert!(!doc.contains_key(KEY_COMMAND_LABELS));
+        assert!(!doc.contains_key(KEY_TOOL_LABELS));
+        assert_eq!(doc.get("extra"), Some(&json!(1)));
+    }
+
+    #[test]
+    fn a_wrong_type_stays_until_the_setter_replaces_it() {
+        let mut doc = object(json!({
+            "language": 1,
+            "command_labels": "yes",
+            "tool_labels": 0
+        }));
+        assert_eq!(read_language(&doc), Language::English);
+        assert!(read_flag(&doc, KEY_COMMAND_LABELS));
+        assert!(read_flag(&doc, KEY_TOOL_LABELS));
+        Edit { doc: &mut doc }.set_language(Language::French);
+        Edit { doc: &mut doc }.set_command_labels(false);
+        assert_eq!(doc.get(KEY_LANGUAGE), Some(&json!("fr")));
+        assert_eq!(doc.get(KEY_COMMAND_LABELS), Some(&json!(false)));
+        assert_eq!(doc.get(KEY_TOOL_LABELS), Some(&json!(0)));
+    }
+
+    #[test]
+    fn a_setter_leaves_unknown_keys_in_place() {
+        let mut doc = object(json!({"future": {"a": 1}, "language": "nl"}));
+        Edit { doc: &mut doc }.set_tool_labels(false);
+        assert_eq!(doc.get("future"), Some(&json!({"a": 1})));
+        assert_eq!(doc.get(KEY_LANGUAGE), Some(&json!("nl")));
+        assert!(doc.get(KEY_COMMAND_LABELS).is_none());
+    }
+
+    #[test]
+    fn a_newer_schema_and_unknown_keys_survive_a_save() {
+        let mut doc = object(json!({"schema": 4, "future": {"a": 1}, "language": "nl"}));
+        assert!(!migrate(&mut doc));
+        Edit { doc: &mut doc }.set_tool_labels(false);
+        let saved: Value = serde_json::from_str(&encode(&doc)).expect("json");
+        assert_eq!(saved[KEY_SCHEMA], json!(4));
+        assert_eq!(saved["future"], json!({"a": 1}));
+        assert_eq!(saved[KEY_LANGUAGE], json!("nl"));
+        assert_eq!(saved[KEY_TOOL_LABELS], json!(false));
+        assert!(saved.get(KEY_COMMAND_LABELS).is_none());
+    }
+
+    #[test]
+    fn a_non_integer_schema_is_left_alone() {
+        let mut doc = object(json!({"schema": "1", "language": "de"}));
+        assert!(!migrate(&mut doc));
+        assert_eq!(doc.get(KEY_SCHEMA), Some(&json!("1")));
+        assert_eq!(read_language(&doc), Language::German);
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn a_session_writes_the_changed_key_and_leaves_a_broken_file() {
+        let _guard = SessionTest::begin();
+        let broken = "{not json";
+        std::fs::write(&_guard.path, broken).unwrap();
+        begin_session(None);
+        update(|edit| edit.set_command_labels(false));
+        assert_eq!(std::fs::read_to_string(&_guard.path).unwrap(), broken);
+        assert!(!current().command_labels);
+
+        std::fs::write(&_guard.path, "{\"extra\":true}\n").unwrap();
+        begin_session(None);
+        update(|edit| edit.set_tool_labels(false));
+        let saved: Value =
+            serde_json::from_str(&std::fs::read_to_string(&_guard.path).unwrap()).unwrap();
+        assert_eq!(saved["extra"], json!(true));
+        assert_eq!(saved[KEY_TOOL_LABELS], json!(false));
+        assert!(saved.get(KEY_COMMAND_LABELS).is_none());
+        assert!(saved.get(KEY_LANGUAGE).is_none());
+
+        let _ = std::fs::remove_file(&_guard.path);
+        begin_session(Some(Language::English));
+        let saved: Value =
+            serde_json::from_str(&std::fs::read_to_string(&_guard.path).unwrap()).unwrap();
+        assert_eq!(saved[KEY_LANGUAGE], json!("en"));
+        assert!(saved.get(KEY_TOOL_LABELS).is_none());
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    struct SessionTest {
+        path: std::path::PathBuf,
+        dir: std::path::PathBuf,
+        _lock: std::sync::MutexGuard<'static, ()>,
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    impl SessionTest {
+        fn begin() -> Self {
+            static LOCK: Mutex<()> = Mutex::new(());
+            let lock = LOCK.lock().unwrap_or_else(|poison| poison.into_inner());
+            let dir = std::env::temp_dir().join(format!(
+                "aprint-preferences-{}-{}",
+                std::process::id(),
+                lock_token()
+            ));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            *TEST_DIR.lock().unwrap_or_else(|poison| poison.into_inner()) = Some(dir.clone());
+            Self {
+                path: dir.join("preferences.json"),
+                dir,
+                _lock: lock,
+            }
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    impl Drop for SessionTest {
+        fn drop(&mut self) {
+            *TEST_DIR.lock().unwrap_or_else(|poison| poison.into_inner()) = None;
+            let mut session = lock();
+            *session = Session::empty();
+            drop(session);
+            let _ = std::fs::remove_dir_all(&self.dir);
+            i18n::store_language(Language::English);
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn lock_token() -> u64 {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static TOKEN: AtomicU64 = AtomicU64::new(0);
+        TOKEN.fetch_add(1, Ordering::Relaxed)
+    }
+}
