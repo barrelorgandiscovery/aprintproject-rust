@@ -8,6 +8,12 @@ The interface is English, French, Dutch, and German. A book is a `.book` XML fil
 
 Copyright (C) 2026 Patrice Freydiere. Licensed under the GNU GPL v3.0 or later. See [License](#license).
 
+## This version
+
+![Carousel of this version: the book on its scale, the organ in its bundle, the keyboard of recordings, and a graph of MIDI, book, and script](docs/images/features.gif)
+
+Four frames from this build, held a few seconds each. The book shows the holes on the scale and the overlaps the checker found. The bundle keeps the organ’s picture with the scale and the samples. The Sounds page chooses the recording for each note. The model editor places a MIDI file, the book, and a script box on one graph.
+
 ## A book on the scale
 
 ![Book window for Les pantins: colored tracks of holes, a time ruler, and a list of overlaps](docs/images/book.png)
