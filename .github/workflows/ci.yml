@@ -19,13 +19,7 @@ jobs:
           components: clippy
 
       - name: Install Linux build libraries
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            build-essential \
-            pkg-config \
-            libasound2-dev \
-            libxkbcommon-dev
+        run: ./scripts/ci-linux-deps.sh
 
       - uses: Swatinem/rust-cache@v2
 
