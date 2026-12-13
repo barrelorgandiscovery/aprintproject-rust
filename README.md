@@ -1,20 +1,46 @@
 # APrint Studio
 
-Desktop studio for barrel-organ books. It opens the carton files and instrument bundles of the APrint studio, draws the holes, and lets you edit, check, and hear them.
+A desktop studio for barrel-organ books. Open a carton, see the holes on the scale, edit them, and hear the instrument.
 
-The interface is English, French, Dutch, and German. A book is a `.book` XML file (namespaces 2010, 2012, 2014, and 2016). A scale is a `.gamme` file, usually inside an `.instrumentbundle` with the instrument’s SoundFont.
+**This is a new implementation, and it is in progress.** The studio people already use is a Java application. This repository is that studio rewritten in Rust. The book window, the instrument editor, playback, and scripting are far enough along to use. Machine punching, the online instrument warehouse, and an agent interface are still ahead.
+
+The interface is English, French, Dutch, and German. A book is a `.book` XML file (namespaces 2010, 2012, 2014, and 2016). A scale is a `.gamme` file, kept with the instrument’s picture and SoundFont in an `.instrumentbundle`.
 
 Copyright (C) 2026 Patrice Freydiere. Licensed under the GNU GPL v3.0 or later. See [License](#license).
 
-## What you can do
+## A book on the scale
 
-- Open a book, edit the holes, undo and redo, and save (including the 2010 namespace).
-- Import MIDI, play the book through the instrument SoundFont, and export WAV or MIDI.
-- Open an instrument folder, edit an instrument, and run Lua scripts stored with that folder.
-- Build a processing graph in the model editor, including Lua script boxes.
-- Train and read holes from a carton scan.
+![Book window for Les pantins: colored tracks of holes, a time ruler, and a list of overlaps](docs/images/book.png)
 
-The scripting guide is published at <https://barrelorgandiscovery.github.io/aprintproject-rust/>.
+*Les pantins* on a 49-note Limonaire scale. Each band is a track, colored by its pipe stop. The ruler is time along the carton. The list on the right is the checker: here, holes that overlap on the same track. Play starts from the playhead.
+
+## An instrument, and the notes it plays
+
+![Instrument editor for 49 Limonaire, with a photograph of the organ](docs/images/instrument.png)
+
+An instrument bundle holds the name, a picture, the scale, the samples, and the Lua scripts that travel with it. The figures beside the picture are that bundle: 49 tracks, five pipe-stop groups, 60 mm/s.
+
+![Sounds page: a keyboard used to map recordings onto the scale notes](docs/images/sounds.png)
+
+The Sounds page chooses which recording plays each note. A sample covers a span of the keyboard, and each scale note names the pipe stop it belongs to.
+
+## Where the rewrite stands
+
+| | In this build | Still ahead |
+|---|---|---|
+| Books | New book, open, save, and save as the 2010 namespace. Several books at once. Undo, copy, paste, delete, merge overlaps, transpose. | |
+| View | Pan, zoom, fit, a time ruler, pipe-stop colors, the playhead. | |
+| Hearing | Play from the playhead, stop, and rewind. Import MIDI into a book. `aprint` exports WAV and MIDI. | Ogg and movie export. |
+| Checks | Short holes, short gaps, and overlaps, listed beside the book. Choosing one shows those holes. | |
+| Instruments | Open a folder of bundles. Edit the scale, the picture, the sounds, the drums, and the scripts stored in the bundle. | The online warehouse that copies bundles down. |
+| Scripts | Lua on the open book, and the same engine in a model-editor script box. The [scripting guide](https://barrelorgandiscovery.github.io/aprintproject-rust/) is the reference. | |
+| Model editor | A graph of boxes: MIDI in, a scale’s tracks, an open book, a script. | |
+| Recognition | A window that reads holes from a carton picture, trains on labels you paint, and can save a book. | |
+| Machines | | Punch and laser output, G-code, and the scan wizard that builds a strip from a camera or a film. |
+| Library | The bundles you point the studio at, including the ones shipped in `data/repository`. | Search across that library. |
+| Agent | | A local server another program can call. |
+
+Languages, preferences, and the command-line tool `aprint` (check, play, export) are in this build.
 
 ## Programs
 
