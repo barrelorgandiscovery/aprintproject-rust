@@ -3,3 +3,6 @@ target/
 
 # mdBook output for the scripting guide
 docs/scripting/book/
+
+# Release archives produced by scripts/package-release.sh
+dist/

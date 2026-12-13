@@ -3,7 +3,7 @@ name = "aprint-repository"
 description = "Personal folder of APrint scales and instruments"
 edition = "2021"
 version = "0.1.0"
-license = "MIT"
+license.workspace = true
 publish = false
 
 [dependencies]

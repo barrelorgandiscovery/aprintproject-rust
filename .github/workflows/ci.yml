@@ -1,13 +1,36 @@
-name: CI
+name: Quality
 
 on:
   push:
   pull_request:
 
+env:
+  CARGO_TERM_COLOR: always
+
 jobs:
-  test:
+  qa:
+    name: Clippy and tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: dtolnay/rust-toolchain@stable
-      - run: cargo test --workspace
+        with:
+          components: clippy
+
+      - name: Install Linux build libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            pkg-config \
+            libasound2-dev \
+            libxkbcommon-dev
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Clippy
+        run: ./check.sh
+
+      - name: Tests
+        run: cargo test --workspace
