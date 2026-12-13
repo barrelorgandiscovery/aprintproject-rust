@@ -4,6 +4,7 @@
 
 # Anleitung
 
+- [Lua](tutorial/lua.md)
 - [Wo ein Skript läuft](tutorial/where.md)
 - [Ein Skriptfeld](tutorial/script-box.md)
 - [Ein Buch lesen](tutorial/read-a-book.md)

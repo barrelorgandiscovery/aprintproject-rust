@@ -67,6 +67,8 @@ local punched, missed = midi_holes(song, scale, 0)
 
 `midi_read` en `midi_lyrics` zijn de constructors. Een ingang `midi` is dezelfde waarde, ook de uitgang Gebeurtenissen van Midi-bestand lezen. `midi_holes` geeft gaten terug, geen midi-waarde. `midi_write` schrijft een pad en geeft niets terug.
 
+`midi_holes` legt het bestand op de schaal. Geef die gaten met de instrumentnaam aan `window_open`, en de host opent een boek. De stappen staan in [Een MIDI- of KAR-bestand lezen](../tutorial/read-a-midi.md).
+
 De woorden zijn `song:lyrics()`. Wijzig ze door een nieuwe array aan `midi_lyrics` te geven. De aanroep geeft een nieuw bestand terug. Het bestand dat u al vasthoudt is ongewijzigd.
 
 ## Wat u niet kunt maken

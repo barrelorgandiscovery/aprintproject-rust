@@ -7,7 +7,7 @@ Les scripts sont en Lua 5.4. Le même moteur sert deux endroits.
 | Boîte de script de l'éditeur de modèle | Une boîte du graphe. `ports()` nomme les broches. `run(inputs)` renvoie les sorties. | Branché dans le moteur. Le tutoriel s'en sert. |
 | Console du carton | Un fichier `scripts/*.lua` dans le dépôt d'instruments. `run(book, parameters)` modifie le carton ouvert ou en ouvre un autre. | Le moteur l'exécute. Le panneau n'est pas encore dans le studio. |
 
-Commencez par [Où un script s'exécute](tutorial/where.md), puis [Une boîte de script](tutorial/script-box.md). Quand un appel échoue, le message et ce qu'il change sont dans [Erreurs](tutorial/errors.md).
+Commencez par [Lua](tutorial/lua.md), puis [Où un script s'exécute](tutorial/where.md), puis [Une boîte de script](tutorial/script-box.md). Quand un appel échoue, le message et ce qu'il change sont dans [Erreurs](tutorial/errors.md).
 
 La référence est rangée selon ce que vous appelez et ce que vous tenez :
 

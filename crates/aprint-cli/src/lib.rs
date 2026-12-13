@@ -9,6 +9,26 @@ use aprint_host::Host;
 use aprint_kernel::{Book, Instrument, Issue};
 use clap::{Parser, Subcommand};
 
+#[derive(Clone, Copy, Debug, clap::ValueEnum)]
+enum PaperArg {
+    #[value(name = "a4")]
+    A4,
+    #[value(name = "a3")]
+    A3,
+    #[value(name = "letter")]
+    Letter,
+}
+
+impl From<PaperArg> for aprint_print::Paper {
+    fn from(paper: PaperArg) -> Self {
+        match paper {
+            PaperArg::A4 => Self::A4,
+            PaperArg::A3 => Self::A3,
+            PaperArg::Letter => Self::Letter,
+        }
+    }
+}
+
 /// Runs one `aprint` invocation.
 ///
 /// `args` are the arguments after the program name, for example
@@ -46,15 +66,109 @@ enum Command {
     /// Read a book and print each checker issue.
     Check { file: PathBuf },
     /// Render a book to a WAV file.
+    ///
+    /// Stereo, 16-bit, 44,100 Hz, until the last hole. `--sf2` is a SoundFont 2
+    /// file. Without it, notes are tones and percussion is a short noise burst.
     ExportWav {
+        /// Book to read.
         file: PathBuf,
+        /// WAV file to write.
         out: PathBuf,
-        /// SoundFont used for rendering.
+        /// SoundFont 2 file. Without it, notes are tones and percussion is noise.
         #[arg(long, value_name = "PATH")]
         sf2: Option<PathBuf>,
     },
+    /// Render a book to an Ogg Vorbis file.
+    ///
+    /// The same performance as `export-wav`, encoded as Vorbis at about 128 kbps.
+    /// `--sf2` is a SoundFont 2 file. Without it, notes are tones and percussion
+    /// is a short noise burst.
+    ExportOgg {
+        /// Book to read.
+        file: PathBuf,
+        /// Ogg file to write.
+        out: PathBuf,
+        /// SoundFont 2 file. Without it, notes are tones and percussion is noise.
+        #[arg(long, value_name = "PATH")]
+        sf2: Option<PathBuf>,
+    },
+    /// Render a scrolling movie of a book.
+    ///
+    /// A `.mp4` is AV1 video and Opus audio. A `.mov` is JPEG frames and 16-bit
+    /// stereo PCM. Both run at 25 frames per second, from the start through the
+    /// book length plus 3 seconds. The sound is the same as `export-wav`.
+    /// Silence fills a shorter sound, and a longer sound holds the last frame.
+    /// The picture defaults to 600 by 400 pixels. Each side is from 16 to 4096.
+    /// An MP4 needs an even width and height. Holes and the playhead are always
+    /// drawn. The time ruler, track lines, and markers start on.
+    ExportMovie {
+        /// Book to read.
+        file: PathBuf,
+        /// Movie file to write.
+        out: PathBuf,
+        /// SoundFont 2 file. Without it, notes are tones and percussion is noise.
+        #[arg(long, value_name = "PATH")]
+        sf2: Option<PathBuf>,
+        /// Picture width in pixels, from 16 to 4096.
+        #[arg(long, default_value_t = aprint_video::DEFAULT_WIDTH)]
+        width: u32,
+        /// Picture height in pixels, from 16 to 4096.
+        #[arg(long, default_value_t = aprint_video::DEFAULT_HEIGHT)]
+        height: u32,
+        /// Leave the time ruler out.
+        #[arg(long)]
+        no_ruler: bool,
+        /// Leave the track lines out.
+        #[arg(long)]
+        no_track_lines: bool,
+        /// Leave the markers out.
+        #[arg(long)]
+        no_markers: bool,
+        /// Draw pipe-stop colors.
+        #[arg(long)]
+        pipe_stops: bool,
+        /// Draw a line at each time signature.
+        #[arg(long)]
+        barlines: bool,
+        /// Draw tempo marks.
+        #[arg(long)]
+        tempo: bool,
+        /// Draw register holes in their own colors.
+        #[arg(long)]
+        registration: bool,
+        /// Outline holes the checker reports.
+        #[arg(long)]
+        errors: bool,
+    },
+    /// Write the printed book as a PDF.
+    ///
+    /// One page is one slice of the strip, at 100%: 1 mm on the page is 1 mm
+    /// of carton, so the sheet can be punched. A carton wider than the page
+    /// stops the command, which names a taller page that still fits at 100%.
+    /// Time runs from right to left when the scale moves
+    /// the book that way. Each page continues where the previous page
+    /// stopped. The default page is A4 portrait.
+    ExportPdf {
+        /// Book to read.
+        file: PathBuf,
+        /// PDF file to write.
+        out: PathBuf,
+        /// Paper size: a4, a3, or letter.
+        #[arg(long, value_enum, default_value = "a4")]
+        paper: PaperArg,
+        /// Turn the page so the long edge is the width.
+        #[arg(long)]
+        landscape: bool,
+    },
     /// Write a book as a standard MIDI file.
-    ExportMidi { file: PathBuf, out: PathBuf },
+    ///
+    /// One track of the holes. A SoundFont is not used.
+    ExportMidi {
+        /// Book to read.
+        file: PathBuf,
+        /// MIDI file to write.
+        out: PathBuf,
+    },
     /// Play a book through the audio device.
     Play {
         file: PathBuf,
@@ -84,6 +198,46 @@ fn dispatch(args: &[String]) -> anyhow::Result<ExitCode> {
     match cli.command {
         Command::Check { file } => cmd_check(&file),
         Command::ExportWav { file, out, sf2 } => cmd_export_wav(&file, &out, sf2.as_deref()),
+        Command::ExportOgg { file, out, sf2 } => cmd_export_ogg(&file, &out, sf2.as_deref()),
+        Command::ExportMovie {
+            file,
+            out,
+            sf2,
+            width,
+            height,
+            no_ruler,
+            no_track_lines,
+            no_markers,
+            pipe_stops,
+            barlines,
+            tempo,
+            registration,
+            errors,
+        } => cmd_export_movie(
+            &file,
+            &out,
+            sf2.as_deref(),
+            aprint_video::MovieOptions {
+                width,
+                height,
+                layers: aprint_video::MovieLayers {
+                    ruler: !no_ruler,
+                    track_lines: !no_track_lines,
+                    pipe_stops,
+                    markers: !no_markers,
+                    barlines,
+                    tempo,
+                    registration,
+                    errors,
+                },
+            },
+        ),
+        Command::ExportPdf {
+            file,
+            out,
+            paper,
+            landscape,
+        } => cmd_export_pdf(&file, &out, paper, landscape),
         Command::ExportMidi { file, out } => cmd_export_midi(&file, &out),
         Command::Play {
             file,
@@ -118,6 +272,64 @@ fn cmd_export_wav(file: &Path, out: &Path, sf2: Option<&Path>) -> anyhow::Result
     let soundfont = read_optional_file(sf2)?;
     let bytes = aprint_playback::render_wav(&book, soundfont.as_deref())
         .map_err(|err| anyhow::anyhow!("{err}"))?;
+    std::fs::write(out, bytes).with_context(|| format!("writing {}", out.display()))?;
+    Ok(ExitCode::SUCCESS)
+}
+
+fn cmd_export_ogg(file: &Path, out: &Path, sf2: Option<&Path>) -> anyhow::Result<ExitCode> {
+    let book = read_book(file)?;
+    let soundfont = read_optional_file(sf2)?;
+    let bytes = aprint_playback::render_ogg(&book, soundfont.as_deref())
+        .map_err(|err| anyhow::anyhow!("{err}"))?;
+    std::fs::write(out, bytes).with_context(|| format!("writing {}", out.display()))?;
+    Ok(ExitCode::SUCCESS)
+}
+
+fn cmd_export_movie(
+    file: &Path,
+    out: &Path,
+    sf2: Option<&Path>,
+    options: aprint_video::MovieOptions,
+) -> anyhow::Result<ExitCode> {
+    let extension = out
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .and_then(aprint_video::MovieFile::from_extension)
+        .context("export-movie writes a .mov or a .mp4")?;
+    let book = read_book(file)?;
+    let soundfont = read_optional_file(sf2)?;
+    let pcm = aprint_playback::render_pcm(&book, soundfont.as_deref())
+        .map_err(|err| anyhow::anyhow!("{err}"))?;
+    let bytes = aprint_video::export_for(
+        &book,
+        &pcm,
+        aprint_playback::SAMPLE_RATE,
+        &options,
+        extension,
+    )
+    .map_err(|err| anyhow::anyhow!("{err}"))?;
+    std::fs::write(out, bytes).with_context(|| format!("writing {}", out.display()))?;
+    Ok(ExitCode::SUCCESS)
+}
+
+fn cmd_export_pdf(
+    file: &Path,
+    out: &Path,
+    paper: PaperArg,
+    landscape: bool,
+) -> anyhow::Result<ExitCode> {
+    let book = read_book(file)?;
+    let options = aprint_print::PrintOptions {
+        paper: paper.into(),
+        orientation: if landscape {
+            aprint_print::Orientation::Landscape
+        } else {
+            aprint_print::Orientation::Portrait
+        },
+        copy: aprint_print::PrintCopy::default(),
+    };
+    let bytes =
+        aprint_print::export_pdf(&book, &options).map_err(|err| anyhow::anyhow!("{err}"))?;
     std::fs::write(out, bytes).with_context(|| format!("writing {}", out.display()))?;
     Ok(ExitCode::SUCCESS)
 }
@@ -264,6 +476,101 @@ mod tests {
         assert_eq!(extension_listing(), "(none)");
         let code = run(&[String::from("extensions")]);
         assert_eq!(code, ExitCode::SUCCESS);
+    }
+
+    #[test]
+    fn export_ogg_and_movie_write_files() {
+        let scale = aprint_kernel::ScaleBuilder::new("cli")
+            .width(aprint_kernel::Mm(30.0))
+            .first_track_axis(aprint_kernel::Mm(8.0))
+            .track_width(aprint_kernel::Mm(3.0))
+            .intertrack(aprint_kernel::Mm(5.0))
+            .speed_mm_s(40.0)
+            .tracks(vec![aprint_kernel::TrackDef::Note {
+                midi: 60,
+                pipe_stop_group: None,
+            }])
+            .build()
+            .expect("scale");
+        let mut book = aprint_kernel::Book::new(scale, "cli");
+        book.add_hole(aprint_kernel::Hole {
+            track: aprint_kernel::TrackIndex(0),
+            start: aprint_kernel::TimeUs(0),
+            length: aprint_kernel::TimeUs(200_000),
+        })
+        .expect("hole");
+        let dir = std::env::temp_dir().join(format!("aprint-cli-export-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("dir");
+        let book_path = dir.join("tune.book");
+        std::fs::write(&book_path, aprint_formats::write_book(&book).expect("xml"))
+            .expect("write book");
+        let ogg = dir.join("tune.ogg");
+        let mov = dir.join("tune.mov");
+        let pdf = dir.join("tune.pdf");
+        let book_arg = book_path.display().to_string();
+        assert_eq!(
+            run(&[
+                "export-ogg".into(),
+                book_arg.clone(),
+                ogg.display().to_string(),
+            ]),
+            ExitCode::SUCCESS
+        );
+        assert_eq!(&std::fs::read(&ogg).expect("ogg")[..4], b"OggS");
+        assert_eq!(
+            run(&[
+                "export-pdf".into(),
+                book_arg.clone(),
+                pdf.display().to_string(),
+                "--paper".into(),
+                "a4".into(),
+            ]),
+            ExitCode::SUCCESS
+        );
+        assert!(std::fs::read(&pdf).expect("pdf").starts_with(b"%PDF"));
+        assert_eq!(
+            run(&[
+                "export-movie".into(),
+                book_arg,
+                mov.display().to_string(),
+                "--width".into(),
+                "32".into(),
+                "--height".into(),
+                "24".into(),
+                "--no-ruler".into(),
+            ]),
+            ExitCode::SUCCESS
+        );
+        let movie = std::fs::read(&mov).expect("mov");
+        assert!(movie.windows(4).any(|window| window == b"qt  "));
+        assert!(movie.windows(4).any(|window| window == b"jpeg"));
+        let mp4 = dir.join("tune.mp4");
+        assert_eq!(
+            run(&[
+                "export-movie".into(),
+                book_path.display().to_string(),
+                mp4.display().to_string(),
+                "--width".into(),
+                "32".into(),
+                "--height".into(),
+                "24".into(),
+                "--no-ruler".into(),
+            ]),
+            ExitCode::SUCCESS
+        );
+        let compressed = std::fs::read(&mp4).expect("mp4");
+        assert!(compressed.windows(4).any(|window| window == b"av01"));
+        assert!(compressed.windows(4).any(|window| window == b"Opus"));
+        assert_eq!(
+            run(&[
+                "export-movie".into(),
+                book_path.display().to_string(),
+                dir.join("tune.txt").display().to_string(),
+            ]),
+            ExitCode::from(1)
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

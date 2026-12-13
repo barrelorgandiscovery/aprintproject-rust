@@ -7,7 +7,7 @@ Skripte sind Lua 5.4. Dieselbe Engine dient zwei Stellen.
 | Skriptfeld im Modelleditor | Ein Kasten im Graphen. `ports()` benennt die Stifte. `run(inputs)` gibt die Ausgänge zurück. | In der Engine gebunden. Die Anleitung benutzt das. |
 | Buchkonsole | Eine Datei `scripts/*.lua` im Instrumentenbestand. `run(book, parameters)` ändert das offene Buch oder öffnet ein anderes. | Die Engine führt es aus. Der Bereich ist im Studio noch nicht da. |
 
-Beginnen Sie mit [Wo ein Skript läuft](tutorial/where.md), dann [Ein Skriptfeld](tutorial/script-box.md). Wenn ein Aufruf scheitert, stehen die Meldung und was sie ändert in [Fehler](tutorial/errors.md).
+Beginnen Sie mit [Lua](tutorial/lua.md), dann [Wo ein Skript läuft](tutorial/where.md), dann [Ein Skriptfeld](tutorial/script-box.md). Wenn ein Aufruf scheitert, stehen die Meldung und was sie ändert in [Fehler](tutorial/errors.md).
 
 Die Referenz ist danach geordnet, was Sie aufrufen und was Sie in der Hand halten:
 

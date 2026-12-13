@@ -7,6 +7,11 @@ pub enum PlayError {
     Synthesizer(String),
     #[error("wav: {0}")]
     Wav(#[from] hound::Error),
+    #[error("ogg: {0}")]
+    Ogg(String),
     #[error("audio device: {0}")]
     Device(String),
+    /// The caller asked the render to stop. No file is written.
+    #[error("export cancelled")]
+    Cancelled,
 }

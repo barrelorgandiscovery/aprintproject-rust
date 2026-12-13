@@ -16,7 +16,7 @@ Set aside:
 
 Dialogs that are ordinary forms (options, scale fields, file pickers) are egui windows. `rfd` is used when the platform file dialog is needed.
 
-Paper: the canvas is the preview. A later step writes SVG from the same geometry the canvas uses, then PDF with `printpdf` if a printable file is required. egui has no print dialog, and a PDF the user prints from the OS covers the Java “print the book” action without binding a print API into the kernel.
+Paper: `aprint-print` writes the printed book with `printpdf` (default features off). Each page is one slice of the strip at 100%, on A4, A3, or Letter, so the sheet can be punched. A carton wider than the page is refused, with the taller pages that still fit. egui has no print dialog. The PDF is what the user opens and prints from the operating system, which covers the Java “print the book” action without a print API in the kernel.
 
 ## Sound and MIDI
 
@@ -27,10 +27,13 @@ Paper: the canvas is the preview. A later step writes SVG from the same geometry
 | `midly` | Reads and writes standard MIDI files, including KAR (a MIDI file with text events) |
 | `midir` | Opens an external MIDI port when the user picks one in options |
 | `hound` | Writes the WAV export |
+| `vorbis-enc` | Ogg Vorbis of that same render. Pure Rust port of aoTuV, BSD-3-Clause |
 
 Playback is a trait (`play`, `stop`, `seek`, `position`) implemented twice: SoundFont render, and MIDI port. The studio and the future MCP server call the trait.
 
-WAV is the first export. MP3 encode goes through LAME, which is LGPL, so it waits for an explicit license choice. Ogg Vorbis encode waits with it. WAV samples inside an instrument bundle are decoded with `symphonia` when the SoundFont is built.
+WAV is the first export. Ogg Vorbis uses `vorbis-enc` (BSD-3-Clause). MP3 encode goes through LAME, which is LGPL, so it waits for an explicit license choice. WAV samples inside an instrument bundle are decoded with `symphonia` when the SoundFont is built.
+
+The scrolling-book movie is written in `aprint-video`. A `.mov` is JPEG frames and 16-bit PCM. A `.mp4` is AV1 (`rav1e`) and Opus (`opus-pure`). Both encoders are pure Rust. The movie does not use ffmpeg.
 
 ## Files and errors
 

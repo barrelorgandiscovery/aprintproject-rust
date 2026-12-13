@@ -39,6 +39,8 @@ A single JSON object:
 
 `reference_edge` is whether the book draws the reference edge at the start of the strip. A missing or unreadable value keeps the mark shown.
 
+`toolbar_exports` is whether Export Ogg, Export movie, and Export PDF sit on the book toolbar. A missing or unreadable value keeps them shown. The File menu keeps those commands either way.
+
 ## Rules
 
 - Read a known key with its own function. A missing key or a value of the wrong shape returns that setting's default. Leave the stored value as it is until a setter replaces it.

@@ -27,6 +27,34 @@
       même moteur Lua tourne dans l'éditeur de modèle et sur le carton ouvert.
     </p>
     <p>Cette page est la version de référence du site.</p>
+    <h2>Exporter en ligne de commande</h2>
+    <p>
+      <code>aprint</code> écrit le même son que celui que le studio joue.
+      <code>--sf2</code> est un SoundFont. Sans ce fichier, les notes sont des
+      tons simples. <code>aprint help export-movie</code> liste chaque option
+      du film.
+    </p>
+    <pre><code>aprint export-wav tune.book tune.wav --sf2 instrument.sf2
+aprint export-ogg tune.book tune.ogg --sf2 instrument.sf2
+aprint export-midi tune.book tune.mid
+aprint export-movie tune.book tune.mp4 --sf2 instrument.sf2
+aprint export-movie tune.book tune.mov --sf2 instrument.sf2</code></pre>
+    <p>
+      Le WAV est stéréo 16 bits à 44&nbsp;100 Hz, jusqu'au dernier trou. L'Ogg
+      est ce son en Vorbis, environ 128 kbps. Le MIDI est un fichier standard
+      des trous et n'utilise pas de SoundFont. Un <code>.mp4</code> est de
+      l'AV1 et de l'Opus. Un <code>.mov</code> est des images JPEG et un son
+      non compressé. Les deux passent à 25 images par seconde, du début
+      jusqu'à la longueur du carton plus 3 secondes, avec le même son que le
+      fichier WAV. L'image fait 600 par 400 pixels. Un MP4 demande une largeur
+      et une hauteur paires. <code>--width</code> et <code>--height</code> règlent la
+      taille, de 16 à 4096 pixels. La règle de temps, les lignes de piste et
+      les marqueurs sont dessinés. Ajoutez <code>--pipe-stops</code>,
+      <code>--barlines</code>, <code>--tempo</code>,
+      <code>--registration</code> ou <code>--errors</code> pour ces calques.
+      <code>--no-ruler</code>, <code>--no-track-lines</code> et
+      <code>--no-markers</code> retirent le calque correspondant.
+    </p>
     <nav class="pages">
       <a href="scripting/">Guide des scripts</a>
       <a href="https://github.com/barrelorgandiscovery/aprintproject-rust">Source</a>

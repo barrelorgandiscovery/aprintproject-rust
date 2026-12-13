@@ -26,6 +26,32 @@
       <code>.instrumentbundle</code> folders. The same Lua engine runs in the
       model editor and on the open book.
     </p>
+    <h2>Export from the command line</h2>
+    <p>
+      <code>aprint</code> writes the same performance the studio plays.
+      <code>--sf2</code> is a SoundFont. Without it, notes are simple tones.
+      <code>aprint help export-movie</code> lists every movie flag.
+    </p>
+    <pre><code>aprint export-wav tune.book tune.wav --sf2 instrument.sf2
+aprint export-ogg tune.book tune.ogg --sf2 instrument.sf2
+aprint export-midi tune.book tune.mid
+aprint export-movie tune.book tune.mp4 --sf2 instrument.sf2
+aprint export-movie tune.book tune.mov --sf2 instrument.sf2</code></pre>
+    <p>
+      WAV is 16-bit stereo at 44,100 Hz, until the last hole. Ogg is that sound
+      as Vorbis, about 128 kbps. MIDI is a standard file of the holes and does
+      not use a SoundFont. A <code>.mp4</code> is AV1 and Opus. A <code>.mov</code>
+      is JPEG frames and uncompressed sound. Both run at 25 frames per
+      second, from the start through the book length plus 3 seconds, with the
+      same sound as the WAV file. The picture defaults to 600 by 400.
+      An MP4 needs an even width and height.
+      <code>--width</code> and <code>--height</code> set the size, from 16 to
+      4096 pixels. The time ruler, track lines, and markers are drawn. Add
+      <code>--pipe-stops</code>, <code>--barlines</code>, <code>--tempo</code>,
+      <code>--registration</code>, or <code>--errors</code> to draw those
+      layers. <code>--no-ruler</code>, <code>--no-track-lines</code>, and
+      <code>--no-markers</code> leave the matching layer out.
+    </p>
     <nav class="pages">
       <a href="scripting/">Scripting guide</a>
       <a href="https://github.com/barrelorgandiscovery/aprintproject-rust">Source</a>

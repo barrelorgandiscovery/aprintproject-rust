@@ -21,6 +21,8 @@ aprint-host = { path = "../aprint-host" }
 aprint-kernel = { path = "../aprint-kernel" }
 aprint-playback = { path = "../aprint-playback" }
 aprint-repository = { path = "../aprint-repository" }
+aprint-video = { path = "../aprint-video" }
+aprint-print.workspace = true
 clap = { version = "4.6.10", features = ["derive"] }
 
 [dev-dependencies]

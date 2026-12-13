@@ -8,9 +8,9 @@
 | F-33 | Play the book with the selected instrument, from the playhead, at the speed slider, and stop. Rewind returns to the start. The playhead follows the playback position | First cut |
 | F-34 | Play the same book to a MIDI port chosen in Options, with the flat listening rather than the SoundFont | Later |
 | F-35 | Export WAV of the instrument playing the book | First cut |
-| F-36 | Export the same performance as Ogg. MP3 is named by the product, and this version writes no MP3 file | Later |
+| F-36 | Export the same performance as Ogg. MP3 is named by the product, and this version writes no MP3 file | In place |
 | F-37 | Export a flat MIDI file of the book | First cut |
-| F-38 | Export a movie (`.mov`) of the book scrolling while it plays | Later |
+| F-38 | Export a movie (`.mp4` or `.mov`) of the book scrolling while it plays | In place |
 
 Default playback uses the instrument. A MIDI port is another way to hear the same book. Choosing that port is [F-18](workstation.md).
 
@@ -89,10 +89,14 @@ The code selects the stroke from the General MIDI percussion map, notes 35 throu
 
 ## Export
 
-WAV uses that same performance. The file lasts until the last event plus 4 seconds.
+WAV uses that same performance. The file is 44 100 Hz, 16-bit, stereo, and lasts until the last hole, rounded up by at most one render block of 64 frames.
 
 The flat MIDI file is one track, format 0, 120 ticks per quarter, with a tempo at the start so the file’s time matches the book. Book tempo events and time signatures are not written again. Overlapping holes are merged. Melodic notes are written on MIDI channel 2, velocity 127, with the track’s MIDI note and the hole’s length. Percussion is written on MIDI channel 10, with the percussion code and a length of 2 seconds. A retard, when the track defines one, is added to the start. Register tracks are omitted. A hole with no MIDI note is omitted. When the instrument bundle contains a MIDI export script, the user picks that script and the script writes the file.
 
 The MIDI port uses the same start position and the same speed slider. Its messages are the flat listening: melodic notes on MIDI channel 1, percussion on MIDI channel 10 with a length of 2 seconds. It does not use the SoundFont or the pipe-stop channels.
 
-Ogg is that WAV encoded as Vorbis. The movie is a `.mov` of the book from the start through the book length plus 3 seconds, at 25 frames per second, with the same audio as the WAV export. The dialog sets the picture size and which layers are drawn. The picture defaults to 600 by 400.
+Ogg is that WAV encoded as Vorbis, about 128 kbps. The movie is the book from the start through the book length plus 3 seconds, at 25 frames per second, with the same audio as the WAV export. A `.mp4` is AV1 video and Opus audio, about 128 kbps. A `.mov` is JPEG frames and 16-bit PCM. Silence fills the picture when that sound is shorter, and the last frame holds when the sound is longer. The dialog, and the command-line flags, set the picture size and which layers are drawn. The picture defaults to 600 by 400. Each side is from 16 to 4096 pixels. An MP4 needs an even width and height. Holes and the playhead are always drawn. The time ruler, track lines, and markers start on. Pipe-stop colors, barlines, tempo, registration, and errors start off.
+
+`aprint export-wav`, `aprint export-ogg`, and `aprint export-movie` take `--sf2` for the SoundFont. Without it, notes are tones and percussion is a short noise burst. `aprint export-midi` writes the flat MIDI file and takes no SoundFont. `aprint export-movie` uses `--width` and `--height`, `--no-ruler`, `--no-track-lines`, and `--no-markers` to hide those layers, and `--pipe-stops`, `--barlines`, `--tempo`, `--registration`, and `--errors` to draw them. `aprint help export-movie` prints the list.
+
+`aprint export-pdf` writes the printed book. One page is one slice of the strip, at 100%. A carton wider than the page stops the command, which names a taller page that still fits at 100%. `--paper` is `a4`, `a3`, or `letter`. The default is A4 portrait. `--landscape` turns the page. The File menu command asks for the same choices. The layout is the one in [F-31](book.md).

@@ -27,6 +27,8 @@ aprint-pipeline.workspace = true
 aprint-recognize = { path = "../aprint-recognize" }
 aprint-scan = { path = "../aprint-scan" }
 aprint-frames = { path = "../aprint-frames" }
+aprint-video = { path = "../aprint-video" }
+aprint-print.workspace = true
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 eframe = { version = "0.38", default-features = false, features = ["default_fonts", "wgpu"] }

@@ -26,6 +26,33 @@
       <code>.gamme</code>-Dateien und <code>.instrumentbundle</code>-Ordnern.
       Dieselbe Lua-Engine läuft im Modelleditor und auf dem offenen Buch.
     </p>
+    <h2>Export von der Kommandozeile</h2>
+    <p>
+      <code>aprint</code> schreibt dieselbe Wiedergabe, die das Studio spielt.
+      <code>--sf2</code> ist eine SoundFont. Ohne diese Datei sind die Noten
+      einfache Töne. <code>aprint help export-movie</code> listet jede
+      Filmoption.
+    </p>
+    <pre><code>aprint export-wav tune.book tune.wav --sf2 instrument.sf2
+aprint export-ogg tune.book tune.ogg --sf2 instrument.sf2
+aprint export-midi tune.book tune.mid
+aprint export-movie tune.book tune.mp4 --sf2 instrument.sf2
+aprint export-movie tune.book tune.mov --sf2 instrument.sf2</code></pre>
+    <p>
+      WAV ist 16-Bit-Stereo bei 44&nbsp;100 Hz, bis zum letzten Loch. Ogg ist
+      dieser Ton als Vorbis, etwa 128 kbps. MIDI ist eine Standarddatei der
+      Löcher und verwendet keine SoundFont. Eine <code>.mp4</code> ist AV1 und
+      Opus. Eine <code>.mov</code> ist JPEG-Bilder und unkomprimierter Ton.
+      Beide laufen mit 25 Bildern pro Sekunde, vom Anfang bis zur Buchlänge
+      plus 3 Sekunden, mit demselben Ton wie die WAV-Datei. Das Bild ist
+      600 mal 400 Pixel. Eine MP4 braucht eine gerade Breite und Höhe. <code>--width</code> und <code>--height</code>
+      setzen die Größe, von 16 bis 4096 Pixel. Zeitlineal, Spurlinien und
+      Markierungen werden gezeichnet. <code>--pipe-stops</code>,
+      <code>--barlines</code>, <code>--tempo</code>,
+      <code>--registration</code> und <code>--errors</code> schalten diese
+      Ebenen ein. <code>--no-ruler</code>, <code>--no-track-lines</code> und
+      <code>--no-markers</code> lassen die passende Ebene weg.
+    </p>
     <nav class="pages">
       <a href="scripting/">Skriptanleitung</a>
       <a href="https://github.com/barrelorgandiscovery/aprintproject-rust">Quelltext</a>

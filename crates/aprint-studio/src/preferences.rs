@@ -29,6 +29,7 @@ const KEY_LANGUAGE: &str = "language";
 const KEY_COMMAND_LABELS: &str = "command_labels";
 const KEY_TOOL_LABELS: &str = "tool_labels";
 const KEY_REFERENCE_EDGE: &str = "reference_edge";
+const KEY_TOOLBAR_EXPORTS: &str = "toolbar_exports";
 
 #[cfg(target_arch = "wasm32")]
 const WEB_KEY: &str = "aprint-studio.preferences";
@@ -41,6 +42,8 @@ pub struct Preferences {
     pub tool_labels: bool,
     /// Draw the reference edge at the start of the book. Missing means shown.
     pub reference_edge: bool,
+    /// Draw Export Ogg, Export movie, and Export PDF on the book toolbar. Missing means shown.
+    pub toolbar_exports: bool,
 }
 
 impl Default for Preferences {
@@ -50,6 +53,7 @@ impl Default for Preferences {
             command_labels: true,
             tool_labels: true,
             reference_edge: true,
+            toolbar_exports: true,
         }
     }
 }
@@ -61,6 +65,7 @@ impl Preferences {
             command_labels: read_flag(doc, KEY_COMMAND_LABELS),
             tool_labels: read_flag(doc, KEY_TOOL_LABELS),
             reference_edge: read_flag(doc, KEY_REFERENCE_EDGE),
+            toolbar_exports: read_flag(doc, KEY_TOOLBAR_EXPORTS),
         }
     }
 }
@@ -88,6 +93,11 @@ impl Edit<'_> {
     pub fn set_reference_edge(&mut self, show: bool) {
         self.doc
             .insert(KEY_REFERENCE_EDGE.into(), Value::Bool(show));
+    }
+
+    pub fn set_toolbar_exports(&mut self, show: bool) {
+        self.doc
+            .insert(KEY_TOOLBAR_EXPORTS.into(), Value::Bool(show));
     }
 }
 
@@ -351,10 +361,12 @@ mod tests {
         assert!(read_flag(&doc, KEY_COMMAND_LABELS));
         assert!(read_flag(&doc, KEY_TOOL_LABELS));
         assert!(read_flag(&doc, KEY_REFERENCE_EDGE));
+        assert!(read_flag(&doc, KEY_TOOLBAR_EXPORTS));
         assert!(!doc.contains_key(KEY_LANGUAGE));
         assert!(!doc.contains_key(KEY_COMMAND_LABELS));
         assert!(!doc.contains_key(KEY_TOOL_LABELS));
         assert!(!doc.contains_key(KEY_REFERENCE_EDGE));
+        assert!(!doc.contains_key(KEY_TOOLBAR_EXPORTS));
         assert_eq!(doc.get("extra"), Some(&json!(1)));
     }
 
@@ -380,6 +392,30 @@ mod tests {
         assert_eq!(saved[KEY_SCHEMA], json!(4));
         assert_eq!(saved["future"], json!({"a": 1}));
         assert_eq!(saved[KEY_REFERENCE_EDGE], json!(false));
+    }
+
+    #[test]
+    fn toolbar_exports_start_shown_and_a_setter_keeps_the_rest() {
+        let absent = object(json!({"future": {"a": 1}}));
+        assert!(Preferences::from_doc(&absent).toolbar_exports);
+        assert!(!absent.contains_key(KEY_TOOLBAR_EXPORTS));
+
+        let mut wrong = object(json!({
+            "toolbar_exports": "yes",
+            "future": {"a": 1}
+        }));
+        assert!(Preferences::from_doc(&wrong).toolbar_exports);
+        Edit { doc: &mut wrong }.set_toolbar_exports(false);
+        assert_eq!(wrong.get(KEY_TOOLBAR_EXPORTS), Some(&json!(false)));
+        assert_eq!(wrong.get("future"), Some(&json!({"a": 1})));
+
+        let mut newer = object(json!({"schema": 4, "future": {"a": 1}}));
+        assert!(!migrate(&mut newer));
+        Edit { doc: &mut newer }.set_toolbar_exports(false);
+        let saved: Value = serde_json::from_str(&encode(&newer)).expect("json");
+        assert_eq!(saved[KEY_SCHEMA], json!(4));
+        assert_eq!(saved["future"], json!({"a": 1}));
+        assert_eq!(saved[KEY_TOOLBAR_EXPORTS], json!(false));
     }
 
     #[test]

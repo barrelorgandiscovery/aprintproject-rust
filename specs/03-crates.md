@@ -7,7 +7,7 @@ The first cut builds every crate in the first diagram, including the studio and 
 ```
 aprint-app            feature hook and, later, the only crate that names extensions
   aprint-studio       egui book canvas, editors, options
-  aprint-cli          open, check, play, export wav, export midi
+  aprint-cli          check, play, export wav, ogg, midi, a movie, and a PDF of the printed book
   aprint-playback     SoundFont and MIDI-port players
   aprint-repository   personal folder of scales and instruments
   aprint-formats      .gamme, book XML, MIDI files
@@ -33,7 +33,8 @@ Also named here. `aprint-scan` and `aprint-frames` are workspace crates now. The
 | `aprint-recognition` | Disk unwrap, book-edge warp, threshold and the accepted hole model. Calls the kernel reader. `aprint-recognize` scores a strip in the terminal. `aprint-recognize-gui`, a binary of the studio crate, paints labels and fits a pixel network on those tiles. The strip image is kernel geometry plus a `.bookimage` reader in `aprint-formats`. See [Recognition](functionnalities/recognition.md) |
 | `aprint-pipeline` | The model editor, over functions that already exist |
 | `aprint-warehouse` | HTTP sync of the instrument folder |
-| `aprint-video` | Scrolling-book movie export |
+| `aprint-video` | In place. Scrolling-book movie export: 25 frames per second, book length plus 3 seconds. A `.mov` is JPEG pictures and the WAV samples. A `.mp4` is AV1 and Opus |
+| `aprint-print` | In place. PDF of the printed book, one page per slice, at 100%. A wider carton is refused. No egui. The studio and `aprint export-pdf` call it |
 
 `aprint-cli` is a binary crate so a book can be played and checked before `eframe` is linked. `aprint-app` is the studio binary and can depend on `aprint-cli`’s library code only if that code is split out; otherwise both binaries call `aprint-host`. Prefer one library (`aprint-host`) and two binaries over sharing between binaries.
 

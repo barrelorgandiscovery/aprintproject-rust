@@ -14,6 +14,8 @@ members = [
   "crates/aprint-recognize",
   "crates/aprint-scan",
   "crates/aprint-frames",
+  "crates/aprint-video",
+  "crates/aprint-print",
 ]
 
 [workspace.package]
@@ -35,3 +37,4 @@ aprint-studio = { path = "crates/aprint-studio" }
 aprint-app = { path = "crates/aprint-app" }
 aprint-pipeline = { path = "crates/aprint-pipeline" }
 aprint-model-editor = { path = "crates/aprint-model-editor" }
+aprint-print = { path = "crates/aprint-print" }

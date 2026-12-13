@@ -82,10 +82,10 @@ Create asks for a name. An empty name or a cancelled dialog leaves the book unch
 | F-28 | Run the checkers and jump to the time of a chosen error | First cut |
 | F-29 | Measure tool on the view toolbar: drag to read a length in millimetres, shown while the button is down | Later |
 | F-30 | See the optimized punch path on the book | Later |
-| F-31 | Preview the printed book on screen, then print it | Later |
+| F-31 | Export the printed book as a PDF, one page per slice, at 100% | First cut |
 
 The map used by [F-32](hearing.md) and by [F-44](scripts.md) sends each source track to one or more destination tracks. When several destinations are listed, successive holes on that source track rotate through them. A missing note is drawn at its time on the destination track whose pitch is nearest, when the destination has note tracks.
 
 Overlap uses [F-04](objects.md). Each hole that meets another hole on its own track is listed, so a pair appears twice. This version fills that list when a MIDI file is imported. The book window’s constraint check lists holes that are too short and gaps that are too short, and it asks extensions for further issues. A single click thickens that issue’s outline. A double click scrolls the issue to the center and shows the error layer. The hole selection stays as it was.
 
-The script-console button sits on the editing toolbar once [F-46](scripts.md) exists. The dock, the Lua files, and the undo step are specified in [Book scripts](../07-book-scripts.md). The punch path is [F-49](machines.md). Print and print preview are buttons on the playback toolbar.
+The script-console button sits on the editing toolbar once [F-46](scripts.md) exists. The dock, the Lua files, and the undo step are specified in [Book scripts](../07-book-scripts.md). The punch path is [F-49](machines.md). Export PDF is on the File menu and on the export toolbar. Each page is one slice of the book along its length, at 100%, so the sheet can be punched. A carton wider than the page stops the export, which names a taller page that still fits at 100%. Time runs from right to left when the scale says the book moves that way. The page number and the next page sit in the top margin. The reference edge is the top of the sheet. The default paper is A4 portrait. A3, Letter, and landscape are the other page formats. `aprint export-pdf` writes the same file.

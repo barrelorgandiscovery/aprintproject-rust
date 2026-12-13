@@ -43,9 +43,9 @@ The table follows `spec/description-fonctionnelle.md`. “When” is the phase i
 | Play with the instrument, stop, return to start | Gervill + the book frame | Playback crate, first as a command, then in the studio |
 | Play to a MIDI port chosen in options | `MidiDevicePlaySubSystem` | Same `Player` trait, `midir` backend |
 | Export WAV | Audio render of the instrument | Playback |
-| Export MP3, OGG | Encoded from that render | After WAV, once an encoder license is accepted |
+| Export Ogg | Encoded from that render | `vorbis-enc` in playback. MP3 still waits on the LAME license |
 | Export a flat MIDI file | `MidiIO` | Formats |
-| Export a `.mov` of the scrolling book | `aprint-gui` movies | Later, own crate, only if a real cut needs it |
+| Export a movie of the scrolling book | `aprint-gui` movies | `aprint-video`: a `.mp4` of AV1 and Opus, or a `.mov` of JPEG frames and PCM |
 | Scale editor, print a scale, instrument library | GUI scale and instrument packages | After the book canvas |
 | Personal folder of scales and instruments, restore shipped scales, filter the list | `Repository2`, storage managers | Repository crate |
 | Sync that folder with the web warehouse | `gaerepositoryclient` | Later HTTP crate |
@@ -97,4 +97,4 @@ These are facts about the Java code that the kernel is designed around. They are
 
 ## Left for a later decision
 
-Scan, recognition, the `.mov` export, the model editor, the online warehouse, MP3 and Ogg export, native print dialogs, and a dynamic plugin loader (the Java `.extension` jars) are real features of the current studio. They are named in the crate layout so they have a place. They are not on the path to the first studio described in the [index](README.md).
+Scan, recognition, the model editor, the online warehouse, MP3 export, native print dialogs, and a dynamic plugin loader (the Java `.extension` jars) are real features of the current studio. They are named in the crate layout so they have a place. They are not on the path to the first studio described in the [index](README.md). Ogg and the movie export are in place. A `.mp4` is AV1 and Opus. A `.mov` is JPEG frames and PCM. The commands are in [Hearing and exchange](functionnalities/hearing.md).
