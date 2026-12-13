@@ -17,6 +17,8 @@ mod instrument_editor;
 mod model_tool;
 mod new_book;
 mod preferences;
+#[cfg(not(target_arch = "wasm32"))]
+mod recognition;
 mod scale_editor;
 mod studio;
 mod theme;
@@ -43,6 +45,22 @@ pub fn run(
     preferences::begin_session(language);
     studio::run(host, repository, book)
 }
+
+/// Opens the recognition trainer in its own window.
+///
+/// Pass `language` to override the saved interface language. The override is saved.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn run_recognition(
+    launch: recognition::Launch,
+    language: Option<Language>,
+) -> eframe::Result<()> {
+    preferences::begin_session(language);
+    recognition::run(launch)
+}
+
+/// What the recognition window opens. The studio menu uses [`recognition::Launch::numerisations`].
+#[cfg(not(target_arch = "wasm32"))]
+pub use recognition::Launch as RecognitionLaunch;
 
 /// Opens the instrument editor in its own window, without the book studio.
 ///

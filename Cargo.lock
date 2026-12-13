@@ -247,9 +247,7 @@ dependencies = [
  "aprint-formats",
  "aprint-kernel",
  "clap",
- "eframe",
  "image",
- "rfd",
  "zip",
 ]
 
@@ -274,6 +272,7 @@ dependencies = [
  "aprint-kernel",
  "aprint-model-editor",
  "aprint-playback",
+ "aprint-recognize",
  "aprint-repository",
  "clap",
  "console_error_panic_hook",

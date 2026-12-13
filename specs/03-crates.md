@@ -30,7 +30,7 @@ Also later, same rule (own crate, default feature, registered by `aprint-app`):
 |---|---|
 | `aprint-scan` | Acquire images, preview, merge a strip |
 | `aprint-frames` | MP4 demux (`mp4`) and H.264 frames. WebCodecs on wasm, `openh264` on native. Returns frames. Does not depend on the kernel |
-| `aprint-recognition` | Disk unwrap, book-edge warp, threshold and the accepted hole model. Calls the kernel reader. `aprint-recognize` scores a strip in the terminal. `aprint-recognize-gui` paints labels and fits a pixel network on those tiles. The strip image is kernel geometry plus a `.bookimage` reader in `aprint-formats`. See [Recognition](functionnalities/recognition.md) |
+| `aprint-recognition` | Disk unwrap, book-edge warp, threshold and the accepted hole model. Calls the kernel reader. `aprint-recognize` scores a strip in the terminal. `aprint-recognize-gui`, a binary of the studio crate, paints labels and fits a pixel network on those tiles. The strip image is kernel geometry plus a `.bookimage` reader in `aprint-formats`. See [Recognition](functionnalities/recognition.md) |
 | `aprint-pipeline` | The model editor, over functions that already exist |
 | `aprint-warehouse` | HTTP sync of the instrument folder |
 | `aprint-video` | Scrolling-book movie export |

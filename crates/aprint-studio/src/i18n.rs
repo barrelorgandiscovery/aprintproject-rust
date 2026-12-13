@@ -186,6 +186,7 @@ catalog! {
 
     tools_instrument: { en: "Instrument editor…", fr: "Éditeur d'instrument…", nl: "Instrumentbewerker…", de: "Instrumenteditor…" }
     tools_model_editor: { en: "Model Editor", fr: "Éditeur de modèle", nl: "Modelbewerker", de: "Modelleditor" }
+    tools_recognition: { en: "Recognition", fr: "Reconnaissance", nl: "Herkenning", de: "Erkennung" }
     view_fit: { en: "Fit", fr: "Ajuster", nl: "Passend", de: "Einpassen" }
     view_color_stop: { en: "Color by pipe stop", fr: "Couleur par jeu", nl: "Kleur per register", de: "Farbe nach Register" }
     view_color_pitch: { en: "Color by pitch", fr: "Couleur par hauteur", nl: "Kleur per toonhoogte", de: "Farbe nach Tonhöhe" }
@@ -628,6 +629,110 @@ catalog! {
     use_range: { en: "Use this range", fr: "Utiliser cette étendue", nl: "Dit bereik gebruiken", de: "Diesen Bereich verwenden" }
     use_range_hover: { en: "A sample without a range stays in this list and is left out of the saved bundle.", fr: "Un échantillon sans étendue reste dans cette liste et n'est pas écrit dans le paquet.", nl: "Een sample zonder bereik blijft in deze lijst en komt niet in de opgeslagen bundel.", de: "Ein Sample ohne Bereich bleibt in dieser Liste und fehlt im gespeicherten Bündel." }
     new_sample_hint: { en: "Choose a WAV. It starts on its root note.", fr: "Choisissez un WAV. Il commence sur sa note fondamentale.", nl: "Kies een WAV. Het begint op zijn grondtoon.", de: "Wählen Sie ein WAV. Es beginnt auf seinem Grundton." }
+
+    recog_title: { en: "Recognition — {name}", fr: "Reconnaissance — {name}", nl: "Herkenning — {name}", de: "Erkennung — {name}" }
+    recog_wait: { en: "Wait until the current job finishes.", fr: "Attendez la fin du travail en cours.", nl: "Wacht tot de huidige taak klaar is.", de: "Warten Sie, bis die laufende Arbeit fertig ist." }
+    recog_picture: { en: "Picture", fr: "Image", nl: "Beeld", de: "Bild" }
+    recog_picture_hint: { en: "The tiles are one strip. Pan and zoom from the toolbar, then drag to paint.", fr: "Les tuiles forment une bande. Déplacez et zoomez depuis la barre, puis glissez pour peindre.", nl: "De tegels vormen één strook. Schuif en zoom via de werkbalk, en sleep dan om te schilderen.", de: "Die Kacheln sind ein Streifen. Verschieben und zoomen Sie über die Leiste, dann ziehen Sie zum Malen." }
+    recog_carton: { en: "Carton", fr: "Carton", nl: "Karton", de: "Karton" }
+    recog_joined: { en: "{tiles} tiles joined, {width}×{height} px", fr: "{tiles} tuiles jointes, {width}×{height} px", nl: "{tiles} tegels samengevoegd, {width}×{height} px", de: "{tiles} Kacheln verbunden, {width}×{height} px" }
+    recog_truth_holes: { en: "{n} truth holes on this strip", fr: "{n} trous de référence sur cette bande", nl: "{n} waarheidsgaten op deze strook", de: "{n} Referenzlöcher auf diesem Streifen" }
+    recog_no_truth: { en: "No truth book was loaded.", fr: "Aucun livre de référence n'a été chargé.", nl: "Er is geen waarheidsboek geladen.", de: "Es wurde kein Referenzbuch geladen." }
+    recog_labels: { en: "Labels", fr: "Étiquettes", nl: "Labels", de: "Markierungen" }
+    recog_labels_hint: { en: "Paint a hole and some paper. Green is a hole and red is paper.", fr: "Peignez un trou et du papier. Le vert est un trou, le rouge est le papier.", nl: "Schilder een gat en wat papier. Groen is een gat en rood is papier.", de: "Malen Sie ein Loch und etwas Papier. Grün ist ein Loch, rot ist Papier." }
+    recog_hole: { en: "Hole", fr: "Trou", nl: "Gat", de: "Loch" }
+    recog_paper: { en: "Paper", fr: "Papier", nl: "Papier", de: "Papier" }
+    recog_erase: { en: "Erase", fr: "Effacer", nl: "Wissen", de: "Radieren" }
+    recog_brush: { en: "Brush (px)", fr: "Pinceau (px)", nl: "Penseel (px)", de: "Pinsel (px)" }
+    recog_hole_px: { en: "Hole labels  {n} px", fr: "Étiquettes de trou  {n} px", nl: "Gatlabels  {n} px", de: "Lochmarkierungen  {n} px" }
+    recog_paper_px: { en: "Paper labels  {n} px", fr: "Étiquettes de papier  {n} px", nl: "Papierlabels  {n} px", de: "Papiermarkierungen  {n} px" }
+    recog_stamp: { en: "Stamp truth holes", fr: "Tamponner les trous de référence", nl: "Waarheidsgaten stempelen", de: "Referenzlöcher stempeln" }
+    recog_no_truth_here: { en: "No truth holes fall on this strip.", fr: "Aucun trou de référence ne tombe sur cette bande.", nl: "Er vallen geen waarheidsgaten op deze strook.", de: "Auf diesem Streifen liegt kein Referenzloch." }
+    recog_fill: { en: "Fill unmarked tracks with paper", fr: "Remplir les pistes non marquées avec du papier", nl: "Ongemarkeerde sporen met papier vullen", de: "Unmarkierte Spuren mit Papier füllen" }
+    recog_clear: { en: "Clear labels", fr: "Effacer les étiquettes", nl: "Labels wissen", de: "Markierungen löschen" }
+    recog_no_labels: { en: "There are no labels.", fr: "Il n'y a pas d'étiquette.", nl: "Er zijn geen labels.", de: "Es gibt keine Markierungen." }
+    recog_scale: { en: "Scale", fr: "Gamme", nl: "Schaal", de: "Skala" }
+    recog_scale_hint: { en: "The gamme places the tracks. An inverted gamme draws track 0 on the other edge.", fr: "La gamme place les pistes. Une gamme inversée dessine la piste 0 sur l'autre bord.", nl: "De schaal plaatst de sporen. Een omgekeerde schaal tekent spoor 0 aan de andere rand.", de: "Die Skala setzt die Spuren. Eine umgekehrte Skala zeichnet Spur 0 an den anderen Rand." }
+    recog_instrument: { en: "Instrument", fr: "Instrument", nl: "Instrument", de: "Instrument" }
+    recog_from_book: { en: "From the carton book", fr: "Depuis le livre du carton", nl: "Uit het kartonboek", de: "Aus dem Kartonbuch" }
+    recog_open_gamme: { en: "Open gamme…", fr: "Ouvrir une gamme…", nl: "Schaal openen…", de: "Skala öffnen…" }
+    recog_inverted: { en: "Inverted view", fr: "Vue inversée", nl: "Omgekeerde weergave", de: "Umgekehrte Ansicht" }
+    recog_book: { en: "Book", fr: "Livre", nl: "Boek", de: "Buch" }
+    recog_book_hint: { en: "Gold holes sit on the carton. Drag a hole to move it, or drag empty paper to add one.", fr: "Les trous dorés sont sur le carton. Glissez un trou pour le déplacer, ou glissez sur le papier vide pour en ajouter un.", nl: "Gouden gaten liggen op het karton. Sleep een gat om het te verplaatsen, of sleep op leeg papier om er een toe te voegen.", de: "Goldene Löcher liegen auf dem Karton. Ziehen Sie ein Loch, um es zu verschieben, oder ziehen Sie auf leeres Papier, um eines hinzuzufügen." }
+    recog_edit: { en: "Edit holes", fr: "Éditer les trous", nl: "Gaten bewerken", de: "Löcher bearbeiten" }
+    recog_holes_in_book: { en: "{n} holes in the book", fr: "{n} trous dans le livre", nl: "{n} gaten in het boek", de: "{n} Löcher im Buch" }
+    recog_save: { en: "Save book", fr: "Enregistrer le livre", nl: "Boek opslaan", de: "Buch speichern" }
+    recog_nothing_undo: { en: "Nothing to undo.", fr: "Rien à annuler.", nl: "Niets om ongedaan te maken.", de: "Nichts rückgängig zu machen." }
+    recog_train: { en: "Train", fr: "Apprendre", nl: "Trainen", de: "Trainieren" }
+    recog_train_hint: { en: "Fits the network on the labels anywhere on the strip, then reads the whole strip.", fr: "Ajuste le réseau sur les étiquettes de toute la bande, puis lit toute la bande.", nl: "Past het netwerk op de labels van de hele strook, en leest daarna de hele strook.", de: "Passt das Netz an die Markierungen der ganzen Streifen an und liest dann den ganzen Streifen." }
+    recog_need_labels: { en: "Paint a hole label and a paper label first.", fr: "Peignez d'abord une étiquette de trou et une étiquette de papier.", nl: "Schilder eerst een gatlabel en een papierlabel.", de: "Malen Sie zuerst eine Loch- und eine Papiermarkierung." }
+    recog_epochs: { en: "Epochs", fr: "Époques", nl: "Epochs", de: "Epochen" }
+    recog_rate: { en: "Learning rate", fr: "Taux d'apprentissage", nl: "Leersnelheid", de: "Lernrate" }
+    recog_train_read: { en: "Train and read", fr: "Apprendre et lire", nl: "Trainen en lezen", de: "Trainieren und lesen" }
+    recog_stop: { en: "Stop", fr: "Arrêter", nl: "Stoppen", de: "Stopp" }
+    recog_nothing_running: { en: "Nothing is running.", fr: "Rien n'est en cours.", nl: "Er loopt niets.", de: "Es läuft nichts." }
+    recog_result: { en: "Result", fr: "Résultat", nl: "Resultaat", de: "Ergebnis" }
+    recog_result_hint: { en: "Pixels are the network above the decision. Tracks average those pixels on the scale. Holes are the runs kept from the tracks.", fr: "Les pixels sont le réseau au-dessus de la décision. Les pistes font la moyenne de ces pixels sur la gamme. Les trous sont les suites gardées sur les pistes.", nl: "Pixels zijn het netwerk boven de beslissing. Sporen middelen die pixels op de schaal. Gaten zijn de reeksen die van de sporen blijven.", de: "Pixel sind das Netz über der Entscheidung. Spuren mitteln diese Pixel auf der Skala. Löcher sind die Läufe, die von den Spuren bleiben." }
+    recog_layer_pixels: { en: "Pixels", fr: "Pixels", nl: "Pixels", de: "Pixel" }
+    recog_layer_tracks: { en: "Tracks", fr: "Pistes", nl: "Sporen", de: "Spuren" }
+    recog_layer_holes: { en: "Holes", fr: "Trous", nl: "Gaten", de: "Löcher" }
+    recog_pixels_hover: { en: "Pixels the network puts above the decision. A wash here means the labels are not enough.", fr: "Pixels que le réseau place au-dessus de la décision. Un voile ici veut dire que les étiquettes ne suffisent pas.", nl: "Pixels die het netwerk boven de beslissing zet. Een waas hier betekent dat de labels niet volstaan.", de: "Pixel, die das Netz über die Entscheidung setzt. Ein Schleier hier heißt, dass die Markierungen nicht reichen." }
+    recog_tracks_hover: { en: "Where the scale's track average is above the decision. This is the pixel-to-hole step.", fr: "Là où la moyenne de la piste, selon la gamme, dépasse la décision. C'est le passage du pixel au trou.", nl: "Waar het spoorgemiddelde van de schaal boven de beslissing ligt. Dit is de stap van pixel naar gat.", de: "Wo der Spurmittelwert der Skala über der Entscheidung liegt. Das ist der Schritt vom Pixel zum Loch." }
+    recog_holes_hover: { en: "The holes the reader kept, after the minimum length.", fr: "Les trous que le lecteur a gardés, après la longueur minimale.", nl: "De gaten die de lezer hield, na de minimale lengte.", de: "Die Löcher, die der Leser behielt, nach der Mindestlänge." }
+    recog_pixels_above: { en: "{n} pixels above the decision", fr: "{n} pixels au-dessus de la décision", nl: "{n} pixels boven de beslissing", de: "{n} Pixel über der Entscheidung" }
+    recog_tracks_above: { en: "{n} track columns above the decision", fr: "{n} colonnes de piste au-dessus de la décision", nl: "{n} spoorkolommen boven de beslissing", de: "{n} Spurspalten über der Entscheidung" }
+    recog_decision: { en: "Decision (0–255)", fr: "Décision (0–255)", nl: "Beslissing (0–255)", de: "Entscheidung (0–255)" }
+    recog_minimum: { en: "Minimum (mm)", fr: "Minimum (mm)", nl: "Minimum (mm)", de: "Minimum (mm)" }
+    recog_no_column: { en: "No column reached the decision. Lower the decision.", fr: "Aucune colonne n'a atteint la décision. Abaissez la décision.", nl: "Geen kolom haalde de beslissing. Verlaag de beslissing.", de: "Keine Spalte erreichte die Entscheidung. Senken Sie die Entscheidung." }
+    recog_train_prompt: { en: "Train to read the strip and score it.", fr: "Apprenez pour lire la bande et la noter.", nl: "Train om de strook te lezen en te scoren.", de: "Trainieren Sie, um den Streifen zu lesen und zu bewerten." }
+    recog_stale: { en: "Labels changed. Train again to refresh this score.", fr: "Les étiquettes ont changé. Apprenez à nouveau pour rafraîchir cette note.", nl: "Labels zijn veranderd. Train opnieuw om deze score te vernieuwen.", de: "Markierungen haben sich geändert. Trainieren Sie erneut, um diese Wertung zu erneuern." }
+    recog_precision: { en: "Precision", fr: "Précision", nl: "Precisie", de: "Genauigkeit" }
+    recog_recall: { en: "Recall", fr: "Rappel", nl: "Terugroep", de: "Trefferquote" }
+    recog_matched: { en: "Matched", fr: "Appariés", nl: "Overeenkomend", de: "Getroffen" }
+    recog_median: { en: "Median length error", fr: "Erreur médiane de longueur", nl: "Mediane lengtefout", de: "Medianer Längenfehler" }
+    recog_found_kept: { en: "Found {found}, kept {kept}", fr: "Trouvés {found}, gardés {kept}", nl: "Gevonden {found}, gehouden {kept}", de: "Gefunden {found}, behalten {kept}" }
+    recog_loss: { en: "Loss {start} → {end}", fr: "Perte {start} → {end}", nl: "Verlies {start} → {end}", de: "Verlust {start} → {end}" }
+    recog_fit_pixels: { en: "Fit on {holes} hole and {paper} paper pixels.", fr: "Ajusté sur {holes} pixels de trou et {paper} pixels de papier.", nl: "Gepast op {holes} gatpixels en {paper} papierpixels.", de: "Angepasst an {holes} Lochpixel und {paper} Papierpixel." }
+    recog_score_all: { en: "Score all cartons", fr: "Noter tous les cartons", nl: "Alle kartons scoren", de: "Alle Kartons bewerten" }
+    recog_set_name: { en: "2021-04 numerisations", fr: "2021-04 numérisations", nl: "2021-04 numerisations", de: "2021-04 Numerisationen" }
+    recog_loaded: { en: "Loaded one strip, {tiles} tiles joined. Pan to move, then paint a hole and some paper.", fr: "Une bande chargée, {tiles} tuiles jointes. Déplacez la vue, puis peignez un trou et du papier.", nl: "Eén strook geladen, {tiles} tegels samengevoegd. Schuif de weergave, en schilder dan een gat en wat papier.", de: "Ein Streifen geladen, {tiles} Kacheln verbunden. Verschieben Sie die Ansicht, dann malen Sie ein Loch und etwas Papier." }
+    recog_diverged: { en: "The fit diverged. Lower the learning rate and train again.", fr: "L'ajustement a divergé. Abaissez le taux et apprenez à nouveau.", nl: "De passing liep uiteen. Verlaag de leersnelheid en train opnieuw.", de: "Die Anpassung lief auseinander. Senken Sie die Lernrate und trainieren Sie erneut." }
+    recog_epoch: { en: "Epoch {done} of {target}, loss {loss}", fr: "Époque {done} sur {target}, perte {loss}", nl: "Epoch {done} van {target}, verlies {loss}", de: "Epoche {done} von {target}, Verlust {loss}" }
+    recog_reading: { en: "Reading the strip…", fr: "Lecture de la bande…", nl: "Strook wordt gelezen…", de: "Streifen wird gelesen…" }
+    recog_scored: { en: "Scored {n} cartons.", fr: "{n} cartons notés.", nl: "{n} kartons gescoord.", de: "{n} Kartons bewertet." }
+    recog_scoring: { en: "Scoring {name}, {n} of {total}.", fr: "Notation de {name}, {n} sur {total}.", nl: "Scoren van {name}, {n} van {total}.", de: "Bewerten von {name}, {n} von {total}." }
+    recog_training: { en: "Training…", fr: "Apprentissage…", nl: "Trainen…", de: "Training…" }
+    recog_not_started: { en: "Training did not start.", fr: "L'apprentissage n'a pas commencé.", nl: "Het trainen is niet begonnen.", de: "Das Training hat nicht begonnen." }
+    recog_stopped_early: { en: "Training stopped before the first epoch.", fr: "Apprentissage arrêté avant la première époque.", nl: "Training gestopt vóór de eerste epoch.", de: "Training vor der ersten Epoche gestoppt." }
+    recog_stopped_read: { en: "Training stopped. Reading the strip…", fr: "Apprentissage arrêté. Lecture de la bande…", nl: "Training gestopt. Strook wordt gelezen…", de: "Training gestoppt. Streifen wird gelesen…" }
+    recog_scoring_stopped: { en: "Scoring stopped.", fr: "Notation arrêtée.", nl: "Scoren gestopt.", de: "Bewertung gestoppt." }
+    recog_not_read: { en: "The strip could not be read.", fr: "La bande n'a pas pu être lue.", nl: "De strook kon niet worden gelezen.", de: "Der Streifen konnte nicht gelesen werden." }
+    recog_opened_fail: { en: "Opened {name}. The strip could not be read.", fr: "{name} ouvert. La bande n'a pas pu être lue.", nl: "{name} geopend. De strook kon niet worden gelezen.", de: "{name} geöffnet. Der Streifen konnte nicht gelesen werden." }
+    recog_opened: { en: "Opened {name}. Paint a hole and some paper, then train.", fr: "{name} ouvert. Peignez un trou et du papier, puis apprenez.", nl: "{name} geopend. Schilder een gat en wat papier, en train dan.", de: "{name} geöffnet. Malen Sie ein Loch und etwas Papier, dann trainieren Sie." }
+    recog_could_not_open: { en: "Could not open {name}.", fr: "Impossible d'ouvrir {name}.", nl: "Kan {name} niet openen.", de: "{name} konnte nicht geöffnet werden." }
+    recog_scale_line: { en: "Scale {name} · {n} tracks · {view} view.", fr: "Gamme {name} · {n} pistes · vue {view}.", nl: "Schaal {name} · {n} sporen · weergave {view}.", de: "Skala {name} · {n} Spuren · Ansicht {view}." }
+    recog_view_inverted: { en: "inverted", fr: "inversée", nl: "omgekeerd", de: "umgekehrt" }
+    recog_view_upright: { en: "upright", fr: "droite", nl: "rechtop", de: "aufrecht" }
+    recog_open_scale: { en: "Open scale", fr: "Ouvrir une gamme", nl: "Schaal openen", de: "Skala öffnen" }
+    recog_scale_failed: { en: "The scale could not be opened.", fr: "La gamme n'a pas pu être ouverte.", nl: "De schaal kon niet worden geopend.", de: "Die Skala konnte nicht geöffnet werden." }
+    recog_save_title: { en: "Save book", fr: "Enregistrer le livre", nl: "Boek opslaan", de: "Buch speichern" }
+    recog_saved: { en: "Saved {n} holes to {path}.", fr: "{n} trous enregistrés dans {path}.", nl: "{n} gaten opgeslagen in {path}.", de: "{n} Löcher gespeichert in {path}." }
+    recog_save_failed: { en: "The book could not be saved.", fr: "Le livre n'a pas pu être enregistré.", nl: "Het boek kon niet worden opgeslagen.", de: "Das Buch konnte nicht gespeichert werden." }
+    recog_removed: { en: "Removed one hole. {n} remain.", fr: "Un trou retiré. Il en reste {n}.", nl: "Eén gat verwijderd. {n} blijven over.", de: "Ein Loch entfernt. {n} bleiben." }
+    recog_read: { en: "Read {n} holes.", fr: "{n} trous lus.", nl: "{n} gaten gelezen.", de: "{n} Löcher gelesen." }
+    recog_read_f1: { en: "Read {n} holes. F1 {f1}.", fr: "{n} trous lus. F1 {f1}.", nl: "{n} gaten gelezen. F1 {f1}.", de: "{n} Löcher gelesen. F1 {f1}." }
+    recog_stamped: { en: "Stamped {n} hole pixels from the truth book.", fr: "{n} pixels de trou tamponnés depuis le livre de référence.", nl: "{n} gatpixels gestempeld uit het waarheidsboek.", de: "{n} Lochpixel aus dem Referenzbuch gestempelt." }
+    recog_marked: { en: "Marked {n} unmarked track pixels as paper.", fr: "{n} pixels de piste non marqués marqués comme papier.", nl: "{n} ongemarkeerde spoorpixels als papier gemarkeerd.", de: "{n} unmarkierte Spurpixel als Papier markiert." }
+    recog_cleared: { en: "Labels cleared. Paint a hole and some paper, then train.", fr: "Étiquettes effacées. Peignez un trou et du papier, puis apprenez.", nl: "Labels gewist. Schilder een gat en wat papier, en train dan.", de: "Markierungen gelöscht. Malen Sie ein Loch und etwas Papier, dann trainieren Sie." }
+    recog_not_track: { en: "That row is not on a track.", fr: "Cette ligne n'est pas sur une piste.", nl: "Die rij ligt niet op een spoor.", de: "Diese Zeile liegt nicht auf einer Spur." }
+    recog_moved: { en: "Moved a hole. {n} in the book.", fr: "Trou déplacé. {n} dans le livre.", nl: "Gat verplaatst. {n} in het boek.", de: "Loch verschoben. {n} im Buch." }
+    recog_added: { en: "Added a hole. {n} in the book.", fr: "Trou ajouté. {n} dans le livre.", nl: "Gat toegevoegd. {n} in het boek.", de: "Loch hinzugefügt. {n} im Buch." }
+    recog_f1: { en: "F1  {value}", fr: "F1  {value}", nl: "F1  {value}", de: "F1  {value}" }
+    recog_tracks: { en: "{name} · {n} tracks", fr: "{name} · {n} pistes", nl: "{name} · {n} sporen", de: "{name} · {n} Spuren" }
+    recog_carton_line: { en: "{name} · {scale} · {n} tracks", fr: "{name} · {scale} · {n} pistes", nl: "{name} · {scale} · {n} sporen", de: "{name} · {scale} · {n} Spuren" }
+    recog_of: { en: "{matched} of {truth}", fr: "{matched} sur {truth}", nl: "{matched} van {truth}", de: "{matched} von {truth}" }
+    recog_score_line: { en: "{f1}   {matched} of {truth}", fr: "{f1}   {matched} sur {truth}", nl: "{f1}   {matched} van {truth}", de: "{f1}   {matched} von {truth}" }
+    recog_set_f1: { en: "Set F1  {value}", fr: "F1 de l'ensemble  {value}", nl: "Set-F1  {value}", de: "Satz-F1  {value}" }
 }
 
 #[cfg(test)]

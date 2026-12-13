@@ -285,6 +285,8 @@ struct StudioApp {
     discard_instrument_edits: bool,
     #[cfg(not(target_arch = "wasm32"))]
     model_tools: crate::model_tool::ModelTools,
+    #[cfg(not(target_arch = "wasm32"))]
+    recognition: Option<crate::recognition::TrainerApp>,
     status: String,
     #[cfg(target_arch = "wasm32")]
     files: crate::files::Port,
@@ -345,6 +347,8 @@ impl StudioApp {
             discard_instrument_edits: false,
             #[cfg(not(target_arch = "wasm32"))]
             model_tools: crate::model_tool::ModelTools::new(),
+            #[cfg(not(target_arch = "wasm32"))]
+            recognition: None,
             status: if cfg!(target_arch = "wasm32") {
                 crate::i18n::t().welcome_web.into()
             } else {
@@ -612,6 +616,12 @@ impl StudioApp {
                             .clicked()
                         {
                             self.model_tools.open_editor();
+                        }
+                        #[cfg(not(target_arch = "wasm32"))]
+                        if editor_ui::command_button(ui, icons::BOOK, text.tools_recognition)
+                            .clicked()
+                        {
+                            self.open_recognition();
                         }
                     });
                     egui::menu::MenuButton::new(text.menu_view)
@@ -1658,10 +1668,46 @@ impl StudioApp {
         self.model_tools
             .sync(self.scales.clone(), instruments, active);
         self.model_tools.show(ctx, crate::i18n::language().code());
+
         let opened = self.model_tools.take_opened();
         for (book, instrument) in opened {
             let prefix = crate::i18n::fill(crate::i18n::t().opened_book, &[("name", &instrument)]);
             self.open_generated_book(book, instrument, prefix);
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn open_recognition(&mut self) {
+        if self.recognition.is_some() {
+            return;
+        }
+        match crate::recognition::TrainerApp::open(crate::recognition::Launch::numerisations()) {
+            Ok(app) => self.recognition = Some(app),
+            Err(err) => self.status = format!("{err:#}"),
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn recognition_window(&mut self, ctx: &egui::Context) {
+        if self.recognition.is_none() {
+            return;
+        }
+        let mut open = true;
+        let title = self
+            .recognition
+            .as_ref()
+            .map(|app| app.title())
+            .unwrap_or_default();
+        egui::Window::new(title)
+            .default_size([1100.0, 760.0])
+            .open(&mut open)
+            .show(ctx, |ui| {
+                if let Some(app) = &mut self.recognition {
+                    app.show(ui);
+                }
+            });
+        if !open {
+            self.recognition = None;
         }
     }
 
@@ -3140,6 +3186,8 @@ impl eframe::App for StudioApp {
         self.instrument_editor_window(&ctx);
         #[cfg(not(target_arch = "wasm32"))]
         self.model_editor_windows(&ctx);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.recognition_window(&ctx);
         self.shortcuts(&ctx);
         self.run_pending(&ctx);
         self.poll_files();
