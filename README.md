@@ -51,6 +51,31 @@ A contribution that makes this first visit work — a book, an instrument, and s
 
 Languages, preferences, and the command-line tool `aprint` (check, play, export) are in this build.
 
+## Compared with the original studio
+
+The original is APrint Studio **2022.12.1384**, the Java application. This rewrite keeps the same books and the same instrument bundles. The matrix is that application against this repository today.
+
+| | Original studio | This rewrite |
+|---|---|---|
+| Books | New book, open, save, save as 2010, several books at once | The same |
+| Editing | Create, cut, select, copy, paste, delete, space, scale, undo, redo | The same, and merge overlaps. Transpose is a command on the book; the original does that through MIDI import and a convert script |
+| Markers | Named markers, and a list that moves or copies a span | Ahead |
+| View | Pan, zoom, zoom to a rectangle, fit, time ruler, pipe-stop colors, pitch colors, measure | Pan, zoom, zoom to a rectangle, fit, ruler, pipe-stop colors, pitch colors. Measure is ahead |
+| Hearing | Play, a speed slider, stop, rewind, and a MIDI port | Play, stop, rewind, and play-at-time. The speed slider and a MIDI port are ahead |
+| Exchange | MIDI and KAR import. Export WAV, MIDI, Ogg, and a movie | MIDI import. `aprint` exports WAV and MIDI. Ogg and movie are ahead |
+| Checks | Short holes and short gaps. Overlaps come out of a MIDI import | Short holes, short gaps, and overlaps on the open book |
+| Instruments | Bundles, a scale editor, an instrument editor, warehouse copies, a name filter | A folder of bundles and the instrument editor (scale, picture, sounds, drums, scripts). The warehouse is ahead |
+| Scripts | A Groovy console and the shipped book commands | Lua on the open book, and the same engine in a model-editor box. The [scripting guide](https://barrelorgandiscovery.github.io/aprintproject-rust/) is the reference |
+| Model editor | A graph from MIDI or a book to holes | The same idea, in this build |
+| Recognition | Disk unwrap, book-edge straightening, recognition on the open book, a scan wizard | A trainer on a carton picture, and Book image from a video. The wizards are ahead |
+| Machines | Punch plan, laser, G-code, CAD, and PerfoCommander | Ahead |
+| Print | Preview and print | Ahead |
+| Search | Search the library and open a result | Ahead |
+| Agent | A local server, only when the process is started with it on | Ahead |
+| Help | Help, About, a defect report, a label translator | About. Help, reports, and the translator are ahead |
+| Languages | English, French, German, Italian, Spanish | English, French, Dutch, German |
+| Browser | A desktop application | A WebAssembly book window. A hosted first session, with an instrument and sound and nothing to install, is ahead |
+
 ## Programs
 
 | Program | What it is |
