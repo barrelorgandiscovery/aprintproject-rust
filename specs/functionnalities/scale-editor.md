@@ -21,7 +21,7 @@ The blocks, from top to bottom:
 3. **Hole checks.** Minimum hole length and minimum gap. Each one is off until the user turns it on. The book window reports holes that break a limit that is on ([F-04](objects.md)).
 4. **Pipe stops.** One block per group. The group has a name, then its stops. A stop has a name and a **Register** mark. That mark is the register-controlled stop in [Objects and files](objects.md). **Add stop** adds a stop to that group. **Remove group** sits under the stops. **Add pipe-stop group** sits after every group and stays disabled until the new name is not blank.
 5. **Tracks.** **Insert empty track** and **Remove track**, then the list, then the selected track. **Add several notes** is its own block under the list.
-6. **More about this scale.** Closed until the user opens it. Contact, state, rendering name, inverted view, and the free properties. The book window does not need these to draw the strip. **Add property** stays disabled until the new name is not blank.
+6. **More about this scale.** Closed until the user opens it. Contact, state, rendering name, inverted view, and the free properties. The book window uses the inverted-view flag to place the reference edge at the start of the strip: on puts that edge at the bottom, off leaves it at the top. It does not need the contact, the state, the rendering name, or the free properties to draw the strip. **Add property** stays disabled until the new name is not blank.
 
 An empty list says what to do next. No groups yet points at **Add pipe-stop group**. A group with no stops says so. No selected track asks for a row in the list.
 

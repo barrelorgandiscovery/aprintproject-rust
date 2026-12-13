@@ -188,6 +188,9 @@ catalog! {
     tools_model_editor: { en: "Model Editor", fr: "Éditeur de modèle", nl: "Modelbewerker", de: "Modelleditor" }
     tools_recognition: { en: "Recognition", fr: "Reconnaissance", nl: "Herkenning", de: "Erkennung" }
     view_fit: { en: "Fit", fr: "Ajuster", nl: "Passend", de: "Einpassen" }
+    view_reference_edge: { en: "Reference edge", fr: "Talon", nl: "Referentierand", de: "Referenzkante" }
+    view_reference_edge_hover: { en: "Shows the reference edge at the start of the book, on the bottom when the scale is inverted.", fr: "Montre le talon au début du livre, en bas quand la gamme est inversée.", nl: "Toont de referentierand aan het begin van het boek, onderaan als de schaal omgekeerd is.", de: "Zeigt die Referenzkante am Anfang des Buchs, unten wenn die Skala umgekehrt ist." }
+    reference_mark: { en: "Reference", fr: "Talon", nl: "Referentie", de: "Referenz" }
     view_color_stop: { en: "Color by pipe stop", fr: "Couleur par jeu", nl: "Kleur per register", de: "Farbe nach Register" }
     view_color_pitch: { en: "Color by pitch", fr: "Couleur par hauteur", nl: "Kleur per toonhoogte", de: "Farbe nach Tonhöhe" }
 
@@ -507,7 +510,7 @@ catalog! {
     length: { en: "Length", fr: "Longueur", nl: "Lengte", de: "Länge" }
     length_hint: { en: "How long the hole stays open, in millimetres.", fr: "Durée d'ouverture du trou, en millimètres.", nl: "Hoe lang het gat open blijft, in millimeters.", de: "Wie lange das Loch offen bleibt, in Millimetern." }
     more_about: { en: "More about this scale", fr: "Plus sur cette gamme", nl: "Meer over deze schaal", de: "Mehr zu dieser Skala" }
-    more_about_hint: { en: "Contact, progress, and extra properties. The book window does not need these.", fr: "Contact, avancement et propriétés supplémentaires. La fenêtre du livre n'en a pas besoin.", nl: "Contact, voortgang en extra eigenschappen. Het boekvenster heeft deze niet nodig.", de: "Kontakt, Fortschritt und weitere Eigenschaften. Das Buchfenster braucht sie nicht." }
+    more_about_hint: { en: "Contact, progress, and extra properties. Inverted view places the reference edge on the book.", fr: "Contact, avancement et propriétés supplémentaires. La vue inversée place le talon sur le livre.", nl: "Contact, voortgang en extra eigenschappen. De omgekeerde weergave plaatst de referentierand op het boek.", de: "Kontakt, Fortschritt und weitere Eigenschaften. Die umgekehrte Ansicht setzt die Referenzkante auf das Buch." }
     contact: { en: "Contact", fr: "Contact", nl: "Contact", de: "Kontakt" }
     contact_hover: { en: "Who to reach about this scale.", fr: "Qui contacter au sujet de cette gamme.", nl: "Wie te bereiken over deze schaal.", de: "Wen man zu dieser Skala erreichen kann." }
     state: { en: "State", fr: "État", nl: "Status", de: "Status" }
@@ -518,7 +521,7 @@ catalog! {
     rendering: { en: "Rendering", fr: "Rendu", nl: "Weergave", de: "Darstellung" }
     rendering_hover: { en: "Name of a rendering stored with the scale.", fr: "Nom d'un rendu stocké avec la gamme.", nl: "Naam van een weergave die bij de schaal hoort.", de: "Name einer mit der Skala gespeicherten Darstellung." }
     inverted_view: { en: "Inverted view", fr: "Vue inversée", nl: "Omgekeerde weergave", de: "Umgekehrte Ansicht" }
-    inverted_hover: { en: "Track 0 is drawn at the other edge of the screen.", fr: "La piste 0 est dessinée sur l'autre bord de l'écran.", nl: "Spoor 0 wordt aan de andere rand van het scherm getekend.", de: "Spur 0 wird am anderen Bildschirmrand gezeichnet." }
+    inverted_hover: { en: "Puts the reference edge at the bottom of the book. Off, that edge stays at the top.", fr: "Place le talon en bas du livre. Sinon, ce bord reste en haut.", nl: "Zet de referentierand onderaan het boek. Uit blijft die rand bovenaan.", de: "Setzt die Referenzkante an den unteren Rand des Buchs. Aus bleibt diese Kante oben." }
     extra_properties: { en: "Extra properties", fr: "Propriétés supplémentaires", nl: "Extra eigenschappen", de: "Weitere Eigenschaften" }
     extra_properties_hint: { en: "Kept with the scale when you save.", fr: "Conservées avec la gamme quand vous enregistrez.", nl: "Blijven bij de schaal als u opslaat.", de: "Bleiben bei der Skala, wenn Sie speichern." }
     remove: { en: "Remove", fr: "Retirer", nl: "Verwijderen", de: "Entfernen" }
@@ -636,6 +639,11 @@ catalog! {
     recog_picture_hint: { en: "The tiles are one strip. Pan and zoom from the toolbar, then drag to paint.", fr: "Les tuiles forment une bande. Déplacez et zoomez depuis la barre, puis glissez pour peindre.", nl: "De tegels vormen één strook. Schuif en zoom via de werkbalk, en sleep dan om te schilderen.", de: "Die Kacheln sind ein Streifen. Verschieben und zoomen Sie über die Leiste, dann ziehen Sie zum Malen." }
     recog_carton: { en: "Carton", fr: "Carton", nl: "Karton", de: "Karton" }
     recog_joined: { en: "{tiles} tiles joined, {width}×{height} px", fr: "{tiles} tuiles jointes, {width}×{height} px", nl: "{tiles} tegels samengevoegd, {width}×{height} px", de: "{tiles} Kacheln verbunden, {width}×{height} px" }
+    recog_end_to_start: { en: "Scanned from the end", fr: "Numérisé depuis la fin", nl: "Vanaf het einde gescand", de: "Vom Ende numerisiert" }
+    recog_end_to_start_hover: { en: "Puts the start of the carton on the left when the scan runs from the end back to the start.", fr: "Place le début du carton à gauche quand la numérisation va de la fin vers le début.", nl: "Zet het begin van het karton links als de scan van het einde naar het begin loopt.", de: "Setzt den Anfang des Kartons nach links, wenn die Aufnahme vom Ende zum Anfang läuft." }
+    recog_turned_end: { en: "The strip runs from the end back to the start. The beginning is on the left.", fr: "La bande va de la fin vers le début. Le début est à gauche.", nl: "De strook loopt van het einde naar het begin. Het begin staat links.", de: "Der Streifen läuft vom Ende zum Anfang. Der Anfang ist links." }
+    recog_turned_file: { en: "The strip runs as it was scanned. The first tile is on the left.", fr: "La bande suit le fichier. La première tuile est à gauche.", nl: "De strook volgt het bestand. De eerste tegel staat links.", de: "Der Streifen folgt der Datei. Die erste Kachel ist links." }
+    recog_turn_failed: { en: "The strip could not be turned.", fr: "La bande n'a pas pu être retournée.", nl: "De strook kon niet worden omgedraaid.", de: "Der Streifen konnte nicht gewendet werden." }
     recog_truth_holes: { en: "{n} truth holes on this strip", fr: "{n} trous de référence sur cette bande", nl: "{n} waarheidsgaten op deze strook", de: "{n} Referenzlöcher auf diesem Streifen" }
     recog_no_truth: { en: "No truth book was loaded.", fr: "Aucun livre de référence n'a été chargé.", nl: "Er is geen waarheidsboek geladen.", de: "Es wurde kein Referenzbuch geladen." }
     recog_labels: { en: "Labels", fr: "Étiquettes", nl: "Labels", de: "Markierungen" }
@@ -662,9 +670,24 @@ catalog! {
     recog_edit: { en: "Edit holes", fr: "Éditer les trous", nl: "Gaten bewerken", de: "Löcher bearbeiten" }
     recog_holes_in_book: { en: "{n} holes in the book", fr: "{n} trous dans le livre", nl: "{n} gaten in het boek", de: "{n} Löcher im Buch" }
     recog_save: { en: "Save book", fr: "Enregistrer le livre", nl: "Boek opslaan", de: "Buch speichern" }
+    recog_open_studio: { en: "Open in the book window", fr: "Ouvrir dans la fenêtre du livre", nl: "Openen in het boekvenster", de: "Im Buchfenster öffnen" }
+    recog_open_studio_hover: { en: "Opens this book in the main window, with the usual tools.", fr: "Ouvre ce livre dans la fenêtre principale, avec les outils habituels.", nl: "Opent dit boek in het hoofdvenster, met de gewone gereedschappen.", de: "Öffnet dieses Buch im Hauptfenster, mit den üblichen Werkzeugen." }
+    recog_open_studio_empty: { en: "The book has no holes yet.", fr: "Le livre n'a pas encore de trou.", nl: "Het boek heeft nog geen gaten.", de: "Das Buch hat noch keine Löcher." }
+    recog_opened_here: { en: "Opened {name} in the book window.", fr: "Ouvert dans la fenêtre du livre : {name}.", nl: "Geopend in het boekvenster: {name}.", de: "Im Buchfenster geöffnet: {name}." }
+    recog_in_studio: { en: "Opened {name} from recognition.", fr: "Ouvert depuis la reconnaissance : {name}.", nl: "Geopend vanuit de herkenning: {name}.", de: "Aus der Erkennung geöffnet: {name}." }
     recog_nothing_undo: { en: "Nothing to undo.", fr: "Rien à annuler.", nl: "Niets om ongedaan te maken.", de: "Nichts rückgängig zu machen." }
     recog_train: { en: "Train", fr: "Apprendre", nl: "Trainen", de: "Trainieren" }
-    recog_train_hint: { en: "Each pixel is a 5 by 5 window. The fit uses the labels anywhere on the strip, then reads the whole strip.", fr: "Chaque pixel est une fenêtre de 5 par 5. L'ajustement utilise les étiquettes de toute la bande, puis lit toute la bande.", nl: "Elke pixel is een venster van 5 bij 5. De passing gebruikt de labels van de hele strook, en leest daarna de hele strook.", de: "Jedes Pixel ist ein Fenster von 5 mal 5. Die Anpassung nutzt die Markierungen des ganzen Streifens und liest dann den ganzen Streifen." }
+    recog_train_hint: { en: "5×5 contrast is the default: a faint hole is wider than one pixel, and the useful signal is the change across the window. A patch gives every grey sample. The fit uses the labels anywhere on the strip, then reads the whole strip.", fr: "Le contraste 5×5 est le choix par défaut : un trou pâle est plus large qu'un pixel, et le signal utile est le changement dans la fenêtre. Une fenêtre donne chaque niveau de gris. L'ajustement utilise les étiquettes de toute la bande, puis lit toute la bande.", nl: "5×5 contrast is de standaard: een vaag gat is breder dan één pixel, en het bruikbare signaal is de verandering in het venster. Een veld geeft elk grijs monster. De passing gebruikt de labels van de hele strook, en leest daarna de hele strook.", de: "5×5 Kontrast ist die Vorgabe: ein blasses Loch ist breiter als ein Pixel, und das nützliche Signal ist die Änderung im Fenster. Ein Ausschnitt gibt jeden Grauwert. Die Anpassung nutzt die Markierungen des ganzen Streifens und liest dann den ganzen Streifen." }
+    recog_model: { en: "Model", fr: "Modèle", nl: "Model", de: "Modell" }
+    recog_model_contrast5: { en: "5×5 contrast", fr: "Contraste 5×5", nl: "5×5 contrast", de: "5×5 Kontrast" }
+    recog_model_contrast3: { en: "3×3 contrast", fr: "Contraste 3×3", nl: "3×3 contrast", de: "3×3 Kontrast" }
+    recog_model_patch5: { en: "5×5 patch", fr: "Fenêtre 5×5", nl: "5×5 veld", de: "5×5 Ausschnitt" }
+    recog_model_patch3: { en: "3×3 patch", fr: "Fenêtre 3×3", nl: "3×3 veld", de: "3×3 Ausschnitt" }
+    recog_model_contrast5_hover: { en: "Centre, the inner mean, the window mean, and the change across five pixels.", fr: "Centre, moyenne intérieure, moyenne de la fenêtre, et le changement sur cinq pixels.", nl: "Midden, het binnenste gemiddelde, het venstergemiddelde, en de verandering over vijf pixels.", de: "Mitte, innerer Mittelwert, Fenstermittelwert und die Änderung über fünf Pixel." }
+    recog_model_contrast3_hover: { en: "Centre, the mean, and the change across three pixels.", fr: "Centre, moyenne, et le changement sur trois pixels.", nl: "Midden, het gemiddelde, en de verandering over drie pixels.", de: "Mitte, Mittelwert und die Änderung über drei Pixel." }
+    recog_model_patch5_hover: { en: "The twenty-five grey samples around the pixel.", fr: "Les vingt-cinq niveaux de gris autour du pixel.", nl: "De vijfentwintig grijswaarden rond de pixel.", de: "Die fünfundzwanzig Grauwerte um das Pixel." }
+    recog_model_patch3_hover: { en: "The nine grey samples around the pixel.", fr: "Les neuf niveaux de gris autour du pixel.", nl: "De negen grijswaarden rond de pixel.", de: "Die neun Grauwerte um das Pixel." }
+    recog_model_changed: { en: "The model changed. Train and read to use it.", fr: "Le modèle a changé. Apprenez et lisez pour l'utiliser.", nl: "Het model is veranderd. Train en lees om het te gebruiken.", de: "Das Modell hat sich geändert. Trainieren und lesen Sie, um es zu verwenden." }
     recog_need_labels: { en: "Paint a hole label and a paper label first.", fr: "Peignez d'abord une étiquette de trou et une étiquette de papier.", nl: "Schilder eerst een gatlabel en een papierlabel.", de: "Malen Sie zuerst eine Loch- und eine Papiermarkierung." }
     recog_epochs: { en: "Epochs", fr: "Époques", nl: "Epochs", de: "Epochen" }
     recog_rate: { en: "Learning rate", fr: "Taux d'apprentissage", nl: "Leersnelheid", de: "Lernrate" }

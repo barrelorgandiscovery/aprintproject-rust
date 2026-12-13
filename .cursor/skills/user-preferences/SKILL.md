@@ -37,6 +37,8 @@ A single JSON object:
 
 `aprint.chrome_labels` is command labels, then tool labels, each `1` or `0`. `ChromeLabels::parse` is the reader. A missing or unreadable value keeps both labels visible.
 
+`reference_edge` is whether the book draws the reference edge at the start of the strip. A missing or unreadable value keeps the mark shown.
+
 ## Rules
 
 - Read a known key with its own function. A missing key or a value of the wrong shape returns that setting's default. Leave the stored value as it is until a setter replaces it.

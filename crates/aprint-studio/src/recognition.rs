@@ -14,10 +14,10 @@ use aprint_kernel::{
 use aprint_recognize::{
     carton_index, contributions_root, fill_unmarked_tracks, hole_at_pixel, hole_bounds,
     holes_on_strip, label_counts, load_book_file, load_scale, load_strip, paint_disk, paint_line,
-    preset_paths, read_mask, read_scale_path, resolve_under, save_book, scales_in_folder,
-    score_holes, set_view_inverted, stamp_truth_holes, test_cartons, track_at_row, uniform_scale,
-    us_per_px, PixelModel, Recognition, Score, StoredScale, StripImage, TrainConfig, Trainer,
-    LABEL_HOLE, LABEL_NONE, LABEL_PAPER,
+    preset_paths, read_mask, read_scale_path, reflect_time, resolve_under, reverse_along_time,
+    reverse_pixels, save_book, scales_in_folder, score_holes, set_view_inverted, stamp_truth_holes,
+    test_cartons, track_at_row, uniform_scale, us_per_px, HoleModel, HoleTrainer, ModelChoice,
+    Recognition, Score, StoredScale, StripImage, TrainConfig, LABEL_HOLE, LABEL_NONE, LABEL_PAPER,
 };
 use eframe::egui;
 
@@ -36,6 +36,26 @@ const TRACK_BOUND_LIGHT: egui::Color32 = egui::Color32::from_rgb(255, 255, 255);
 const TRACK_BOUND_DARK: egui::Color32 = egui::Color32::from_rgb(20, 20, 20);
 /// Outline of a hole the reader kept.
 const READ_INK: egui::Color32 = egui::Color32::from_rgb(210, 150, 20);
+
+fn model_name(choice: ModelChoice) -> &'static str {
+    let text = i18n::t();
+    match choice {
+        ModelChoice::Contrast5 => text.recog_model_contrast5,
+        ModelChoice::Contrast3 => text.recog_model_contrast3,
+        ModelChoice::Patch5 => text.recog_model_patch5,
+        ModelChoice::Patch3 => text.recog_model_patch3,
+    }
+}
+
+fn model_hover(choice: ModelChoice) -> &'static str {
+    let text = i18n::t();
+    match choice {
+        ModelChoice::Contrast5 => text.recog_model_contrast5_hover,
+        ModelChoice::Contrast3 => text.recog_model_contrast3_hover,
+        ModelChoice::Patch5 => text.recog_model_patch5_hover,
+        ModelChoice::Patch3 => text.recog_model_patch3_hover,
+    }
+}
 
 /// What the picture shows after a read. The three stages stay separate.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -318,16 +338,23 @@ pub struct TrainerApp {
     crop_w: u32,
     crop_h: u32,
     epochs: u32,
+    model_choice: ModelChoice,
     learning_rate: f64,
     decision: f64,
     min_mm: f64,
     phase: Phase,
-    trainer: Option<Trainer>,
-    model: Option<PixelModel>,
+    trainer: Option<Box<dyn HoleTrainer>>,
+    model: Option<Box<dyn HoleModel>>,
     contributions: PathBuf,
     /// `None` loads every tile. A number keeps that many from the start.
     tiles: Option<usize>,
     carton: Option<usize>,
+    /// The file runs from the end of the carton back to the start. The view shows the start on the left.
+    end_to_start: bool,
+    /// The studio hosts this window. The standalone trainer does not offer the handoff.
+    embedded: bool,
+    /// Book waiting for the studio to open in the main window.
+    handoff: Option<Book>,
     invert: bool,
     scale_pinned: bool,
     scale_choice: Option<usize>,
@@ -375,6 +402,16 @@ impl TrainerApp {
         i18n::fill(i18n::t().recog_title, &[("name", &self.image_name)])
     }
 
+    /// The studio window offers a handoff into the main book view. The standalone trainer does not.
+    pub fn host_in_studio(&mut self) {
+        self.embedded = true;
+    }
+
+    /// The book the person asked to open in the main window, if they pressed that button.
+    pub fn take_handoff(&mut self) -> Option<Book> {
+        self.handoff.take()
+    }
+
     fn new(session: Session) -> Self {
         let labels = vec![LABEL_NONE; session.strip.gray.len()];
         let (display_lo, display_hi) = display_range(&session.strip.gray);
@@ -413,6 +450,7 @@ impl TrainerApp {
             crop_w: 1,
             crop_h: 1,
             epochs: 30,
+            model_choice: ModelChoice::default(),
             learning_rate: 0.4,
             decision: 50.0,
             min_mm: 3.0,
@@ -422,6 +460,9 @@ impl TrainerApp {
             contributions: session.contributions,
             tiles: session.tiles,
             carton: session.carton,
+            end_to_start: false,
+            embedded: false,
+            handoff: None,
             invert: session.invert,
             scale_pinned: session.scale_pinned,
             scale_choice: None,
@@ -587,8 +628,26 @@ impl TrainerApp {
         ctx.request_repaint();
     }
 
+    fn select_model(&mut self, choice: ModelChoice) {
+        self.model_choice = choice;
+        if self.model.is_none() && self.prediction.is_none() {
+            return;
+        }
+        self.model = None;
+        self.trainer = None;
+        self.prediction = None;
+        self.recognition = None;
+        self.score = None;
+        self.fit = None;
+        self.set_scores.clear();
+        self.clear_steps();
+        self.stale = false;
+        self.dirty = true;
+        self.status = i18n::t().recog_model_changed.into();
+    }
+
     fn start_train(&mut self) {
-        match Trainer::prepare(
+        match self.model_choice.prepare(
             &self.strip.gray,
             self.strip.width,
             self.strip.height,
@@ -645,7 +704,7 @@ impl TrainerApp {
             self.phase = Phase::Idle;
             return;
         };
-        let model = trainer.into_model();
+        let model = trainer.finish();
         self.model = Some(model);
         if let Err(err) = self.infer_current() {
             self.error = Some(format!("{err} Train again."));
@@ -678,6 +737,10 @@ impl TrainerApp {
                 } else {
                     scale
                 };
+                let mut strip = strip;
+                if self.end_to_start {
+                    reverse_along_time(&mut strip);
+                }
                 let (display_lo, display_hi) = display_range(&strip.gray);
                 let truth_here =
                     holes_on_strip(&truth, us_per_px(&strip, &scale), strip.width).len();
@@ -728,27 +791,32 @@ impl TrainerApp {
                 detail: "That carton is not in the set.".into(),
             };
         };
-        match self.load_catalog(index).and_then(|(strip, scale, truth)| {
-            let Some(model) = &self.model else {
-                bail!("Train and read first.");
-            };
-            let mask = model.probability_image(&strip.gray, strip.width, strip.height)?;
-            let recognition = read_mask(&strip, &scale, &mask, self.decision, self.min_mm)?;
-            let on_strip = holes_on_strip(&truth, us_per_px(&strip, &scale), strip.width);
-            let score = score_holes(&scale, &recognition.kept, &on_strip);
-            Ok(SetRow {
-                name: carton.name,
-                f1: Some(score.f1),
-                detail: i18n::fill(
-                    i18n::t().recog_score_line,
-                    &[
-                        ("f1", &format!("{:.2}", score.f1)),
-                        ("matched", &score.matched.to_string()),
-                        ("truth", &score.truth.to_string()),
-                    ],
-                ),
-            })
-        }) {
+        match self
+            .load_catalog(index)
+            .and_then(|(mut strip, scale, truth)| {
+                let Some(model) = &self.model else {
+                    bail!("Train and read first.");
+                };
+                if self.end_to_start {
+                    reverse_along_time(&mut strip);
+                }
+                let mask = model.probability_image(&strip.gray, strip.width, strip.height)?;
+                let recognition = read_mask(&strip, &scale, &mask, self.decision, self.min_mm)?;
+                let on_strip = holes_on_strip(&truth, us_per_px(&strip, &scale), strip.width);
+                let score = score_holes(&scale, &recognition.kept, &on_strip);
+                Ok(SetRow {
+                    name: carton.name,
+                    f1: Some(score.f1),
+                    detail: i18n::fill(
+                        i18n::t().recog_score_line,
+                        &[
+                            ("f1", &format!("{:.2}", score.f1)),
+                            ("matched", &score.matched.to_string()),
+                            ("truth", &score.truth.to_string()),
+                        ],
+                    ),
+                })
+            }) {
             Ok(row) => row,
             Err(err) => SetRow {
                 name: carton.name,
@@ -771,6 +839,94 @@ impl TrainerApp {
         let scale = apply_invert(book.scale().clone(), self.invert)?;
         let truth = book.holes().into_iter().map(|(_, hole)| hole).collect();
         Ok((strip, scale, truth))
+    }
+
+    /// Reverses the loaded strip along its length. Paint and book holes stay on the same paper.
+    fn turn_strip(&mut self) {
+        let us = us_per_px(&self.strip, &self.scale);
+        let span = (f64::from(self.strip.width) * us).round() as i64;
+        let reflected: Vec<Hole> = self
+            .book
+            .holes()
+            .into_iter()
+            .map(|(_, hole)| reflect_time(hole, span))
+            .collect();
+        let edit = replace_all_holes(&self.book, &reflected).ok();
+        if !reflected.is_empty() && edit.is_none() {
+            self.error = Some(i18n::t().recog_turn_failed.into());
+            return;
+        }
+        reverse_along_time(&mut self.strip);
+        reverse_pixels(&mut self.labels, self.strip.width);
+        if let Some(mask) = &mut self.prediction {
+            reverse_pixels(mask, self.strip.width);
+        }
+        if let Some(edit) = edit {
+            if let Err(err) = edit.apply(&mut self.book) {
+                reverse_along_time(&mut self.strip);
+                reverse_pixels(&mut self.labels, self.strip.width);
+                if let Some(mask) = &mut self.prediction {
+                    reverse_pixels(mask, self.strip.width);
+                }
+                self.error = Some(format!("{err}"));
+                return;
+            }
+        }
+        if let Some(recognition) = &mut self.recognition {
+            for hole in &mut recognition.found {
+                *hole = reflect_time(*hole, span);
+            }
+            for hole in &mut recognition.kept {
+                *hole = reflect_time(*hole, span);
+            }
+        }
+        self.rescore();
+        if self.prediction.is_some() {
+            self.measure_steps();
+        }
+        let scale = self.view.px_per_mm.max(1e-6);
+        let visible = f64::from(self.shown_w) / scale;
+        self.view.origin_x_mm =
+            (f64::from(self.strip.width) - visible - self.view.origin_x_mm).max(0.0);
+        self.clamp_view();
+        self.end_to_start = !self.end_to_start;
+        self.undo.clear();
+        self.selected = None;
+        self.gesture = None;
+        self.last_paint = None;
+        self.dirty = true;
+        self.status = if self.end_to_start {
+            i18n::t().recog_turned_end.into()
+        } else {
+            i18n::t().recog_turned_file.into()
+        };
+    }
+
+    fn rescore(&mut self) {
+        let kept = match &self.recognition {
+            Some(recognition) => recognition.kept.clone(),
+            None => return,
+        };
+        if self.truth.is_empty() {
+            self.score = None;
+            return;
+        }
+        let truth = holes_on_strip(
+            &self.truth,
+            us_per_px(&self.strip, &self.scale),
+            self.strip.width,
+        );
+        self.score = Some(score_holes(&self.scale, &kept, &truth));
+    }
+
+    fn request_studio(&mut self) {
+        let mut book = self.book.clone();
+        if book.meta().instrument_name.is_empty() {
+            book.meta_mut().instrument_name = self.scale.name().to_string();
+        }
+        let name = book.title().to_string();
+        self.handoff = Some(book);
+        self.status = i18n::fill(i18n::t().recog_opened_here, &[("name", &name)]);
     }
 
     fn fresh_book(&mut self) {
@@ -1184,6 +1340,17 @@ impl TrainerApp {
                 } else {
                     ui.label(i18n::t().recog_no_truth);
                 }
+                let mut end_to_start = self.end_to_start;
+                let turned = ui
+                    .add_enabled(
+                        idle,
+                        egui::Checkbox::new(&mut end_to_start, i18n::t().recog_end_to_start),
+                    )
+                    .on_hover_text(i18n::t().recog_end_to_start_hover)
+                    .on_disabled_hover_text(i18n::t().recog_wait);
+                if turned.changed() && end_to_start != self.end_to_start {
+                    self.turn_strip();
+                }
             },
         );
         if let Some(index) = self.pending_carton.take() {
@@ -1396,6 +1563,26 @@ impl TrainerApp {
                 if save.clicked() {
                     self.save_book_file();
                 }
+                if self.embedded {
+                    let can_open = idle && holes > 0;
+                    let open = editor_ui::enabled_command(
+                        ui,
+                        can_open,
+                        crate::icons::BOOK,
+                        i18n::t().recog_open_studio,
+                    );
+                    let open = if !idle {
+                        open.on_disabled_hover_text(i18n::t().recog_wait)
+                    } else if holes == 0 {
+                        open.on_disabled_hover_text(i18n::t().recog_open_studio_empty)
+                            .on_hover_text(i18n::t().recog_open_studio_empty)
+                    } else {
+                        open.on_hover_text(i18n::t().recog_open_studio_hover)
+                    };
+                    if open.clicked() {
+                        self.request_studio();
+                    }
+                }
                 let undo = ui
                     .add_enabled(can_undo, egui::Button::new(i18n::t().edit_undo))
                     .on_disabled_hover_text(if !idle {
@@ -1426,6 +1613,26 @@ impl TrainerApp {
                 if let Some(error) = &self.error {
                     error_plate(ui, error);
                     ui.add_space(f32::from(theme::SPACE_SM));
+                }
+                ui.label(i18n::t().recog_model);
+                let mut choice = self.model_choice;
+                let idle_choice = ui
+                    .add_enabled_ui(idle, |ui| {
+                        egui::ComboBox::from_id_salt("recog-model")
+                            .selected_text(model_name(choice))
+                            .width(ui.available_width())
+                            .show_ui(ui, |ui| {
+                                for kind in ModelChoice::ALL {
+                                    ui.selectable_value(&mut choice, kind, model_name(kind))
+                                        .on_hover_text(model_hover(kind));
+                                }
+                            })
+                            .response
+                    })
+                    .response
+                    .on_disabled_hover_text(i18n::t().recog_wait);
+                if idle_choice.enabled() && choice != self.model_choice {
+                    self.select_model(choice);
                 }
                 ui.label(i18n::t().recog_epochs);
                 let mut epochs = self.epochs as i32;
@@ -1667,7 +1874,9 @@ impl TrainerApp {
         }
         if let Some(texture) = &self.texture {
             if let Some(image_rect) = self.image_rect(rect) {
-                ui.painter().image(
+                // Clip to the canvas. The rectangle itself stays at px_per_mm,
+                // so a wider window reveals more of the strip instead of stretching it.
+                ui.painter().with_clip_rect(rect).image(
                     texture.id(),
                     image_rect,
                     egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
@@ -1689,35 +1898,31 @@ impl TrainerApp {
     }
 
     fn place_crop(&mut self) {
-        let scale = self.view.px_per_mm.max(1e-6);
-        let x0 = self.view.origin_x_mm.floor() as i32;
-        let y0 = self.view.origin_y_mm.floor() as i32;
-        let cols = ((f64::from(self.shown_w) / scale).ceil() as i32).saturating_add(1);
-        let rows = ((f64::from(self.shown_h) / scale).ceil() as i32).saturating_add(1);
-        let ix0 = x0.max(0);
-        let iy0 = y0.max(0);
-        let ix1 = (x0 + cols).min(self.strip.width as i32).max(ix0);
-        let iy1 = (y0 + rows).min(self.strip.height as i32).max(iy0);
-        self.crop_x = ix0;
-        self.crop_y = iy0;
-        self.crop_w = (ix1 - ix0).max(1) as u32;
-        self.crop_h = (iy1 - iy0).max(1) as u32;
+        let next = visible_crop(
+            self.view.origin_x_mm,
+            self.view.origin_y_mm,
+            self.view.px_per_mm,
+            self.shown_w,
+            self.shown_h,
+            self.strip.width,
+            self.strip.height,
+        );
+        if next != (self.crop_x, self.crop_y, self.crop_w, self.crop_h) {
+            (self.crop_x, self.crop_y, self.crop_w, self.crop_h) = next;
+            self.dirty = true;
+        }
     }
 
     fn image_rect(&self, rect: egui::Rect) -> Option<egui::Rect> {
-        let (sx, sy) = self
-            .view
-            .mm_to_screen(f64::from(self.crop_x), f64::from(self.crop_y));
-        let (ex, ey) = self.view.mm_to_screen(
-            f64::from(self.crop_x + self.crop_w as i32),
-            f64::from(self.crop_y + self.crop_h as i32),
+        let image = strip_image_rect(
+            self.view,
+            rect.min,
+            self.crop_x,
+            self.crop_y,
+            self.crop_w,
+            self.crop_h,
         );
-        let image = egui::Rect::from_min_max(
-            rect.min + egui::vec2(sx as f32, sy as f32),
-            rect.min + egui::vec2(ex as f32, ey as f32),
-        );
-        let image = image.intersect(rect);
-        image.is_positive().then_some(image)
+        image.intersects(rect).then_some(image)
     }
 
     fn handle_view(&mut self, ui: &egui::Ui, response: &egui::Response, rect: egui::Rect) {
@@ -2321,6 +2526,50 @@ impl eframe::App for TrainerApp {
     }
 }
 
+/// Source pixels under the canvas, plus a one-pixel margin, clamped to the strip.
+fn visible_crop(
+    origin_x: f64,
+    origin_y: f64,
+    px_per_mm: f64,
+    shown_w: f32,
+    shown_h: f32,
+    strip_w: u32,
+    strip_h: u32,
+) -> (i32, i32, u32, u32) {
+    let scale = px_per_mm.max(1e-6);
+    let x0 = origin_x.floor() as i32;
+    let y0 = origin_y.floor() as i32;
+    let cols = ((f64::from(shown_w) / scale).ceil() as i32).saturating_add(1);
+    let rows = ((f64::from(shown_h) / scale).ceil() as i32).saturating_add(1);
+    let ix0 = x0.max(0);
+    let iy0 = y0.max(0);
+    let ix1 = (x0 + cols).min(strip_w as i32).max(ix0);
+    let iy1 = (y0 + rows).min(strip_h as i32).max(iy0);
+    (
+        ix0,
+        iy0,
+        (ix1 - ix0).max(1) as u32,
+        (iy1 - iy0).max(1) as u32,
+    )
+}
+
+/// Where the crop sits on screen. Each source pixel is `px_per_mm` points on both axes.
+fn strip_image_rect(
+    view: ViewTransform,
+    origin: egui::Pos2,
+    x: i32,
+    y: i32,
+    w: u32,
+    h: u32,
+) -> egui::Rect {
+    let (sx, sy) = view.mm_to_screen(f64::from(x), f64::from(y));
+    let (ex, ey) = view.mm_to_screen(f64::from(x + w as i32), f64::from(y + h as i32));
+    egui::Rect::from_min_max(
+        origin + egui::vec2(sx as f32, sy as f32),
+        origin + egui::vec2(ex as f32, ey as f32),
+    )
+}
+
 fn tool_word(show: bool, label: &str) -> &str {
     if show {
         label
@@ -2408,4 +2657,33 @@ fn danger_button(ui: &mut egui::Ui, enabled: bool, text: &str) -> egui::Response
 
 fn error_plate(ui: &mut egui::Ui, text: &str) {
     editor_ui::error_banner(ui, text);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{strip_image_rect, visible_crop};
+    use crate::view::ViewTransform;
+    use eframe::egui;
+
+    #[test]
+    fn a_wider_window_shows_more_of_the_strip_at_the_same_scale() {
+        let view = ViewTransform {
+            origin_x_mm: 0.0,
+            origin_y_mm: 0.0,
+            px_per_mm: 2.0,
+        };
+        let (nx, ny, nw, nh) = visible_crop(0.0, 0.0, view.px_per_mm, 100.0, 40.0, 1000, 80);
+        let (wx, wy, ww, wh) = visible_crop(0.0, 0.0, view.px_per_mm, 200.0, 40.0, 1000, 80);
+        assert!(ww > nw);
+        assert_eq!(wh, nh);
+
+        let narrow_rect = strip_image_rect(view, egui::Pos2::ZERO, nx, ny, nw, nh);
+        let wide_rect = strip_image_rect(view, egui::Pos2::ZERO, wx, wy, ww, wh);
+        let scale = view.px_per_mm as f32;
+        assert!((narrow_rect.width() - nw as f32 * scale).abs() < 0.01);
+        assert!((narrow_rect.height() - nh as f32 * scale).abs() < 0.01);
+        assert!((wide_rect.height() - narrow_rect.height()).abs() < 0.01);
+        assert!((wide_rect.width() / ww as f32 - scale).abs() < 0.01);
+        assert!(wide_rect.width() > 200.0);
+    }
 }

@@ -28,6 +28,7 @@ const KEY_SCHEMA: &str = "schema";
 const KEY_LANGUAGE: &str = "language";
 const KEY_COMMAND_LABELS: &str = "command_labels";
 const KEY_TOOL_LABELS: &str = "tool_labels";
+const KEY_REFERENCE_EDGE: &str = "reference_edge";
 
 #[cfg(target_arch = "wasm32")]
 const WEB_KEY: &str = "aprint-studio.preferences";
@@ -38,6 +39,8 @@ pub struct Preferences {
     pub language: Language,
     pub command_labels: bool,
     pub tool_labels: bool,
+    /// Draw the reference edge at the start of the book. Missing means shown.
+    pub reference_edge: bool,
 }
 
 impl Default for Preferences {
@@ -46,6 +49,7 @@ impl Default for Preferences {
             language: Language::English,
             command_labels: true,
             tool_labels: true,
+            reference_edge: true,
         }
     }
 }
@@ -56,6 +60,7 @@ impl Preferences {
             language: read_language(doc),
             command_labels: read_flag(doc, KEY_COMMAND_LABELS),
             tool_labels: read_flag(doc, KEY_TOOL_LABELS),
+            reference_edge: read_flag(doc, KEY_REFERENCE_EDGE),
         }
     }
 }
@@ -78,6 +83,11 @@ impl Edit<'_> {
 
     pub fn set_tool_labels(&mut self, show: bool) {
         self.doc.insert(KEY_TOOL_LABELS.into(), Value::Bool(show));
+    }
+
+    pub fn set_reference_edge(&mut self, show: bool) {
+        self.doc
+            .insert(KEY_REFERENCE_EDGE.into(), Value::Bool(show));
     }
 }
 
@@ -338,10 +348,36 @@ mod tests {
         assert_eq!(read_language(&doc), Language::English);
         assert!(read_flag(&doc, KEY_COMMAND_LABELS));
         assert!(read_flag(&doc, KEY_TOOL_LABELS));
+        assert!(read_flag(&doc, KEY_REFERENCE_EDGE));
         assert!(!doc.contains_key(KEY_LANGUAGE));
         assert!(!doc.contains_key(KEY_COMMAND_LABELS));
         assert!(!doc.contains_key(KEY_TOOL_LABELS));
+        assert!(!doc.contains_key(KEY_REFERENCE_EDGE));
         assert_eq!(doc.get("extra"), Some(&json!(1)));
+    }
+
+    #[test]
+    fn reference_edge_starts_shown_and_a_setter_keeps_the_rest() {
+        let absent = object(json!({"future": {"a": 1}}));
+        assert!(Preferences::from_doc(&absent).reference_edge);
+        assert!(!absent.contains_key(KEY_REFERENCE_EDGE));
+
+        let mut wrong = object(json!({
+            "reference_edge": "yes",
+            "future": {"a": 1}
+        }));
+        assert!(Preferences::from_doc(&wrong).reference_edge);
+        Edit { doc: &mut wrong }.set_reference_edge(false);
+        assert_eq!(wrong.get(KEY_REFERENCE_EDGE), Some(&json!(false)));
+        assert_eq!(wrong.get("future"), Some(&json!({"a": 1})));
+
+        let mut newer = object(json!({"schema": 4, "future": {"a": 1}}));
+        assert!(!migrate(&mut newer));
+        Edit { doc: &mut newer }.set_reference_edge(false);
+        let saved: Value = serde_json::from_str(&encode(&newer)).expect("json");
+        assert_eq!(saved[KEY_SCHEMA], json!(4));
+        assert_eq!(saved["future"], json!({"a": 1}));
+        assert_eq!(saved[KEY_REFERENCE_EDGE], json!(false));
     }
 
     #[test]

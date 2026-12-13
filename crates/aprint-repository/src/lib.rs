@@ -475,6 +475,7 @@ mod tests {
             names,
             vec![
                 "20 john smith",
+                "49 Limonaire",
                 "52 Limonaire Fournier",
                 "84 Limonaire Jazzbandophone",
                 "Ariston 24 touches",
@@ -483,6 +484,15 @@ mod tests {
                 "instrumnent test joseph",
             ]
         );
+
+        let limonaire = instruments
+            .iter()
+            .find(|item| item.instrument.name == "49 Limonaire")
+            .expect("49 Limonaire");
+        assert_eq!(limonaire.instrument.scale.name(), "49 Limonaire");
+        assert_eq!(limonaire.instrument.scale.tracks().len(), 49);
+        assert!(limonaire.instrument.scale.preferred_viewed_inverted());
+        assert!(limonaire.bundle_path.as_ref().expect("bundle").is_file());
 
         let ariston = instruments
             .iter()

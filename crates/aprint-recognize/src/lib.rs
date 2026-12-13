@@ -1,7 +1,7 @@
 //! Carton hole recognition for the standalone trainer.
 //!
 //! [`read_holes`] is the grey-threshold player used by the terminal.
-//! [`Trainer`] fits a small pixel network by backpropagation on painted labels,
+//! [`HoleTrainer`] fits a pixel network by backpropagation on painted labels,
 //! and [`read_mask`] turns that probability image into holes with the same
 //! column reader. The fit stays in memory.
 
@@ -18,7 +18,7 @@ pub use catalog::{carton_index, test_cartons, TestCarton};
 
 pub use model::{
     fill_unmarked_tracks, hole_bounds, label_counts, paint_disk, paint_line, stamp_truth_holes,
-    PixelModel, TrainConfig, Trainer, LABEL_HOLE, LABEL_NONE, LABEL_PAPER,
+    HoleModel, HoleTrainer, ModelChoice, TrainConfig, LABEL_HOLE, LABEL_NONE, LABEL_PAPER,
 };
 
 use std::fs::File;
@@ -168,7 +168,7 @@ pub fn read_holes(strip: &StripImage, scale: &Scale, params: &ReadParams) -> Res
 
 /// Reads a 0–255 image where a high value is the hole class.
 ///
-/// This is the output of [`PixelModel::probability_image`]. The slot average
+/// This is the output of [`HoleModel::probability_image`]. The slot average
 /// uses the same decision level as the threshold reader.
 pub fn read_mask(
     strip: &StripImage,
@@ -192,6 +192,36 @@ pub fn read_mask(
         min_mm,
         |x, y0, y1| mask_mean(mask, width, x, y0, y1),
     ))
+}
+
+/// Turns the strip end for end. Column 0 becomes the last column of the file.
+///
+/// A carton scanned from the finish back to the start keeps its beginning on
+/// the left after this. Doing it again restores the file order.
+pub fn reverse_along_time(strip: &mut StripImage) {
+    reverse_pixels(&mut strip.gray, strip.width);
+    strip.tile_widths.reverse();
+}
+
+/// Reverses each row of a picture that shares the strip's width.
+pub fn reverse_pixels(pixels: &mut [u8], width: u32) {
+    let width = width as usize;
+    if width == 0 || pixels.len() < width {
+        return;
+    }
+    let rows = pixels.len() / width;
+    for row in 0..rows {
+        let start = row * width;
+        pixels[start..start + width].reverse();
+    }
+}
+
+/// The same paper after [`reverse_along_time`]. `span_us` is the time of the whole strip.
+pub fn reflect_time(hole: Hole, span_us: i64) -> Hole {
+    let end = hole.start.0.saturating_add(hole.length.0);
+    let start = span_us.saturating_sub(end).max(0);
+    let length = hole.length.0.min(span_us.saturating_sub(start)).max(0);
+    Hole::new(hole.track, TimeUs(start), TimeUs(length))
 }
 
 /// Truth holes clipped to the time the loaded strip covers.
@@ -803,6 +833,45 @@ mod tests {
         assert_eq!(found.kept.len(), 1);
         assert_eq!(found.kept[0].start, TimeUs(20_000));
         assert_eq!(found.kept[0].length, TimeUs(20_000));
+    }
+
+    #[test]
+    fn reverse_along_time_moves_the_start_to_the_other_end() {
+        let scale = one_track();
+        let mut strip = strip_with_dark_run();
+        strip.gray[0] = 0;
+        strip.gray[1] = 0;
+        for y in 0..strip.height {
+            strip.gray[(y * strip.width) as usize] = 0;
+            strip.gray[(y * strip.width + 1) as usize] = 0;
+            strip.gray[(y * strip.width + 2) as usize] = 255;
+            strip.gray[(y * strip.width + 3) as usize] = 255;
+        }
+        strip.tile_widths = vec![2, 4];
+        let params = ReadParams {
+            threshold: 128.0,
+            decision: 50.0,
+            dark_holes: true,
+            min_mm: 0.0,
+        };
+        let before = read_holes(&strip, &scale, &params).unwrap();
+        assert_eq!(before.kept[0].start, TimeUs(0));
+
+        reverse_along_time(&mut strip);
+        assert_eq!(strip.tile_widths, vec![4, 2]);
+        assert_eq!(strip.gray[0], 255);
+        let after = read_holes(&strip, &scale, &params).unwrap();
+        assert_eq!(after.kept.len(), 1);
+        assert!(after.kept[0].start.0 > before.kept[0].start.0);
+
+        let span = (f64::from(strip.width) * us_per_px(&strip, &scale)).round() as i64;
+        let back = reflect_time(before.kept[0], span);
+        assert_eq!(back.start, after.kept[0].start);
+        assert_eq!(back.length, after.kept[0].length);
+
+        reverse_along_time(&mut strip);
+        assert_eq!(strip.tile_widths, vec![2, 4]);
+        assert_eq!(strip.gray[0], 0);
     }
 
     #[test]

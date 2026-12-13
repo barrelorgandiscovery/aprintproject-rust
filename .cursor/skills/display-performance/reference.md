@@ -27,7 +27,7 @@ Suffixes, only after 20 samples in the window:
 
 ## Shape count
 
-Counted: paper fill and stroke, each visible track lane, the axis rule on a lane tall enough to hold one, a section rule where the pipe stop changes, one mesh for the hole fills (a selected hole's rim is another rect in that mesh), a stroke for each unselected hole large enough to show one, the rubber-band stroke, the create preview fill and its label, the punch ghost stroke, the ruler fill and its baseline, each visible ruler tick (line and label), the playhead.
+Counted: paper fill and stroke, each visible track lane, the axis rule on a lane tall enough to hold one, a section rule where the pipe stop changes, one mesh for the hole fills (a selected hole's rim is another rect in that mesh), a stroke for each unselected hole large enough to show one, the reference edge at the start of the strip when that preference is on and the start is in view (edge, shaft, two sides of the head, and the word: five shapes), the rubber-band stroke, the create preview fill and its label, the punch ghost stroke, the ruler fill and its baseline, each visible ruler tick (line and label), the playhead.
 
 Not counted: the desk background behind the book, the HUD plate and its text, menus, side panel.
 

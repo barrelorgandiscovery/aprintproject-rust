@@ -2,7 +2,7 @@
 
 [Index](README.md). The objects being edited are defined in [Objects and files](objects.md). Hearing uses the playhead defined here.
 
-This window is the editor for one book. It shows the strip, hears the holes, selects and edits them, and moves along the book. Time runs from left to right, in millimetres on the strip and in microseconds on the holes. The width of the strip, across the tracks, runs vertically. The scale’s inverted-view flag flips which edge is track 0.
+This window is the editor for one book. It shows the strip, hears the holes, selects and edits them, and moves along the book. Time runs from left to right, in millimetres on the strip and in microseconds on the holes. The width of the strip, across the tracks, runs vertically. The scale’s inverted-view flag flips which edge is track 0. The same flag names the reference edge: on, that edge is the bottom of the view; off, it is the top.
 
 The window has four bars, shown or hidden from a Toolbar menu: view, playback, export, and editing. A marker bar sits with them. One tool is active at a time, and clicking the active tool turns it off. While the button is down, the tool draws its gesture on the book. The middle button always pans along the book and leaves the playhead where it is. The wheel scrolls across the tracks. Shift and the wheel scroll in time. Ctrl and the wheel zoom by two about the point under the cursor.
 
@@ -20,6 +20,8 @@ The press track is the nearest track axis. A press that falls outside the tracks
 Pan follows the horizontal drag and also places the playhead. Zoom in shows half the previous length of book. Zoom out shows twice that length. Both change the time scale only. Zoom-to-rectangle fits the dragged box, then steps slightly back and centers it. Fit places the strip’s width, plus 2 mm of margin on each side, into the height of the window and leaves the time position where it was. A book can be many metres long. Showing that whole length in the window would draw the holes too small, so fit keeps the tracks at that height and time is scrolled. While the book is playing, the view keeps the playhead in the center, as [F-33](hearing.md) states.
 
 A Layers menu shows or hides the time ruler, the track lines, the pipe-stop colors, the markers, the barlines, the tempo events, the registration, and the errors. The time ruler and the error layer follow a saved preference. Pipe-stop colors, barlines, tempo events, and registration start hidden. Markers and track lines start shown.
+
+The reference edge is drawn at the start of the strip: a short stroke on that edge, an arrow pointing at it, and the word Reference. The scale’s inverted-view flag puts the reference on the bottom. When the flag is off, the reference is the top edge. The View menu shows or hides this mark. That choice is a saved preference, and it starts shown. Scrolling away from the start takes the mark with the strip.
 
 A photograph of the carton can sit behind the holes ([F-73](recognition.md)). Editing, selection, and hearing keep working on the book. Only the tiles under the window are decoded ([F-74](recognition.md)).
 

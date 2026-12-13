@@ -17,7 +17,7 @@ pub struct RectMm {
 }
 
 /// Pan and zoom. `origin_*` is the millimetre at the top-left of the book area.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ViewTransform {
     pub origin_x_mm: f64,
     pub origin_y_mm: f64,
@@ -73,6 +73,55 @@ fn px_per_mm(value: f64) -> f64 {
         value
     } else {
         1.0
+    }
+}
+
+/// Arrow sits this far from the start of the strip, in millimetres.
+const REFERENCE_X_MM: f64 = 10.0;
+/// Half-width of the arrow head, in millimetres.
+const REFERENCE_HEAD_MM: f64 = 3.0;
+/// Room kept for the word beside the arrow, so a pan just past the start still draws it.
+const REFERENCE_LABEL_MM: f64 = 28.0;
+
+/// The reference edge at the start of the strip.
+///
+/// `preferred_viewed_inverted` puts the reference on the bottom edge. Otherwise
+/// the reference is the top edge, the same placement as the scale component.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ReferenceMark {
+    pub at_bottom: bool,
+    /// Distance from the start of the book to the arrow, in millimetres.
+    pub x_mm: f64,
+    /// The reference edge.
+    pub edge_y_mm: f64,
+    /// The inner end of the arrow, on the paper.
+    pub inner_y_mm: f64,
+    pub head_mm: f64,
+}
+
+impl ReferenceMark {
+    /// True when the arrow or its label can meet the visible millimetre span.
+    pub fn overlaps(self, x0: f64, x1: f64, y0: f64, y1: f64) -> bool {
+        let x_end = self.x_mm + self.head_mm + REFERENCE_LABEL_MM;
+        let y_lo = self.edge_y_mm.min(self.inner_y_mm);
+        let y_hi = self.edge_y_mm.max(self.inner_y_mm);
+        spans_overlap(0.0, x_end, x0, x1) && spans_overlap(y_lo, y_hi, y0, y1)
+    }
+}
+
+/// Reference arrow for this scale. The tip lies on the reference edge.
+pub fn reference_mark(scale: &Scale) -> ReferenceMark {
+    let width = scale.width().0.max(0.0);
+    let at_bottom = scale.preferred_viewed_inverted();
+    let shaft = (width * 0.08).clamp(4.0, 12.0).min(width * 0.5);
+    let edge_y_mm = if at_bottom { width } else { 0.0 };
+    let inner_y_mm = if at_bottom { width - shaft } else { shaft };
+    ReferenceMark {
+        at_bottom,
+        x_mm: REFERENCE_X_MM,
+        edge_y_mm,
+        inner_y_mm,
+        head_mm: REFERENCE_HEAD_MM,
     }
 }
 
@@ -545,6 +594,38 @@ mod tests {
         assert_eq!(holes_at_time(&book, TimeUs(1_200)), vec![second]);
         assert_eq!(holes_at_time(&book, TimeUs(1_500)), vec![second]);
         assert!(holes_at_time(&book, TimeUs(1_501)).is_empty());
+    }
+
+    #[test]
+    fn reference_edge_follows_the_inverted_view_flag() {
+        let upright = sample_scale();
+        let top = reference_mark(&upright);
+        assert!(!top.at_bottom);
+        assert_eq!(top.edge_y_mm, 0.0);
+        assert!(top.inner_y_mm > top.edge_y_mm);
+        assert_eq!(top.x_mm, 10.0);
+        assert!(top.overlaps(-1.0, 20.0, -1.0, 8.0));
+        assert!(!top.overlaps(80.0, 120.0, -1.0, 40.0));
+
+        let inverted = ScaleBuilder::new("view-test")
+            .width(Mm(40.0))
+            .first_track_axis(Mm(10.0))
+            .track_width(Mm(2.0))
+            .intertrack(Mm(4.0))
+            .speed_mm_s(10.0)
+            .preferred_viewed_inverted(true)
+            .tracks(vec![TrackDef::Note {
+                midi: 60,
+                pipe_stop_group: None,
+            }])
+            .build()
+            .expect("scale");
+        let bottom = reference_mark(&inverted);
+        assert!(bottom.at_bottom);
+        assert_eq!(bottom.edge_y_mm, 40.0);
+        assert!(bottom.inner_y_mm < bottom.edge_y_mm);
+        assert!(bottom.overlaps(0.0, 12.0, 30.0, 40.0));
+        assert!(!bottom.overlaps(0.0, 12.0, 0.0, 10.0));
     }
 
     #[test]

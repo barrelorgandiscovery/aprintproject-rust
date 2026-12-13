@@ -21,9 +21,9 @@ use crate::instrument_editor::InstrumentEditor;
 use crate::view::{
     edit_changes_holes, fit_height_px_per_mm, follow_origin_x_mm, format_minutes_seconds,
     fresh_hole_ids, hit_hole, hole_rect_mm, hole_screen_rect, hole_stroke_visible, holes_at_time,
-    nudge_punch_mm, paste_delta_us, pitch_class_name, pitch_rgb, punch_ghost, ruler_step_us,
-    shifted_paste, track_at, track_overlaps_view, track_span, zoom_about, zoom_box, TrackSpan,
-    ViewTransform, FIT_MARGIN_MM,
+    nudge_punch_mm, paste_delta_us, pitch_class_name, pitch_rgb, punch_ghost, reference_mark,
+    ruler_step_us, shifted_paste, track_at, track_overlaps_view, track_span, zoom_about, zoom_box,
+    TrackSpan, ViewTransform, FIT_MARGIN_MM,
 };
 
 const RULER_H: f32 = 24.0;
@@ -122,12 +122,42 @@ enum Pending {
 }
 
 /// What the next canvas pass should do to the view.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum PendingView {
     None,
     /// Fit the paper height and keep the current time.
     FitHeight,
     /// Fit the paper height and show the start of the book.
     ShowStart,
+}
+
+/// One open book's canvas and the instrument that renders its sound.
+#[derive(Debug)]
+struct DocumentView {
+    transform: ViewTransform,
+    pending: PendingView,
+    /// Instrument whose bank is loaded for this book, when one is.
+    instrument: Option<String>,
+    /// Row highlighted in the instrument list.
+    selected_instrument: Option<String>,
+    /// Rendered bank. Empty when this book has no playable instrument.
+    soundfont: Option<Vec<u8>>,
+}
+
+impl DocumentView {
+    fn at_start() -> Self {
+        Self {
+            transform: ViewTransform {
+                origin_x_mm: 0.0,
+                origin_y_mm: 0.0,
+                px_per_mm: 4.0,
+            },
+            pending: PendingView::ShowStart,
+            instrument: None,
+            selected_instrument: None,
+            soundfont: None,
+        }
+    }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -254,6 +284,8 @@ struct StudioApp {
     working_scale: Option<Scale>,
     speed: f64,
     view: ViewTransform,
+    /// One entry per open book, in the same order as the host documents.
+    document_views: Vec<DocumentView>,
     selection: HashSet<HoleId>,
     clipboard: Vec<Hole>,
     tool: Tool,
@@ -270,6 +302,8 @@ struct StudioApp {
     audition_holes: HashSet<HoleId>,
     color_by_pitch: bool,
     color_by_stop: bool,
+    /// Draw the reference edge at the start of the book. Saved in preferences.
+    show_reference_edge: bool,
     import_open: bool,
     import_name: String,
     import_bytes: Option<Vec<u8>>,
@@ -302,6 +336,17 @@ impl StudioApp {
         } else {
             PendingView::None
         };
+        let document_views = (0..host.document_count())
+            .map(|index| {
+                let mut view = DocumentView::at_start();
+                view.pending = if host.active_index() == Some(index) {
+                    pending_view
+                } else {
+                    PendingView::ShowStart
+                };
+                view
+            })
+            .collect();
         let mut app = Self {
             host,
             player: AudioPlayer::new(),
@@ -320,6 +365,7 @@ impl StudioApp {
                 origin_y_mm: 0.0,
                 px_per_mm: 4.0,
             },
+            document_views,
             selection: HashSet::new(),
             clipboard: Vec::new(),
             tool: Tool::Create,
@@ -333,6 +379,7 @@ impl StudioApp {
             audition_holes: HashSet::new(),
             color_by_pitch: false,
             color_by_stop: true,
+            show_reference_edge: crate::preferences::current().reference_edge,
             import_open: false,
             import_name: String::new(),
             import_bytes: None,
@@ -630,6 +677,17 @@ impl StudioApp {
                             if editor_ui::command_button(ui, icons::FIT, text.view_fit).clicked() {
                                 self.pending_view = PendingView::FitHeight;
                                 ui.close();
+                            }
+                            let mut show_reference = self.show_reference_edge;
+                            if ui
+                                .checkbox(&mut show_reference, text.view_reference_edge)
+                                .on_hover_text(text.view_reference_edge_hover)
+                                .changed()
+                            {
+                                self.show_reference_edge = show_reference;
+                                crate::preferences::update(|edit| {
+                                    edit.set_reference_edge(show_reference);
+                                });
                             }
                             ui.checkbox(&mut self.color_by_stop, text.view_color_stop);
                             ui.checkbox(&mut self.color_by_pitch, text.view_color_pitch);
@@ -938,14 +996,68 @@ impl StudioApp {
             }
         });
         if let Some(index) = activate {
+            if self.host.active_index() == Some(index) {
+                return;
+            }
+            self.remember_active_view();
             self.cancel_audition();
             self.host.set_active(index);
             self.selection.clear();
             self.gesture = Gesture::None;
             self.playhead_us = 0;
-            self.pending_view = PendingView::ShowStart;
+            self.restore_active_view();
             self.announce_book_instrument(String::new());
         }
+    }
+
+    /// Writes the canvas offset, zoom, and position onto the active document.
+    fn remember_active_view(&mut self) {
+        let Some(index) = self.host.active_index() else {
+            return;
+        };
+        if let Some(slot) = self.document_views.get_mut(index) {
+            slot.transform = self.view;
+            slot.pending = self.pending_view;
+            slot.instrument = self.instrument_for.clone();
+            slot.selected_instrument = self.selected_instrument.clone();
+            slot.soundfont = self.soundfont.clone();
+        }
+    }
+
+    /// Loads the active document's canvas, instrument, and rendered sound.
+    /// A book that has not been shown yet still fits to its start.
+    fn restore_active_view(&mut self) {
+        let Some(index) = self.host.active_index() else {
+            return;
+        };
+        let Some(slot) = self.document_views.get(index) else {
+            return;
+        };
+        self.view = slot.transform;
+        self.pending_view = slot.pending;
+        self.instrument_for = slot.instrument.clone();
+        self.selected_instrument = slot.selected_instrument.clone();
+        self.soundfont = slot.soundfont.clone();
+        self.bind_host_instrument();
+    }
+
+    /// Points the session instrument at the bank this document is playing.
+    fn bind_host_instrument(&mut self) {
+        let instrument = self.instrument_for.as_ref().and_then(|name| {
+            self.instruments
+                .iter()
+                .find(|item| item.instrument.name == *name)
+                .map(|item| item.instrument.clone())
+        });
+        self.host.set_instrument(instrument);
+    }
+
+    /// Opens `book` as its own document view, keeping the view of the book that was showing.
+    fn open_document(&mut self, book: aprint_kernel::Book, path: Option<PathBuf>) {
+        self.remember_active_view();
+        self.host.open_book(book, path);
+        self.document_views.push(DocumentView::at_start());
+        self.restore_active_view();
     }
 
     fn open_book_dialog(&mut self, ctx: &egui::Context) {
@@ -991,13 +1103,12 @@ impl StudioApp {
             Ok(book) => {
                 self.halt_audio();
                 self.adopt_book_scale(&book);
-                self.host.open_book(book, path);
+                self.open_document(book, path);
                 self.host.mark_saved();
                 self.selection.clear();
                 self.gesture = Gesture::None;
                 self.playhead_us = 0;
                 self.audition_holes.clear();
-                self.pending_view = PendingView::ShowStart;
                 self.announce_book_instrument(crate::i18n::fill(
                     crate::i18n::t().opened_book,
                     &[("name", &name)],
@@ -1147,7 +1258,9 @@ impl StudioApp {
         match instruments {
             Ok(instruments) => {
                 self.instruments = instruments;
-                self.instrument_for = None;
+                if let Some(name) = self.instrument_for.clone() {
+                    self.refresh_loaded_font(&name);
+                }
             }
             Err(err) => self.status = format!("Could not list instruments: {err}"),
         }
@@ -1447,17 +1560,18 @@ impl StudioApp {
         }
     }
 
-    /// Loads the book's `DesignedInstrumentName` from the open repository.
+    /// Loads this document's instrument.
     ///
-    /// An empty name leaves the current sound. A missing name leaves it too,
-    /// and says so. The built bank is cached so play-at-time does not rebuild it.
+    /// A bank already chosen for this book stays. Otherwise the book's
+    /// `DesignedInstrumentName` is the definition. An empty name leaves this
+    /// book silent. A missing name says so and does not borrow another book's bank.
     fn ensure_book_instrument(&mut self) -> InstrumentNote {
+        if let Some(name) = self.instrument_for.clone() {
+            return InstrumentNote::Ready(name);
+        }
         let Some(name) = self.preferred_instrument_name() else {
             return InstrumentNote::None;
         };
-        if self.instrument_for.as_deref() == Some(name.as_str()) {
-            return InstrumentNote::None;
-        }
         let Some(installed) = self
             .instruments
             .iter()
@@ -1498,6 +1612,32 @@ impl StudioApp {
             None
         } else {
             Some(name.to_string())
+        }
+    }
+
+    /// Rebuilds the bank for an instrument this document already uses.
+    fn refresh_loaded_font(&mut self, name: &str) {
+        let Some(installed) = self
+            .instruments
+            .iter()
+            .find(|item| item.instrument.name == name)
+            .cloned()
+        else {
+            self.soundfont = None;
+            self.instrument_for = None;
+            self.bind_host_instrument();
+            return;
+        };
+        match self.load_instrument_font(&installed) {
+            Ok(font) => {
+                self.soundfont = font;
+                self.bind_host_instrument();
+            }
+            Err(_) => {
+                self.soundfont = None;
+                self.instrument_for = None;
+                self.bind_host_instrument();
+            }
         }
     }
 
@@ -1682,7 +1822,10 @@ impl StudioApp {
             return;
         }
         match crate::recognition::TrainerApp::open(crate::recognition::Launch::numerisations()) {
-            Ok(app) => self.recognition = Some(app),
+            Ok(mut app) => {
+                app.host_in_studio();
+                self.recognition = Some(app);
+            }
             Err(err) => self.status = format!("{err:#}"),
         }
     }
@@ -1706,8 +1849,15 @@ impl StudioApp {
                     app.show(ui);
                 }
             });
+        let handed = self.recognition.as_mut().and_then(|app| app.take_handoff());
         if !open {
             self.recognition = None;
+        }
+        if let Some(book) = handed {
+            let title = book.title().to_string();
+            let instrument = book.meta().instrument_name.clone();
+            let prefix = crate::i18n::fill(crate::i18n::t().recog_in_studio, &[("name", &title)]);
+            self.open_generated_book(book, instrument, prefix);
         }
     }
 
@@ -1767,12 +1917,11 @@ impl StudioApp {
         book.meta_mut().instrument_name = instrument.clone();
         self.halt_audio();
         self.adopt_book_scale(&book);
-        self.host.open_book(book, None);
+        self.open_document(book, None);
         self.selection.clear();
         self.gesture = Gesture::None;
         self.playhead_us = 0;
         self.audition_holes.clear();
-        self.pending_view = PendingView::ShowStart;
         self.choose_instrument(&instrument);
         if let Some(scale) = self.host.active_book().map(|book| book.scale().clone()) {
             self.speed = scale.speed_mm_s();
@@ -2102,11 +2251,10 @@ impl StudioApp {
             Ok(imported) => {
                 let unmatched = imported.unmatched.len();
                 self.halt_audio();
-                self.host.open_book(imported.book, None);
+                self.open_document(imported.book, None);
                 self.selection.clear();
                 self.playhead_us = 0;
                 self.audition_holes.clear();
-                self.pending_view = PendingView::ShowStart;
                 self.announce_book_instrument(format!(
                     "Imported {name}. {unmatched} notes had no track."
                 ));
@@ -2956,6 +3104,8 @@ impl StudioApp {
             shapes = shapes.saturating_add(1);
         }
         shapes = shapes.saturating_add(stroked);
+        shapes = shapes
+            .saturating_add(self.draw_reference_edge(&painter, origin, scale, x0, x1, y0, y1, ppp));
         if self.tool == Tool::Punch {
             if let Some((x_mm, y_mm)) = self.punch_hover {
                 shapes = shapes.saturating_add(
@@ -2999,6 +3149,64 @@ impl StudioApp {
             holes_drawn,
             shapes,
         }
+    }
+
+    /// Arrow and word on the reference edge, at the start of the strip.
+    ///
+    /// Five shapes when the start is on screen: the edge, the shaft, the two
+    /// sides of the head, and the word. Nothing when the preference is off or
+    /// the start is outside the view.
+    fn draw_reference_edge(
+        &self,
+        painter: &egui::Painter,
+        origin: egui::Pos2,
+        scale: &Scale,
+        x0: f64,
+        x1: f64,
+        y0: f64,
+        y1: f64,
+        pixels_per_point: f32,
+    ) -> u32 {
+        if !self.show_reference_edge {
+            return 0;
+        }
+        let mark = reference_mark(scale);
+        if !mark.overlaps(x0, x1, y0, y1) {
+            return 0;
+        }
+        let point = |x_mm: f64, y_mm: f64| {
+            let (x, y) = self.view.mm_to_screen(x_mm, y_mm);
+            egui::pos2(
+                snap_px(origin.x + x as f32, pixels_per_point),
+                snap_px(origin.y + y as f32, pixels_per_point),
+            )
+        };
+        let tip = point(mark.x_mm, mark.edge_y_mm);
+        let inner = point(mark.x_mm, mark.inner_y_mm);
+        let left = point(mark.x_mm - mark.head_mm, mark.inner_y_mm);
+        let right = point(mark.x_mm + mark.head_mm, mark.inner_y_mm);
+        let edge_end = point(mark.x_mm + mark.head_mm, mark.edge_y_mm);
+        let stroke = egui::Stroke::new(1.5, REFERENCE_INK);
+        painter.line_segment(
+            [point(0.0, mark.edge_y_mm), edge_end],
+            egui::Stroke::new(2.0, REFERENCE_INK),
+        );
+        painter.line_segment([tip, inner], stroke);
+        painter.line_segment([tip, left], stroke);
+        painter.line_segment([tip, right], stroke);
+        let align = if mark.at_bottom {
+            egui::Align2::LEFT_BOTTOM
+        } else {
+            egui::Align2::LEFT_TOP
+        };
+        painter.text(
+            point(mark.x_mm + mark.head_mm + 1.5, mark.inner_y_mm),
+            align,
+            crate::i18n::t().reference_mark,
+            egui::FontId::proportional(12.0),
+            REFERENCE_INK,
+        );
+        5
     }
 
     fn paint_create_preview(
@@ -3371,6 +3579,8 @@ const RULER_FILL: egui::Color32 = egui::Color32::from_rgb(245, 243, 238);
 const RULER_EDGE: egui::Color32 = egui::Color32::from_rgb(180, 172, 158);
 const RULER_INK: egui::Color32 = egui::Color32::from_rgb(40, 40, 40);
 const PLAYHEAD: egui::Color32 = egui::Color32::from_rgb(190, 40, 40);
+/// The reference edge at the start of the book. Darker than the card, apart from the playhead.
+const REFERENCE_INK: egui::Color32 = egui::Color32::from_rgb(112, 48, 28);
 const RUBBER: egui::Color32 = egui::Color32::from_rgb(20, 80, 160);
 
 fn create_fill() -> egui::Color32 {
@@ -3709,13 +3919,30 @@ mod tests {
 
         let missing = book_xml("No Such Organ");
         app.open_book_bytes("other.book", missing.as_bytes(), None);
-        assert_eq!(app.instrument_for.as_deref(), Some("Ariston 24 touches"));
-        assert!(app.soundfont.is_some());
+        assert_eq!(app.instrument_for, None);
+        assert!(app.soundfont.is_none());
         assert!(app.status.contains("No instrument named No Such Organ"));
+
+        app.remember_active_view();
+        app.host.set_active(0);
+        app.restore_active_view();
+        app.announce_book_instrument(String::new());
+        assert_eq!(app.instrument_for.as_deref(), Some("Ariston 24 touches"));
+        assert!(app
+            .soundfont
+            .as_ref()
+            .is_some_and(|bytes| bytes.starts_with(b"RIFF")));
+        assert_eq!(
+            app.host
+                .instrument()
+                .map(|instrument| instrument.name.as_str()),
+            Some("Ariston 24 touches")
+        );
 
         let unnamed = book_xml("");
         app.open_book_bytes("plain.book", unnamed.as_bytes(), None);
-        assert!(app.soundfont.is_some());
+        assert!(app.soundfont.is_none());
+        assert_eq!(app.instrument_for, None);
         assert!(app.status.starts_with("Opened plain.book"));
     }
 
@@ -3751,6 +3978,37 @@ mod tests {
         assert_eq!(super::playback_start_us(1_000_000, 1_000_000), 0);
         assert_eq!(super::playback_start_us(1_500_000, 1_000_000), 0);
         assert_eq!(super::playback_start_us(-5, 1_000_000), 0);
+    }
+
+    #[test]
+    fn each_book_tab_keeps_its_view() {
+        let mut app = StudioApp::new(Host::new(), None, None);
+        app.open_book_bytes("one.book", book_xml("").as_bytes(), None);
+        app.view.origin_x_mm = 120.0;
+        app.view.origin_y_mm = 8.0;
+        app.view.px_per_mm = 6.5;
+        app.pending_view = super::PendingView::None;
+
+        app.open_book_bytes("two.book", book_xml("").as_bytes(), None);
+        assert_eq!(app.host.active_index(), Some(1));
+        assert!(matches!(app.pending_view, super::PendingView::ShowStart));
+        app.view.origin_x_mm = 40.0;
+        app.view.px_per_mm = 2.0;
+        app.pending_view = super::PendingView::None;
+
+        app.remember_active_view();
+        app.host.set_active(0);
+        app.restore_active_view();
+        assert_eq!(app.view.origin_x_mm, 120.0);
+        assert_eq!(app.view.origin_y_mm, 8.0);
+        assert_eq!(app.view.px_per_mm, 6.5);
+        assert!(matches!(app.pending_view, super::PendingView::None));
+
+        app.remember_active_view();
+        app.host.set_active(1);
+        app.restore_active_view();
+        assert_eq!(app.view.origin_x_mm, 40.0);
+        assert_eq!(app.view.px_per_mm, 2.0);
     }
 
     #[test]

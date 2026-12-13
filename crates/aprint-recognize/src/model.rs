@@ -1,9 +1,10 @@
-//! A small pixel network trained by backpropagation on painted labels.
+//! Pixel networks trained by backpropagation on painted labels.
 //!
-//! Each labelled pixel is a hole or paper. The 5 by 5 window of grey around
-//! that pixel feeds one hidden layer. Weights and the forward pass are `f32`.
-//! The fit is binary cross-entropy. Inference writes a 0–255 image the column
-//! reader already understands: bright means hole.
+//! [`HoleModel`] is the fitted network the reader uses: one probability image.
+//! [`HoleTrainer`] is one fit of that network. [`ModelChoice`] picks which
+//! window and which features. Weights and the forward pass are `f32`.
+//! Inference writes a 0–255 image the column reader already understands:
+//! bright means hole.
 
 use anyhow::{bail, Result};
 use aprint_kernel::{band_rows, track_band_percent, BandKind, Hole, Scale};
@@ -14,11 +15,6 @@ pub const LABEL_NONE: u8 = 0;
 pub const LABEL_PAPER: u8 = 1;
 /// Hole class. Drawn green in the trainer.
 pub const LABEL_HOLE: u8 = 2;
-
-/// Side of the grey window read at each pixel.
-const WINDOW: i32 = 5;
-const FEATURES: usize = (WINDOW * WINDOW) as usize;
-const HIDDEN: usize = 16;
 
 /// How many labelled pixels of each class one fit may use.
 #[derive(Clone, Debug)]
@@ -36,62 +32,126 @@ impl Default for TrainConfig {
     }
 }
 
-/// Weights of the pixel network.
-#[derive(Clone, Debug)]
-pub struct PixelModel {
-    w1: [f32; HIDDEN * FEATURES],
-    b1: [f32; HIDDEN],
-    w2: [f32; HIDDEN],
-    b2: f32,
-    /// Mean of each feature on the labelled pixels.
-    mean: [f32; FEATURES],
-    /// One over the standard deviation. A flat feature stays unscaled.
-    inv_scale: [f32; FEATURES],
+/// A fitted network. The reader asks it for a probability image and nothing else.
+pub trait HoleModel {
+    /// Hole probability at one pixel, from 0 to 1.
+    fn probability_at(&self, gray: &[u8], width: u32, height: u32, x: u32, y: u32) -> f64;
+
+    /// One byte per pixel, 255 when the network is sure the pixel is a hole.
+    fn probability_image(&self, gray: &[u8], width: u32, height: u32) -> Result<Vec<u8>>;
 }
 
-impl PixelModel {
-    fn new(seed: u64) -> Self {
+/// One fit. `step` is a single epoch. `finish` hands the reader its model.
+pub trait HoleTrainer {
+    fn initial_loss(&self) -> f64;
+    fn hole_samples(&self) -> usize;
+    fn paper_samples(&self) -> usize;
+    fn step(&mut self, learning_rate: f64) -> f64;
+    fn finish(self: Box<Self>) -> Box<dyn HoleModel>;
+}
+
+/// Which window, and which features of that window, the next fit uses.
+///
+/// [`ModelChoice::Contrast5`] is the default. A carton hole is wider than one
+/// pixel and only slightly lighter than the paper, so the useful signal is the
+/// change across a 5 by 5 window, not the paper's shade.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum ModelChoice {
+    /// Centre, 3 by 3 mean, and the change across three pixels.
+    Contrast3,
+    /// The nine grey samples around the pixel.
+    Patch3,
+    /// Centre, inner mean, window mean, and the change across five pixels.
+    #[default]
+    Contrast5,
+    /// The twenty-five grey samples around the pixel.
+    Patch5,
+}
+
+impl ModelChoice {
+    pub const ALL: [ModelChoice; 4] =
+        [Self::Contrast5, Self::Contrast3, Self::Patch5, Self::Patch3];
+
+    /// Builds a trainer for this choice. The labels need both classes.
+    pub fn prepare(
+        self,
+        gray: &[u8],
+        width: u32,
+        height: u32,
+        labels: &[u8],
+        config: &TrainConfig,
+    ) -> Result<Box<dyn HoleTrainer>> {
+        match self {
+            Self::Contrast3 => Ok(Box::new(Fit::<5, 8>::prepare(
+                gray, width, height, labels, config, contrast3,
+            )?)),
+            Self::Patch3 => Ok(Box::new(Fit::<9, 8>::prepare(
+                gray, width, height, labels, config, patch3,
+            )?)),
+            Self::Contrast5 => Ok(Box::new(Fit::<6, 8>::prepare(
+                gray, width, height, labels, config, contrast5,
+            )?)),
+            Self::Patch5 => Ok(Box::new(Fit::<25, 16>::prepare(
+                gray, width, height, labels, config, patch5,
+            )?)),
+        }
+    }
+}
+
+struct Net<const F: usize, const H: usize> {
+    w1: Vec<f32>,
+    b1: [f32; H],
+    w2: [f32; H],
+    b2: f32,
+    mean: [f32; F],
+    inv_scale: [f32; F],
+    extract: fn(&[u8], u32, u32, u32, u32) -> [f32; F],
+}
+
+impl<const F: usize, const H: usize> Net<F, H> {
+    fn new(seed: u64, extract: fn(&[u8], u32, u32, u32, u32) -> [f32; F]) -> Self {
         let mut rng = SplitMix::new(seed);
-        let scale = (2.0 / FEATURES as f32).sqrt();
-        let mut w1 = [0.0; HIDDEN * FEATURES];
+        let scale = (2.0 / F as f32).sqrt();
+        let mut w1 = vec![0.0; H * F];
         for weight in &mut w1 {
             *weight = (rng.unit() as f32 * 2.0 - 1.0) * scale;
         }
-        let mut w2 = [0.0; HIDDEN];
-        let out_scale = (2.0 / HIDDEN as f32).sqrt();
+        let mut w2 = [0.0; H];
+        let out_scale = (2.0 / H as f32).sqrt();
         for weight in &mut w2 {
             *weight = (rng.unit() as f32 * 2.0 - 1.0) * out_scale;
         }
         Self {
             w1,
-            b1: [0.0; HIDDEN],
+            b1: [0.0; H],
             w2,
             b2: 0.0,
-            mean: [0.0; FEATURES],
-            inv_scale: [1.0; FEATURES],
+            mean: [0.0; F],
+            inv_scale: [1.0; F],
+            extract,
         }
     }
 
-    /// Hole probability at one pixel, from 0 to 1.
-    pub fn probability_at(&self, gray: &[u8], width: u32, height: u32, x: u32, y: u32) -> f64 {
-        f64::from(self.probability_f32(gray, width, height, x, y))
-    }
-
     fn probability_f32(&self, gray: &[u8], width: u32, height: u32, x: u32, y: u32) -> f32 {
-        let features = self.normalize(features_at(gray, width, height, x, y));
+        let features = self.normalize((self.extract)(gray, width, height, x, y));
         forward(self, &features).p
     }
 
-    fn normalize(&self, raw: [f32; FEATURES]) -> [f32; FEATURES] {
+    fn normalize(&self, raw: [f32; F]) -> [f32; F] {
         let mut out = raw;
-        for index in 0..FEATURES {
+        for index in 0..F {
             out[index] = (raw[index] - self.mean[index]) * self.inv_scale[index];
         }
         out
     }
+}
 
-    /// One byte per pixel, 255 when the network is sure the pixel is a hole.
-    pub fn probability_image(&self, gray: &[u8], width: u32, height: u32) -> Result<Vec<u8>> {
+impl<const F: usize, const H: usize> HoleModel for Net<F, H> {
+    fn probability_at(&self, gray: &[u8], width: u32, height: u32, x: u32, y: u32) -> f64 {
+        f64::from(self.probability_f32(gray, width, height, x, y))
+    }
+
+    fn probability_image(&self, gray: &[u8], width: u32, height: u32) -> Result<Vec<u8>> {
         let pixels = (width as usize)
             .checked_mul(height as usize)
             .ok_or_else(|| anyhow::anyhow!("picture is too large"))?;
@@ -109,24 +169,24 @@ impl PixelModel {
     }
 }
 
-struct Activations {
-    h: [f32; HIDDEN],
+struct Activations<const H: usize> {
+    h: [f32; H],
     p: f32,
 }
 
 #[allow(clippy::needless_range_loop)]
-fn forward(model: &PixelModel, x: &[f32; FEATURES]) -> Activations {
-    let mut h = [0.0; HIDDEN];
-    for hidden in 0..HIDDEN {
+fn forward<const F: usize, const H: usize>(model: &Net<F, H>, x: &[f32; F]) -> Activations<H> {
+    let mut h = [0.0; H];
+    for hidden in 0..H {
         let mut sum = model.b1[hidden];
-        let row = hidden * FEATURES;
-        for feature in 0..FEATURES {
+        let row = hidden * F;
+        for feature in 0..F {
             sum += model.w1[row + feature] * x[feature];
         }
         h[hidden] = sum.tanh();
     }
     let mut logit = model.b2;
-    for hidden in 0..HIDDEN {
+    for hidden in 0..H {
         logit += model.w2[hidden] * h[hidden];
     }
     Activations {
@@ -147,29 +207,27 @@ fn sigmoid(z: f32) -> f32 {
 }
 
 /// Samples fixed for every epoch of one fit.
-#[derive(Debug)]
-pub struct Trainer {
-    model: PixelModel,
-    samples: Vec<Sample>,
+struct Fit<const F: usize, const H: usize> {
+    model: Net<F, H>,
+    samples: Vec<Sample<F>>,
     hole_samples: usize,
     paper_samples: usize,
     initial_loss: f32,
 }
 
-#[derive(Debug)]
-struct Sample {
-    x: [f32; FEATURES],
+struct Sample<const F: usize> {
+    x: [f32; F],
     y: f32,
 }
 
-impl Trainer {
-    /// Balances the two classes and keeps at most `max_per_class` of each.
-    pub fn prepare(
+impl<const F: usize, const H: usize> Fit<F, H> {
+    fn prepare(
         gray: &[u8],
         width: u32,
         height: u32,
         labels: &[u8],
         config: &TrainConfig,
+        extract: fn(&[u8], u32, u32, u32, u32) -> [f32; F],
     ) -> Result<Self> {
         let pixels = (width as usize)
             .checked_mul(height as usize)
@@ -200,9 +258,9 @@ impl Trainer {
         holes.truncate(keep);
         paper.truncate(keep);
         let mut samples = Vec::with_capacity(keep * 2);
-        push_samples(&mut samples, gray, width, &holes, 1.0);
-        push_samples(&mut samples, gray, width, &paper, 0.0);
-        let mut model = PixelModel::new(config.seed);
+        push_samples(&mut samples, gray, width, &holes, 1.0, extract);
+        push_samples(&mut samples, gray, width, &paper, 0.0, extract);
+        let mut model = Net::new(config.seed, extract);
         // A carton hole is only a few grey levels lighter than the paper.
         // Scale each feature to that labelled spread so the step can move.
         let (mean, inv_scale) = feature_scale(&samples);
@@ -220,30 +278,32 @@ impl Trainer {
             initial_loss,
         })
     }
+}
 
-    pub fn initial_loss(&self) -> f64 {
+impl<const F: usize, const H: usize> HoleTrainer for Fit<F, H> {
+    fn initial_loss(&self) -> f64 {
         f64::from(self.initial_loss)
     }
 
-    pub fn hole_samples(&self) -> usize {
+    fn hole_samples(&self) -> usize {
         self.hole_samples
     }
 
-    pub fn paper_samples(&self) -> usize {
+    fn paper_samples(&self) -> usize {
         self.paper_samples
     }
 
     /// One epoch of mean-gradient descent. Returns the mean loss after the step.
     #[allow(clippy::needless_range_loop)]
-    pub fn step(&mut self, learning_rate: f64) -> f64 {
+    fn step(&mut self, learning_rate: f64) -> f64 {
         let learning_rate = learning_rate as f32;
         let n = self.samples.len() as f32;
         if n == 0.0 || !learning_rate.is_finite() {
             return f64::from(self.initial_loss);
         }
-        let mut gw1 = [0.0; HIDDEN * FEATURES];
-        let mut gb1 = [0.0; HIDDEN];
-        let mut gw2 = [0.0; HIDDEN];
+        let mut gw1 = vec![0.0; H * F];
+        let mut gb1 = [0.0; H];
+        let mut gw2 = [0.0; H];
         let mut gb2 = 0.0;
         let mut loss = 0.0f32;
         for sample in &self.samples {
@@ -251,23 +311,23 @@ impl Trainer {
             loss += bce(act.p, sample.y);
             let d_logit = act.p - sample.y;
             gb2 += d_logit;
-            for hidden in 0..HIDDEN {
+            for hidden in 0..H {
                 gw2[hidden] += d_logit * act.h[hidden];
                 let d_h = d_logit * self.model.w2[hidden];
                 let d_pre = d_h * (1.0 - act.h[hidden] * act.h[hidden]);
                 gb1[hidden] += d_pre;
-                let row = hidden * FEATURES;
-                for feature in 0..FEATURES {
+                let row = hidden * F;
+                for feature in 0..F {
                     gw1[row + feature] += d_pre * sample.x[feature];
                 }
             }
         }
         let scale = learning_rate / n;
-        for hidden in 0..HIDDEN {
+        for hidden in 0..H {
             self.model.b1[hidden] -= scale * gb1[hidden];
             self.model.w2[hidden] -= scale * gw2[hidden];
-            let row = hidden * FEATURES;
-            for feature in 0..FEATURES {
+            let row = hidden * F;
+            for feature in 0..F {
                 self.model.w1[row + feature] -= scale * gw1[row + feature];
             }
         }
@@ -275,12 +335,19 @@ impl Trainer {
         f64::from(loss / n)
     }
 
-    pub fn into_model(self) -> PixelModel {
-        self.model
+    fn finish(self: Box<Self>) -> Box<dyn HoleModel> {
+        Box::new(self.model)
     }
 }
 
-fn push_samples(samples: &mut Vec<Sample>, gray: &[u8], width: u32, indexes: &[usize], y: f32) {
+fn push_samples<const F: usize>(
+    samples: &mut Vec<Sample<F>>,
+    gray: &[u8],
+    width: u32,
+    indexes: &[usize],
+    y: f32,
+    extract: fn(&[u8], u32, u32, u32, u32) -> [f32; F],
+) {
     let height = if width == 0 {
         0
     } else {
@@ -290,67 +357,126 @@ fn push_samples(samples: &mut Vec<Sample>, gray: &[u8], width: u32, indexes: &[u
         let x = (*index as u32) % width;
         let row = (*index as u32) / width;
         samples.push(Sample {
-            x: features_at(gray, width, height, x, row),
+            x: extract(gray, width, height, x, row),
             y,
         });
     }
 }
 
-fn feature_scale(samples: &[Sample]) -> ([f32; FEATURES], [f32; FEATURES]) {
-    let n = samples.len() as f32;
-    if n == 0.0 {
-        return ([0.0; FEATURES], [1.0; FEATURES]);
+/// Mean and inverse standard deviation of each feature.
+fn feature_scale<const F: usize>(samples: &[Sample<F>]) -> ([f32; F], [f32; F]) {
+    let mut mean = [0.0; F];
+    let mut inv_scale = [1.0; F];
+    if samples.is_empty() {
+        return (mean, inv_scale);
     }
-    let mut mean = [0.0; FEATURES];
+    let n = samples.len() as f32;
     for sample in samples {
         for (slot, value) in mean.iter_mut().zip(sample.x) {
             *slot += value;
         }
     }
-    for value in &mut mean {
-        *value /= n;
+    for slot in &mut mean {
+        *slot /= n;
     }
-    let mut var = [0.0; FEATURES];
+    let mut variance = [0.0; F];
     for sample in samples {
-        for ((slot, value), center) in var.iter_mut().zip(sample.x).zip(mean) {
-            let delta = value - center;
-            *slot += delta * delta;
+        for feature in 0..F {
+            let delta = sample.x[feature] - mean[feature];
+            variance[feature] += delta * delta;
         }
     }
-    let mut inv_scale = [1.0; FEATURES];
-    for (inv, variance) in inv_scale.iter_mut().zip(var) {
-        let std = (variance / n).sqrt();
-        if std > 1e-4 {
-            *inv = 1.0 / std;
+    for feature in 0..F {
+        let std = (variance[feature] / n).sqrt();
+        if std > 1.0e-4 {
+            inv_scale[feature] = 1.0 / std;
         }
     }
     (mean, inv_scale)
 }
 
-fn mean_loss(model: &PixelModel, samples: &[Sample]) -> f32 {
+fn mean_loss<const F: usize, const H: usize>(model: &Net<F, H>, samples: &[Sample<F>]) -> f32 {
     if samples.is_empty() {
         return 0.0;
     }
-    let total: f32 = samples
-        .iter()
-        .map(|sample| bce(forward(model, &sample.x).p, sample.y))
-        .sum();
-    total / samples.len() as f32
+    let mut loss = 0.0;
+    for sample in samples {
+        loss += bce(forward(model, &sample.x).p, sample.y);
+    }
+    loss / samples.len() as f32
 }
 
 fn bce(p: f32, y: f32) -> f32 {
-    let p = p.clamp(1e-7, 1.0 - 1e-7);
+    let p = p.clamp(1.0e-6, 1.0 - 1.0e-6);
     -(y * p.ln() + (1.0 - y) * (1.0 - p).ln())
 }
 
-/// Grey samples in the 5 by 5 window, row by row. The centre pixel is the middle sample.
-fn features_at(gray: &[u8], width: u32, height: u32, x: u32, y: u32) -> [f32; FEATURES] {
-    let radius = WINDOW / 2;
-    let mut out = [0.0; FEATURES];
+/// Centre, the 3 by 3 mean, the change across that window, and centre minus mean.
+fn contrast3(gray: &[u8], width: u32, height: u32, x: u32, y: u32) -> [f32; 5] {
+    let center = luma(gray, width, height, x as i32, y as i32);
+    let mut sum = 0.0;
+    for dy in -1..=1 {
+        for dx in -1..=1 {
+            sum += luma(gray, width, height, x as i32 + dx, y as i32 + dy);
+        }
+    }
+    let mean = sum / 9.0;
+    let dx = luma(gray, width, height, x as i32 + 1, y as i32)
+        - luma(gray, width, height, x as i32 - 1, y as i32);
+    let dy = luma(gray, width, height, x as i32, y as i32 + 1)
+        - luma(gray, width, height, x as i32, y as i32 - 1);
+    [center, mean, dx, dy, center - mean]
+}
+
+/// The nine grey samples of a 3 by 3 window, centre last in the middle cell.
+fn patch3(gray: &[u8], width: u32, height: u32, x: u32, y: u32) -> [f32; 9] {
+    patch(gray, width, height, x, y, 1)
+}
+
+/// Centre, the inner 3 by 3 mean, the 5 by 5 mean, the wide change, and contrast.
+fn contrast5(gray: &[u8], width: u32, height: u32, x: u32, y: u32) -> [f32; 6] {
+    let center = luma(gray, width, height, x as i32, y as i32);
+    let mut inner = 0.0;
+    for dy in -1..=1 {
+        for dx in -1..=1 {
+            inner += luma(gray, width, height, x as i32 + dx, y as i32 + dy);
+        }
+    }
+    let mut outer = 0.0;
+    for dy in -2..=2 {
+        for dx in -2..=2 {
+            outer += luma(gray, width, height, x as i32 + dx, y as i32 + dy);
+        }
+    }
+    let inner = inner / 9.0;
+    let outer = outer / 25.0;
+    let dx = luma(gray, width, height, x as i32 + 2, y as i32)
+        - luma(gray, width, height, x as i32 - 2, y as i32);
+    let dy = luma(gray, width, height, x as i32, y as i32 + 2)
+        - luma(gray, width, height, x as i32, y as i32 - 2);
+    [center, inner, outer, dx, dy, center - outer]
+}
+
+/// The twenty-five grey samples of a 5 by 5 window.
+fn patch5(gray: &[u8], width: u32, height: u32, x: u32, y: u32) -> [f32; 25] {
+    patch(gray, width, height, x, y, 2)
+}
+
+fn patch<const N: usize>(
+    gray: &[u8],
+    width: u32,
+    height: u32,
+    x: u32,
+    y: u32,
+    radius: i32,
+) -> [f32; N] {
+    let mut out = [0.0; N];
     let mut index = 0;
     for dy in -radius..=radius {
         for dx in -radius..=radius {
-            out[index] = luma(gray, width, height, x as i32 + dx, y as i32 + dy);
+            if index < N {
+                out[index] = luma(gray, width, height, x as i32 + dx, y as i32 + dy);
+            }
             index += 1;
         }
     }
@@ -607,17 +733,18 @@ mod tests {
     #[test]
     fn backprop_separates_a_dark_hole_from_paper() {
         let (gray, labels, width, height) = dark_block();
-        let mut trainer = Trainer::prepare(
-            &gray,
-            width,
-            height,
-            &labels,
-            &TrainConfig {
-                max_per_class: 4_000,
-                seed: 1,
-            },
-        )
-        .unwrap();
+        let mut trainer = ModelChoice::Contrast3
+            .prepare(
+                &gray,
+                width,
+                height,
+                &labels,
+                &TrainConfig {
+                    max_per_class: 4_000,
+                    seed: 1,
+                },
+            )
+            .unwrap();
         let start = trainer.initial_loss();
         let mut end = start;
         for _ in 0..80 {
@@ -627,7 +754,7 @@ mod tests {
             end < start - 0.05,
             "loss should fall, {start:.4} -> {end:.4}"
         );
-        let model = trainer.into_model();
+        let model = trainer.finish();
         let hole = model.probability_at(&gray, width, height, 8, 8);
         let paper = model.probability_at(&gray, width, height, 1, 1);
         assert!(
@@ -649,17 +776,19 @@ mod tests {
                 labels[index] = LABEL_HOLE;
             }
         }
-        let mut trainer = Trainer::prepare(
-            &gray,
-            width,
-            height,
-            &labels,
-            &TrainConfig {
-                max_per_class: 4_000,
-                seed: 1,
-            },
-        )
-        .unwrap();
+        let mut trainer = ModelChoice::default()
+            .prepare(
+                &gray,
+                width,
+                height,
+                &labels,
+                &TrainConfig {
+                    max_per_class: 4_000,
+                    seed: 1,
+                },
+            )
+            .unwrap();
+        assert_eq!(ModelChoice::default(), ModelChoice::Contrast5);
         let start = trainer.initial_loss();
         let mut end = start;
         for _ in 0..30 {
@@ -669,7 +798,7 @@ mod tests {
             end < start - 0.2,
             "loss should fall on a small grey gap, {start:.4} -> {end:.4}"
         );
-        let model = trainer.into_model();
+        let model = trainer.finish();
         let hole = model.probability_at(&gray, width, height, 8, 8);
         let paper = model.probability_at(&gray, width, height, 1, 1);
         assert!(
@@ -679,10 +808,44 @@ mod tests {
     }
 
     #[test]
+    fn every_choice_learns_a_dark_hole() {
+        let (gray, labels, width, height) = dark_block();
+        let config = TrainConfig {
+            max_per_class: 4_000,
+            seed: 1,
+        };
+        for choice in ModelChoice::ALL {
+            let mut trainer = choice
+                .prepare(&gray, width, height, &labels, &config)
+                .unwrap();
+            let start = trainer.initial_loss();
+            let mut end = start;
+            for _ in 0..40 {
+                end = trainer.step(0.4);
+            }
+            assert!(
+                end < start,
+                "{choice:?} loss should fall, {start:.4} -> {end:.4}"
+            );
+            let model = trainer.finish();
+            let hole = model.probability_at(&gray, width, height, 8, 8);
+            let paper = model.probability_at(&gray, width, height, 1, 1);
+            assert!(
+                hole > paper,
+                "{choice:?} hole {hole:.3} should exceed paper {paper:.3}"
+            );
+        }
+    }
+
+    #[test]
     fn prepare_asks_for_both_classes() {
         let gray = vec![0u8; 4];
         let labels = vec![LABEL_HOLE; 4];
-        let err = Trainer::prepare(&gray, 2, 2, &labels, &TrainConfig::default()).unwrap_err();
+        let err =
+            match ModelChoice::default().prepare(&gray, 2, 2, &labels, &TrainConfig::default()) {
+                Err(err) => err,
+                Ok(_) => panic!("a picture with only hole labels should not train"),
+            };
         let text = format!("{err}");
         assert!(text.contains("hole"));
         assert!(text.contains("paper"));
