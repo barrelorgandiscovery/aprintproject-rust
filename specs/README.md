@@ -13,7 +13,7 @@ This folder is the plan for a dry reimplementation in this repository. Dry means
 | Sound | `fluidsynth-rs` (SoundFont 2) played through `cpal`; external MIDI through `midir` |
 | Files | Hand-written readers: `.gamme` versions 0–6, book XML 2010 / 2012 / 2014 / 2016 |
 | Extensions | Compile-time Cargo features. Registry in the host. A crate appears when that extension is implemented, and it is on by default. See [Rules](00-rules.md) |
-| Scripts | `rhai` over the same book commands the menus call, after the first cut |
+| Scripts | Lua (`mlua`) over the same book commands the menus call. The model editor already uses that engine. See [Script engine](05-script-engine.md) |
 | Agent access | `rmcp`, linked with the other extensions once that crate exists. The listener starts only when asked |
 | First cut | Through the studio (play, canvas, edit, instruments), then stop at the feature hook |
 
@@ -25,6 +25,8 @@ This folder is the plan for a dry reimplementation in this repository. Dry means
 3. [Libraries](02-libraries.md) — crates, why each one, and the alternatives that were set aside.
 4. [Crates](03-crates.md) — workspace layout, dependency direction, and the extension trait.
 5. [Implementation steps](04-implementation-steps.md) — phases, each one leaving something that runs.
+6. [Script engine](05-script-engine.md) — Lua in the pipeline, and how the application maps it.
+7. [Graph blocks](06-graph-blocks.md) — what a box stores, and what appears only while it runs.
 
 ## What “done” means for the first studio
 

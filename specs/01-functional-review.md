@@ -49,12 +49,12 @@ The table follows `spec/description-fonctionnelle.md`. “When” is the phase i
 | Scale editor, print a scale, instrument library | GUI scale and instrument packages | After the book canvas |
 | Personal folder of scales and instruments, restore shipped scales, filter the list | `Repository2`, storage managers | Repository crate |
 | Sync that folder with the web warehouse | `gaerepositoryclient` | Later HTTP crate |
-| Groovy console and quick scripts | `QuickScriptManager`, official scripts under `bundle/` | Built-in commands first, then a Rhai console |
+| Groovy console and quick scripts | `QuickScriptManager`, official scripts under `bundle/` | Built-in commands first, then a Lua console |
 | Model editor (MIDI in, concentrator, distributor, open a window, script block) | `model.Model`, `ModelEditor` | Later `aprint-pipeline`. The operations exist as functions before any graph editor |
 | Search books in the work folder | Lucene, `BookIndexing`, `SearchPanel` | Search crate (`tantivy`) |
 | Punch / laser / CAD from the book window, and standalone PerfoCommander | `aprint-punch-extension`, `aprint-machine-control-gui` | Punch crate, file export before serial |
 | Scan wizard (camera, folder, video, merge a strip) | `aprint-book-scanner`, lazy native bundle ~888 MB | Later scan crate |
-| Disk recognition and recognition on a book | `aprint-recognition-extension` (Weka, image UI) | Later recognition crate |
+| Disk recognition and recognition on a book | `aprint-recognition-extension` (Weka, image UI) | Later recognition crate. Behavior and the bake-off that replaces Weka are in [Recognition](functionnalities/recognition.md) |
 | MCP server, off unless enabled | `aprint-mcp`, 33 tools, HTTP SSE on port 9090 | MCP crate over the session, no widget introspection |
 | Language, theme, MIDI output, bug report, about, translation helper | Options and help menus | Studio options for language and MIDI port. Bug report and the translation helper wait |
 
@@ -75,6 +75,7 @@ This is a requirement, because the dry program has to open the libraries people 
 | MIDI / KAR | yes | flat MIDI export |
 | Punch plan XML (`…/punch/2020`) | with the punch crate | with the punch crate |
 | SoundFont 2 heard for an instrument | the cache built from the bundle | the cache, rewritten when samples, ranges, loops, or percussion samples change |
+| `.bookimage` (zip of `image_NNNN.jpg` tiles) | with the recognition work | when a photograph is stored as a strip. The `.book` file does not contain it |
 
 Schemas live in the Java tree at `aprint-core/specifications/` (`VirtualBook.xsd`, `VirtualBook2012.xsd`, `VirtualBook2014.xsd`, `VirtualBook2016.xsd`, `Metadata.xsd`, `PunchPlan.xsd`). The Rust readers are written against those files and against fixtures, not generated from XMLBeans.
 

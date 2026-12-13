@@ -1,0 +1,33 @@
+[package]
+name = "aprint-recognize"
+description = "Play with carton hole recognition"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+autobins = false
+
+[lib]
+name = "aprint_recognize"
+path = "src/lib.rs"
+
+[[bin]]
+name = "aprint-recognize"
+path = "src/main.rs"
+
+[[bin]]
+name = "aprint-recognize-gui"
+path = "src/gui.rs"
+required-features = ["gui"]
+
+[features]
+gui = ["dep:eframe"]
+
+[dependencies]
+anyhow.workspace = true
+aprint-formats = { path = "../aprint-formats" }
+aprint-kernel.workspace = true
+clap = { version = "4.6.10", features = ["derive"] }
+eframe = { version = "0.38", optional = true, default-features = false, features = ["default_fonts", "wgpu", "x11"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+zip = { version = "2", default-features = false, features = ["deflate"] }

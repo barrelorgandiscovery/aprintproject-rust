@@ -18,7 +18,7 @@ aprint-kernel         scale, book, holes, events, checkers, instrument descripti
 Later extension crates, each a default feature once it exists:
 
 ```
-aprint-script         Rhai console
+aprint-script         Lua console, over the engine in aprint-pipeline
 aprint-search         tantivy index
 aprint-punch          punch plan, G-code, CAD, serial
 aprint-mcp            rmcp server over the session
@@ -29,7 +29,8 @@ Also later, same rule (own crate, default feature, registered by `aprint-app`):
 | Crate | Contents |
 |---|---|
 | `aprint-scan` | Acquire images, preview, merge a strip |
-| `aprint-recognition` | Disk recognition and recognition on a book |
+| `aprint-frames` | MP4 demux (`mp4`) and H.264 frames. WebCodecs on wasm, `openh264` on native. Returns frames. Does not depend on the kernel |
+| `aprint-recognition` | Disk unwrap, book-edge warp, threshold and the accepted hole model. Calls the kernel reader. `aprint-recognize` scores a strip in the terminal. `aprint-recognize-gui` paints labels and fits a pixel network on those tiles. The strip image is kernel geometry plus a `.bookimage` reader in `aprint-formats`. See [Recognition](functionnalities/recognition.md) |
 | `aprint-pipeline` | The model editor, over functions that already exist |
 | `aprint-warehouse` | HTTP sync of the instrument folder |
 | `aprint-video` | Scrolling-book movie export |
@@ -51,6 +52,7 @@ Modules:
 | `check` | minimum length, minimum gap, overlap. Returns issues with a hole id and a time |
 | `command` | `Command` values the undo stack stores: add, remove, move, resize, paste, transpose, set tempo, merge overlaps |
 | `geom` | `Scale::time_to_mm`, `mm_to_time`, track axis from index. Punch and the canvas both call these |
+| `imagery` | `StripGeometry`, edge polylines, training samples, `ColumnReader`, `keep_long_enough`, `replace_all_holes`. Holes from the reader are the holes the editor already draws. No pixels, no files. See [Recognition](functionnalities/recognition.md) |
 
 `TrackDef` is an enum:
 
@@ -140,7 +142,7 @@ These crates are not part of the first cut. The host registry is. When a crate i
 
 | Crate | Registers | Keeps out of the kernel |
 |---|---|---|
-| `aprint-script` | A console action and the four built-in commands | Rhai |
+| `aprint-script` | A console action and the four built-in commands | Lua, same engine as the model editor |
 | `aprint-search` | A search field on the welcome screen | Tantivy |
 | `aprint-punch` | A book command “prepare punch” and a standalone `perfo` binary | Plans, G-code, `serialport` |
 | `aprint-mcp` | Nothing visible. Starts when the flag is set | `rmcp`, `tokio`, HTTP |

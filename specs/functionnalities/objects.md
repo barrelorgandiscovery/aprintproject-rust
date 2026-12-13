@@ -71,7 +71,7 @@ Playback uses a SoundFont (SF2) built from these definitions. [Hearing and excha
 
 ## Extension
 
-An extension adds punch and laser, scan, or recognition. The original studio loads them from installed `.extension` files at startup. The reimplementation loads them at compile time, as described in [Rules](../00-rules.md). Those functions are in [Punch, scan, recognition](machines.md).
+An extension adds punch and laser, scan, or recognition. The original studio loads them from installed `.extension` files at startup. The reimplementation loads them at compile time, as described in [Rules](../00-rules.md). Punch, laser, and scan are in [Punch, scan, recognition](machines.md). Recognition is in [Recognition](recognition.md).
 
 | Id | Function | Slice |
 |---|---|---|

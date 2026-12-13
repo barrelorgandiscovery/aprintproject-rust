@@ -1,0 +1,25 @@
+[package]
+name = "egui-snarl"
+version = "0.13.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+description = "Node-graphs for egui"
+repository = "https://github.com/zakarumych/egui-snarl"
+
+[features]
+serde = ["dep:serde", "egui/serde", "slab/serde"]
+# Declared so the upstream cfg attributes are known. The probe derive is not wired up.
+egui-probe = []
+
+[lib]
+name = "egui_snarl"
+path = "src/lib.rs"
+
+[dependencies]
+ahash = { version = "0.8.12", default-features = false }
+egui = "0.38"
+egui-scale = { path = "../egui-scale" }
+serde = { version = "1", features = ["derive"], optional = true }
+slab = "0.4"
+smallvec = { version = "1.15", features = ["const_new"] }

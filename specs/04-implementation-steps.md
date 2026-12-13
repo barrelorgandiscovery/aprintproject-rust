@@ -115,11 +115,11 @@ When the first real extension arrives, its feature is added to `default` in the 
 
 After the first cut. Add this crate only when the script extension is implemented, and add its feature to `default` in that same change.
 
-Add `aprint-script`. Rhai sees the open book and the commands from phase 8 (and the edit commands). The console runs on a worker and returns a `Command` list, applied on the session thread. A script that fails leaves the book unchanged. Timeout is part of the call.
+Add `aprint-script`. It uses the Lua engine already in `aprint-pipeline` ([Script engine](05-script-engine.md)). A console script sees the open book and the commands from phase 8 (and the edit commands). The console runs on a worker and returns a `Command` list, applied on the session thread. A script that fails leaves the book unchanged. Timeout is part of the call.
 
-Quick scripts are Rhai files in a folder under the personal directory, listed and launched from the studio.
+Quick scripts are Lua files in a folder under the personal directory, listed and launched from the studio.
 
-**Exit.** A script that merges overlaps, run from `aprint script file.rhai book.xml`, matches the phase 8 command test.
+**Exit.** A script that merges overlaps, run from `aprint script file.lua book.xml`, matches the phase 8 command test.
 
 ## Phase 10 — search
 
@@ -156,7 +156,7 @@ Taken one crate at a time, each with its own exit test, in the order a user asks
 3. **Paper** — SVG of the visible book from `geom`, then PDF if needed.
 4. **Audio files beyond WAV** — Ogg or MP3 after the license line in [Libraries](02-libraries.md) is updated.
 5. **Scan** — folder of images, then a camera, merge into one strip.
-6. **Recognition** — a book produced from a strip, checked by opening it in the phase 5 view.
+6. **Recognition** — follow [Recognition](functionnalities/recognition.md). The kernel imagery types are in place. Next are the wasm-safe video frames (`aprint-frames`), the `.bookimage` reader, the background on the book, and the `aprint-recognize` trainer. The recognition crate starts only after the bake-off gate in that document accepts a method. Contribution files under `~/aprint_contributions` are opt-in through `APRINT_CONTRIBUTIONS` and are not copied into the repository. The check is a book opened in the phase 5 view, with the photograph or the straightened video behind the holes and those holes still editable.
 7. **Video** — a movie of playback. Last, because it depends on the canvas and the player both being stable.
 
 ## Working agreements

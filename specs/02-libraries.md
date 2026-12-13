@@ -50,7 +50,7 @@ Book XML is parsed by hand per namespace (`http://barrelorgandiscovery.org/virtu
 
 | Crate | Job |
 |---|---|
-| `rhai` | Script console. Scripts call book commands; they do not touch widgets |
+| `mlua` | Lua 5.4, vendored. Script boxes in the model editor, and later the book console. Scripts call host functions; they do not touch widgets. See [Script engine](05-script-engine.md) |
 | `tantivy` | Index of books in the work folder. Replaces Lucene |
 | `serde` + `toml` | Preferences (language, MIDI port, last folder) |
 | `directories` | Locates the personal folder under the platform config dir, overridable by the same kind of flag the Java app calls `mainfolder` |
@@ -68,7 +68,11 @@ G-code and CAD export are text written by the punch crate. Mock machines from th
 
 ## Images (only when scan or recognition starts)
 
-`image` for reading a folder of scans and for writing a merged strip. `imageproc` for the geometry those features need. OpenCV is added only when an algorithm in the recognition crate actually needs it. Fiji / ImageJ is the bulk of `aprint-book-scanner-all.extensionlazy` (~888 MB) and is not a dependency of this repository.
+`image` for reading a folder of scans, for writing a merged strip, and for decoding one JPEG tile of a `.bookimage`. The studio already uses it for instrument pictures. `imageproc` for the geometry those features need.
+
+Hole recognition does not link Fiji, ImageJ, or Weka. The bake-off and the runtime that replaces Trainable Weka Segmentation are in [Recognition](functionnalities/recognition.md): a balanced random forest, trained outside the studio with scikit-learn, shipped as ONNX through `ort` if it passes the gate. `smartcore` is the pure-Rust fallback. A U-Net is tried only when the forest loses that gate. OpenCV stays out unless a later measurement shows a filter `image` cannot do, and this file’s license line is updated first.
+
+Video uses the same document. The container reader is the pure-Rust `mp4` crate, which builds for wasm. Pixel decode on wasm is the browser WebCodecs `VideoDecoder` (`web-sys`). Pixel decode on the native studio and the standalone trainer is `openh264` (BSD), on the same H.264 samples. ffmpeg is not a dependency.
 
 Camera capture is chosen when the scan crate is started (`nokhwa` or a V4L binding on Linux). It is not selected now.
 

@@ -21,8 +21,9 @@ use crate::instrument_editor::InstrumentEditor;
 use crate::view::{
     edit_changes_holes, fit_height_px_per_mm, follow_origin_x_mm, format_minutes_seconds,
     fresh_hole_ids, hit_hole, hole_rect_mm, hole_screen_rect, hole_stroke_visible, holes_at_time,
-    paste_delta_us, pitch_class_name, pitch_rgb, ruler_step_us, shifted_paste, track_at,
-    track_overlaps_view, track_span, zoom_about, zoom_box, TrackSpan, ViewTransform, FIT_MARGIN_MM,
+    nudge_punch_mm, paste_delta_us, pitch_class_name, pitch_rgb, punch_ghost, ruler_step_us,
+    shifted_paste, track_at, track_overlaps_view, track_span, zoom_about, zoom_box, TrackSpan,
+    ViewTransform, FIT_MARGIN_MM,
 };
 
 const RULER_H: f32 = 24.0;
@@ -84,6 +85,7 @@ fn playback_zones<'a>(scale: &Scale, samples: &'a [InstrumentSample]) -> Vec<Wav
 enum Tool {
     Pan,
     Create,
+    Punch,
     Select,
     Space,
     ScaleTimes,
@@ -255,6 +257,10 @@ struct StudioApp {
     selection: HashSet<HoleId>,
     clipboard: Vec<Hole>,
     tool: Tool,
+    /// Width of the punch die, in millimetres.
+    punch_mm: f64,
+    /// Pointer on the book while Punch is the tool, in millimetres.
+    punch_hover: Option<(f64, f64)>,
     preferences_open: bool,
     draft_command_labels: bool,
     draft_tool_labels: bool,
@@ -272,10 +278,13 @@ struct StudioApp {
     scroll_to: Option<HoleId>,
     semitones: i32,
     transpose_open: bool,
+    new_book: Option<crate::new_book::NewBook>,
     pending: Option<Pending>,
     instrument_window: Option<InstrumentEditor>,
     /// Set after a close click while the instrument editor still has unsaved edits.
     discard_instrument_edits: bool,
+    #[cfg(not(target_arch = "wasm32"))]
+    model_tools: crate::model_tool::ModelTools,
     status: String,
     #[cfg(target_arch = "wasm32")]
     files: crate::files::Port,
@@ -312,6 +321,8 @@ impl StudioApp {
             selection: HashSet::new(),
             clipboard: Vec::new(),
             tool: Tool::Create,
+            punch_mm: 5.0,
+            punch_hover: None,
             preferences_open: false,
             draft_command_labels: true,
             draft_tool_labels: true,
@@ -328,9 +339,12 @@ impl StudioApp {
             scroll_to: None,
             semitones: 0,
             transpose_open: false,
+            new_book: None,
             pending: None,
             instrument_window: None,
             discard_instrument_edits: false,
+            #[cfg(not(target_arch = "wasm32"))]
+            model_tools: crate::model_tool::ModelTools::new(),
             status: if cfg!(target_arch = "wasm32") {
                 crate::i18n::t().welcome_web.into()
             } else {
@@ -381,40 +395,42 @@ impl StudioApp {
         if ctx.egui_wants_keyboard_input() {
             return;
         }
-        let action = ctx.input(|input| {
-            let command = input.modifiers.command;
-            let shift = input.modifiers.shift;
-            if command && input.key_pressed(egui::Key::O) {
-                Some(Pending::OpenBook)
-            } else if command && input.key_pressed(egui::Key::S) {
-                Some(Pending::Save)
-            } else if command && input.key_pressed(egui::Key::Z) && shift {
-                self.redo();
-                None
-            } else if command && input.key_pressed(egui::Key::Z) {
-                self.undo();
-                None
-            } else if command && input.key_pressed(egui::Key::Y) {
-                self.redo();
-                None
-            } else if command && input.key_pressed(egui::Key::A) {
-                self.select_all();
-                None
-            } else if command && input.key_pressed(egui::Key::C) {
-                self.copy_selection();
-                None
-            } else if command && input.key_pressed(egui::Key::V) {
-                self.paste();
-                None
-            } else if input.key_pressed(egui::Key::Delete) {
-                self.delete_selection();
-                None
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.model_tools.captures_keys() {
+            return;
+        }
+        enum Press {
+            Book(crate::accelerators::BookCommand),
+            Punch(i32),
+        }
+        let action = ctx.input_mut(|input| {
+            if let Some(command) = crate::accelerators::take_book_command(input) {
+                return Some(Press::Book(command));
+            }
+            if self.tool == Tool::Punch && input.key_pressed(egui::Key::Plus) {
+                Some(Press::Punch(1))
+            } else if self.tool == Tool::Punch && input.key_pressed(egui::Key::Minus) {
+                Some(Press::Punch(-1))
             } else {
                 None
             }
         });
-        if let Some(pending) = action {
-            self.pending = Some(pending);
+        let Some(action) = action else {
+            return;
+        };
+        use crate::accelerators::BookCommand;
+        match action {
+            Press::Book(BookCommand::New) => self.begin_new_book(),
+            Press::Book(BookCommand::Open) => self.pending = Some(Pending::OpenBook),
+            Press::Book(BookCommand::Save) => self.pending = Some(Pending::Save),
+            Press::Book(BookCommand::Undo) => self.undo(),
+            Press::Book(BookCommand::Redo) => self.redo(),
+            Press::Book(BookCommand::SelectAll) => self.select_all(),
+            Press::Book(BookCommand::ClearSelection) => self.selection.clear(),
+            Press::Book(BookCommand::Copy) => self.copy_selection(),
+            Press::Book(BookCommand::Paste) => self.paste(),
+            Press::Book(BookCommand::Delete) => self.delete_selection(),
+            Press::Punch(steps) => self.nudge_punch(steps),
         }
     }
 
@@ -432,16 +448,42 @@ impl StudioApp {
                 ui,
                 |ui| {
                     ui.menu_button(text.menu_file, |ui| {
+                        if editor_ui::menu_command(
+                            ui,
+                            true,
+                            icons::NEW_BOOK,
+                            text.file_new_book,
+                            Some(&crate::accelerators::NEW),
+                        )
+                        .clicked()
+                        {
+                            self.begin_new_book();
+                        }
                         if editor_ui::command_button(ui, icons::IMPORT, text.file_import_midi)
                             .clicked()
                         {
                             self.pending = Some(Pending::ImportMidi);
                         }
-                        if editor_ui::command_button(ui, icons::BOOK, text.file_open_book).clicked()
+                        if editor_ui::menu_command(
+                            ui,
+                            true,
+                            icons::BOOK,
+                            text.file_open_book,
+                            Some(&crate::accelerators::OPEN),
+                        )
+                        .clicked()
                         {
                             self.pending = Some(Pending::OpenBook);
                         }
-                        if editor_ui::command_button(ui, icons::SAVE, text.file_save).clicked() {
+                        if editor_ui::menu_command(
+                            ui,
+                            true,
+                            icons::SAVE,
+                            text.file_save,
+                            Some(&crate::accelerators::SAVE),
+                        )
+                        .clicked()
+                        {
                             self.pending = Some(Pending::Save);
                         }
                         if editor_ui::command_button(ui, icons::SAVE_AS, text.file_save_2010)
@@ -471,26 +513,82 @@ impl StudioApp {
                         }
                     });
                     ui.menu_button(text.menu_edit, |ui| {
-                        if editor_ui::command_button(ui, icons::UNDO, text.edit_undo).clicked() {
+                        if editor_ui::menu_command(
+                            ui,
+                            true,
+                            icons::UNDO,
+                            text.edit_undo,
+                            Some(&crate::accelerators::UNDO),
+                        )
+                        .clicked()
+                        {
                             self.undo();
                         }
-                        if editor_ui::command_button(ui, icons::REDO, text.edit_redo).clicked() {
+                        if editor_ui::menu_command(
+                            ui,
+                            true,
+                            icons::REDO,
+                            text.edit_redo,
+                            Some(&crate::accelerators::REDO),
+                        )
+                        .clicked()
+                        {
                             self.redo();
                         }
                         ui.separator();
-                        if editor_ui::command_button(ui, icons::SELECT_ALL, text.edit_select_all)
-                            .clicked()
+                        if editor_ui::menu_command(
+                            ui,
+                            true,
+                            icons::SELECT_ALL,
+                            text.edit_select_all,
+                            Some(&crate::accelerators::SELECT_ALL),
+                        )
+                        .clicked()
                         {
                             self.select_all();
                         }
-                        if editor_ui::command_button(ui, icons::DELETE, text.edit_delete).clicked()
+                        if editor_ui::menu_command(
+                            ui,
+                            true,
+                            icons::CLEAR_SELECTION,
+                            text.clear_selection,
+                            Some(&crate::accelerators::CLEAR_SELECTION),
+                        )
+                        .clicked()
+                        {
+                            self.selection.clear();
+                        }
+                        if editor_ui::menu_command(
+                            ui,
+                            true,
+                            icons::DELETE,
+                            text.edit_delete,
+                            Some(&crate::accelerators::DELETE),
+                        )
+                        .clicked()
                         {
                             self.delete_selection();
                         }
-                        if editor_ui::command_button(ui, icons::COPY, text.edit_copy).clicked() {
+                        if editor_ui::menu_command(
+                            ui,
+                            true,
+                            icons::COPY,
+                            text.edit_copy,
+                            Some(&crate::accelerators::COPY),
+                        )
+                        .clicked()
+                        {
                             self.copy_selection();
                         }
-                        if editor_ui::command_button(ui, icons::PASTE, text.edit_paste).clicked() {
+                        if editor_ui::menu_command(
+                            ui,
+                            true,
+                            icons::PASTE,
+                            text.edit_paste,
+                            Some(&crate::accelerators::PASTE),
+                        )
+                        .clicked()
+                        {
                             self.paste();
                         }
                         ui.separator();
@@ -508,6 +606,12 @@ impl StudioApp {
                             .clicked()
                         {
                             self.open_instrument_editor();
+                        }
+                        #[cfg(not(target_arch = "wasm32"))]
+                        if editor_ui::command_button(ui, icons::MODEL, text.tools_model_editor)
+                            .clicked()
+                        {
+                            self.model_tools.open_editor();
                         }
                     });
                     egui::menu::MenuButton::new(text.menu_view)
@@ -650,6 +754,7 @@ impl StudioApp {
             for (tool, icon, label) in [
                 (Tool::Pan, icons::PAN, text.pan),
                 (Tool::Create, icons::CREATE, text.create),
+                (Tool::Punch, icons::PUNCH, text.punch),
                 (Tool::Select, icons::SELECT, text.select),
                 (Tool::Space, icons::SPACE, text.space),
                 (Tool::ScaleTimes, icons::STRETCH, text.scale_tool),
@@ -709,32 +814,52 @@ impl StudioApp {
                 self.pending_view = PendingView::FitHeight;
             }
             ui.separator();
-            if finish_command(
-                editor_ui::command_button(ui, icons::UNDO, command_text(labels, text.edit_undo)),
-                labels,
+            if show_accelerator(
+                finish_command(
+                    editor_ui::command_button(
+                        ui,
+                        icons::UNDO,
+                        command_text(labels, text.edit_undo),
+                    ),
+                    labels,
+                    text.edit_undo,
+                ),
                 text.edit_undo,
+                &crate::accelerators::UNDO,
             )
             .clicked()
             {
                 self.undo();
             }
-            if finish_command(
-                editor_ui::command_button(ui, icons::REDO, command_text(labels, text.edit_redo)),
-                labels,
+            if show_accelerator(
+                finish_command(
+                    editor_ui::command_button(
+                        ui,
+                        icons::REDO,
+                        command_text(labels, text.edit_redo),
+                    ),
+                    labels,
+                    text.edit_redo,
+                ),
                 text.edit_redo,
+                &crate::accelerators::REDO,
             )
             .clicked()
             {
                 self.redo();
             }
-            if finish_command(
-                editor_ui::command_button(
-                    ui,
-                    icons::CLEAR_SELECTION,
-                    command_text(labels, text.clear_selection),
+            if show_accelerator(
+                finish_command(
+                    editor_ui::command_button(
+                        ui,
+                        icons::CLEAR_SELECTION,
+                        command_text(labels, text.clear_selection),
+                    ),
+                    labels,
+                    text.clear_selection,
                 ),
-                labels,
                 text.clear_selection,
+                &crate::accelerators::CLEAR_SELECTION,
             )
             .clicked()
             {
@@ -1522,6 +1647,95 @@ impl StudioApp {
             .clone()
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
+    fn model_editor_windows(&mut self, ctx: &egui::Context) {
+        let instruments = self
+            .instruments
+            .iter()
+            .map(|item| (item.instrument.name.clone(), item.instrument.scale.clone()))
+            .collect();
+        let active = self.host.active_book().cloned();
+        self.model_tools
+            .sync(self.scales.clone(), instruments, active);
+        self.model_tools.show(ctx, crate::i18n::language().code());
+        let opened = self.model_tools.take_opened();
+        for (book, instrument) in opened {
+            let prefix = crate::i18n::fill(crate::i18n::t().opened_book, &[("name", &instrument)]);
+            self.open_generated_book(book, instrument, prefix);
+        }
+    }
+
+    fn begin_new_book(&mut self) {
+        if self.new_book.is_some() {
+            return;
+        }
+        let mut draft = crate::new_book::NewBook::new();
+        if let Some(name) = self.selected_instrument.clone() {
+            if let Some(scale) = self
+                .instruments
+                .iter()
+                .find(|item| item.instrument.name == name)
+                .map(|item| item.instrument.scale.clone())
+            {
+                draft.choose(&name, scale);
+            }
+        }
+        self.new_book = Some(draft);
+    }
+
+    fn new_book_window(&mut self, ctx: &egui::Context) {
+        let Some(mut draft) = self.new_book.take() else {
+            return;
+        };
+        let mut open = true;
+        let mut outcome = None;
+        let folder_open = self.library.is_some();
+        egui::Window::new(crate::i18n::t().new_book_title)
+            .id(egui::Id::unique("aprint-new-book"))
+            .open(&mut open)
+            .default_size([960.0, 720.0])
+            .resizable(true)
+            .collapsible(false)
+            .show(ctx, |ui| {
+                outcome = draft.ui(ui, &self.instruments, folder_open);
+            });
+        match outcome {
+            Some(crate::new_book::NewBookOutcome::Create(book)) => {
+                let title = book.title().to_string();
+                let instrument = book.meta().instrument_name.clone();
+                let prefix = crate::i18n::fill(crate::i18n::t().created_book, &[("name", &title)]);
+                self.open_generated_book(book, instrument, prefix);
+            }
+            Some(crate::new_book::NewBookOutcome::Cancel) => {}
+            None if !open => {}
+            None => self.new_book = Some(draft),
+        }
+    }
+
+    fn open_generated_book(
+        &mut self,
+        mut book: aprint_kernel::Book,
+        instrument: String,
+        prefix: String,
+    ) {
+        book.meta_mut().instrument_name = instrument.clone();
+        self.halt_audio();
+        self.adopt_book_scale(&book);
+        self.host.open_book(book, None);
+        self.selection.clear();
+        self.gesture = Gesture::None;
+        self.playhead_us = 0;
+        self.audition_holes.clear();
+        self.pending_view = PendingView::ShowStart;
+        self.choose_instrument(&instrument);
+        if let Some(scale) = self.host.active_book().map(|book| book.scale().clone()) {
+            self.speed = scale.speed_mm_s();
+            self.working_scale = Some(scale);
+            self.selected_scale = None;
+        }
+        self.announce_book_instrument(prefix);
+    }
+
     fn instrument_editor_window(&mut self, ctx: &egui::Context) {
         let Some(editor) = self.instrument_window.as_mut() else {
             return;
@@ -2060,18 +2274,31 @@ impl StudioApp {
         } else if response.drag_stopped() {
             self.gesture = Gesture::None;
         }
-        if response.clicked() {
-            let shift = ui.input(|input| input.modifiers.shift);
-            if self.tool == Tool::ZoomBox {
-                self.zoom_at_pointer(
-                    response.interact_pointer_pos(),
-                    book_origin,
-                    shift,
-                    view_w,
-                    view_h,
-                );
-            } else {
-                self.handle_click(response.interact_pointer_pos(), book_origin, shift);
+        if self.tool == Tool::Punch {
+            let pos = response.hover_pos().or(response.interact_pointer_pos());
+            self.punch_hover = self.book_mm(pos, book_origin);
+            if response.clicked() {
+                self.apply_punch(false);
+            } else if response.secondary_clicked() {
+                self.apply_punch(true);
+            } else if response.hovered() {
+                self.refresh_punch_status();
+            }
+        } else {
+            self.punch_hover = None;
+            if response.clicked() {
+                let shift = ui.input(|input| input.modifiers.shift);
+                if self.tool == Tool::ZoomBox {
+                    self.zoom_at_pointer(
+                        response.interact_pointer_pos(),
+                        book_origin,
+                        shift,
+                        view_w,
+                        view_h,
+                    );
+                } else {
+                    self.handle_click(response.interact_pointer_pos(), book_origin, shift);
+                }
             }
         }
         if self.tool == Tool::Create && !response.drag_stopped() {
@@ -2086,6 +2313,10 @@ impl StudioApp {
         shift: bool,
         secondary: bool,
     ) {
+        if self.tool == Tool::Punch {
+            self.gesture = Gesture::None;
+            return;
+        }
         let Some((x_mm, y_mm)) = self.book_mm(pos, origin) else {
             self.gesture = Gesture::Pan;
             return;
@@ -2162,7 +2393,7 @@ impl StudioApp {
             Tool::Space => self.commit_space(x0, x1),
             Tool::ScaleTimes => self.commit_scale(x0, x1),
             Tool::ZoomBox => self.apply_zoom_box(x0, y0, x1, y1, shift, view_w_px, view_h_px),
-            Tool::Pan | Tool::PlayAtTime => {}
+            Tool::Pan | Tool::Punch | Tool::PlayAtTime => {}
         }
     }
 
@@ -2332,6 +2563,74 @@ impl StudioApp {
                 add_merged(book, Hole::new(planned.0, planned.1, planned.2))
                     .map_err(|err| err.to_string())
             });
+        }
+    }
+
+    fn nudge_punch(&mut self, steps: i32) {
+        self.punch_mm = nudge_punch_mm(self.punch_mm, steps);
+        self.status = crate::i18n::fill(
+            crate::i18n::t().punch_width,
+            &[("length", &format_mm(self.punch_mm))],
+        );
+    }
+
+    fn apply_punch(&mut self, fill: bool) {
+        let Some((x_mm, y_mm)) = self.punch_hover else {
+            self.status = crate::i18n::t().drag_on_track.into();
+            return;
+        };
+        let planned = {
+            let Some(book) = self.host.active_book() else {
+                self.status = crate::i18n::t().open_book_first.into();
+                return;
+            };
+            let scale = book.scale();
+            let Some(ghost) = punch_ghost(scale, x_mm, y_mm, self.punch_mm) else {
+                self.status = crate::i18n::t().drag_on_track.into();
+                return;
+            };
+            let start = scale.mm_to_time(Mm(ghost.x_mm));
+            let length = TimeUs(scale.mm_to_time(Mm(ghost.w_mm)).0.max(1));
+            (ghost.track, start, length)
+        };
+        let text = crate::i18n::t();
+        if fill {
+            self.commit_book_edit(text.fulfilled_craft, text.nothing_to_close, |book| {
+                cut_span(book, planned.0, planned.1, planned.2).map_err(|err| err.to_string())
+            });
+        } else {
+            self.commit_book_edit(text.punched_hole, text.no_hole_added, |book| {
+                add_merged(book, Hole::new(planned.0, planned.1, planned.2))
+                    .map_err(|err| err.to_string())
+            });
+        }
+    }
+
+    fn refresh_punch_status(&mut self) {
+        let Some((x_mm, y_mm)) = self.punch_hover else {
+            return;
+        };
+        let next = {
+            let Some(book) = self.host.active_book() else {
+                return;
+            };
+            let scale = book.scale();
+            match punch_ghost(scale, x_mm, y_mm, self.punch_mm) {
+                None => Some(crate::i18n::t().drag_on_track.to_string()),
+                Some(ghost) => scale.tracks().get(ghost.track.0 as usize).map(|def| {
+                    crate::i18n::fill(
+                        crate::i18n::t().punch_hover,
+                        &[
+                            ("index", &ghost.track.0.to_string()),
+                            ("definition", &track_definition(def)),
+                            ("length", &format_mm(ghost.w_mm)),
+                        ],
+                    )
+                }),
+            }
+        };
+        if let Some(next) = next {
+            self.status = next;
         }
     }
 
@@ -2559,8 +2858,16 @@ impl StudioApp {
         let ids = visible_ids(book, x0, x1, y0, y1);
         let holes_drawn = as_count(ids.len());
         let mut mesh = egui::Mesh::default();
-        mesh.vertices.reserve(ids.len().saturating_mul(4));
-        mesh.indices.reserve(ids.len().saturating_mul(6));
+        // A selected hole may add a rim rect in the same mesh. That stays one shape.
+        let rects = if self.selection.is_empty() && self.audition_holes.is_empty() {
+            1
+        } else {
+            2
+        };
+        mesh.vertices
+            .reserve(ids.len().saturating_mul(rects).saturating_mul(4));
+        mesh.indices
+            .reserve(ids.len().saturating_mul(rects).saturating_mul(6));
         let mut stroked = 0u32;
         for id in ids {
             let Some(hole) = book.hole(id).copied() else {
@@ -2584,20 +2891,17 @@ impl StudioApp {
                 ppp,
             );
             let base = hole_fill(self.color_by_pitch, self.color_by_stop, scale, &hole);
-            let stroke_it = hole_stroke_visible(w, h);
-            let fill = if selected && !stroke_it {
-                HOLE_SELECTED
-            } else {
-                base
-            };
-            mesh.add_colored_rect(pixel_cover(screen), fill);
-            if stroke_it {
-                let stroke = if selected {
-                    egui::Stroke::new(2.0_f32, HOLE_SELECTED)
-                } else {
-                    egui::Stroke::new(1.0_f32, HOLE_EDGE)
-                };
-                painter.rect_stroke(screen, 0.0, stroke, egui::StrokeKind::Inside);
+            add_hole_fill(&mut mesh, screen, selected, base);
+            // The fill mesh is submitted after this loop and covers a stroke
+            // drawn here. Selection lives in the mesh. Unselected holes keep
+            // their edge stroke.
+            if !selected && hole_stroke_visible(w, h) {
+                painter.rect_stroke(
+                    screen,
+                    0.0,
+                    egui::Stroke::new(1.0_f32, HOLE_EDGE),
+                    egui::StrokeKind::Inside,
+                );
                 stroked = stroked.saturating_add(1);
             }
         }
@@ -2606,6 +2910,13 @@ impl StudioApp {
             shapes = shapes.saturating_add(1);
         }
         shapes = shapes.saturating_add(stroked);
+        if self.tool == Tool::Punch {
+            if let Some((x_mm, y_mm)) = self.punch_hover {
+                shapes = shapes.saturating_add(
+                    self.paint_punch_ghost(&painter, origin, scale, x_mm, y_mm, ppp),
+                );
+            }
+        }
         if let Gesture::Rubber {
             x0,
             y0,
@@ -2699,6 +3010,37 @@ impl StudioApp {
         3
     }
 
+    fn paint_punch_ghost(
+        &self,
+        painter: &egui::Painter,
+        origin: egui::Pos2,
+        scale: &Scale,
+        x_mm: f64,
+        y_mm: f64,
+        pixels_per_point: f32,
+    ) -> u32 {
+        let Some(ghost) = punch_ghost(scale, x_mm, y_mm, self.punch_mm) else {
+            return 0;
+        };
+        let rect = punch_rect(
+            &self.view,
+            origin,
+            ghost.x_mm,
+            ghost.y_mm,
+            ghost.w_mm,
+            ghost.h_mm,
+            scale.intertrack().0,
+            pixels_per_point,
+        );
+        painter.rect_stroke(
+            rect,
+            0.0,
+            egui::Stroke::new(1.5_f32, RUBBER),
+            egui::StrokeKind::Inside,
+        );
+        1
+    }
+
     fn draw_ruler(&self, painter: &egui::Painter, rect: egui::Rect) -> u32 {
         let Some(book) = self.host.active_book() else {
             return 0;
@@ -2771,7 +3113,6 @@ impl eframe::App for StudioApp {
         self.poll_files();
         self.accept_drops(&ctx);
         self.refresh_title(&ctx);
-        self.shortcuts(&ctx);
         egui::Panel::top("menu").show(ui, |ui| self.menus(ui));
         egui::Panel::top("tools").show(ui, |ui| self.toolbar(ui));
         egui::Panel::top("transport").show(ui, |ui| self.transport(ui));
@@ -2793,9 +3134,13 @@ impl eframe::App for StudioApp {
             .show(ui, |ui| self.side_panel(ui));
         egui::CentralPanel::default().show(ui, |ui| self.canvas(ui));
         self.transpose_window(&ctx);
+        self.new_book_window(&ctx);
         self.import_window(&ctx);
         self.preferences_window(&ctx);
         self.instrument_editor_window(&ctx);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.model_editor_windows(&ctx);
+        self.shortcuts(&ctx);
         self.run_pending(&ctx);
         self.poll_files();
         self.sync_playback(&ctx);
@@ -2968,7 +3313,12 @@ const LANE_RULE_MIN_PX: f32 = 3.0;
 const GROUP_RULE: egui::Color32 = egui::Color32::from_rgb(96, 86, 72);
 const HOLE_INK: egui::Color32 = egui::Color32::from_rgb(28, 28, 28);
 const HOLE_EDGE: egui::Color32 = egui::Color32::from_rgb(40, 40, 40);
-const HOLE_SELECTED: egui::Color32 = egui::Color32::from_rgb(160, 90, 10);
+/// Selected punch. Brighter than the ink, so a one-pixel hole still reads as selected.
+const HOLE_SELECTED: egui::Color32 = egui::Color32::from_rgb(48, 144, 236);
+/// Rim of a selected punch. Same blue as the rubber band, dark enough to sit on the card.
+const HOLE_SELECTED_EDGE: egui::Color32 = egui::Color32::from_rgb(20, 80, 160);
+/// Points of selection rim left around the bright body, when the punch is large enough.
+const SELECTION_RIM: f32 = 2.0;
 const RULER_FILL: egui::Color32 = egui::Color32::from_rgb(245, 243, 238);
 const RULER_EDGE: egui::Color32 = egui::Color32::from_rgb(180, 172, 158);
 const RULER_INK: egui::Color32 = egui::Color32::from_rgb(40, 40, 40);
@@ -3169,6 +3519,16 @@ fn finish_command(
     }
 }
 
+/// The toolbar keeps the word. The accelerator is the hover, next to that word.
+fn show_accelerator(
+    response: egui::Response,
+    label: &str,
+    shortcut: &egui::KeyboardShortcut,
+) -> egui::Response {
+    let keys = response.ctx.format_shortcut(shortcut);
+    response.on_hover_text(format!("{label} ({keys})"))
+}
+
 fn finish_tool(
     response: egui::Response,
     labels: crate::preferences::Preferences,
@@ -3203,6 +3563,7 @@ fn tool_hint(tool: Tool) -> &'static str {
     match tool {
         Tool::Pan => text.tool_pan,
         Tool::Create => text.tool_create,
+        Tool::Punch => text.tool_punch,
         Tool::Select => text.tool_select,
         Tool::Space => text.tool_space,
         Tool::ScaleTimes => text.tool_scale,
@@ -3519,6 +3880,66 @@ mod tests {
             ensure_book_extension(PathBuf::from("tune.BOOK")),
             PathBuf::from("tune.BOOK")
         );
+    }
+
+    #[test]
+    fn selected_punch_reads_against_ink_and_card() {
+        let body = channel_luma(super::HOLE_SELECTED);
+        let rim = channel_luma(super::HOLE_SELECTED_EDGE);
+        let ink = channel_luma(super::HOLE_INK);
+        let card = channel_luma(super::PAPER);
+        assert!(body + 80 < card, "body too close to the card");
+        assert!(body > ink + 80, "body too close to the ink");
+        assert!(body > rim + 80, "body should be lighter than the rim");
+        assert!(rim + 80 < card, "rim too close to the card");
+        assert!(super::HOLE_SELECTED.b() > super::HOLE_SELECTED.r());
+        assert!(super::HOLE_SELECTED_EDGE.b() > super::HOLE_SELECTED_EDGE.r());
+
+        let wide = eframe::egui::Rect::from_min_size(
+            eframe::egui::Pos2::ZERO,
+            eframe::egui::vec2(20.0, 8.0),
+        );
+        let inner = super::selection_inner(wide).expect("rim");
+        assert!((wide.width() - inner.width() - 2.0 * super::SELECTION_RIM).abs() < 1e-4);
+        assert!((wide.height() - inner.height() - 2.0 * super::SELECTION_RIM).abs() < 1e-4);
+        let tiny = eframe::egui::Rect::from_min_size(
+            eframe::egui::Pos2::ZERO,
+            eframe::egui::vec2(2.0, 2.0),
+        );
+        assert!(super::selection_inner(tiny).is_none());
+    }
+
+    fn channel_luma(color: eframe::egui::Color32) -> u16 {
+        u16::from(color.r()) * 3 + u16::from(color.g()) * 6 + u16::from(color.b())
+    }
+}
+
+/// Inner body of a selected punch. `None` when the punch is too small for a rim,
+/// in which case the whole punch is [`HOLE_SELECTED`].
+fn selection_inner(rect: egui::Rect) -> Option<egui::Rect> {
+    let inner = pixel_cover(rect).shrink(SELECTION_RIM);
+    if inner.width() >= 1.0 && inner.height() >= 1.0 {
+        Some(inner)
+    } else {
+        None
+    }
+}
+
+/// Selected punches are a dark rim and a bright body, both in the fill mesh.
+///
+/// A stroke submitted before that mesh is covered by the punch, which is why a
+/// selection outline on top of the ink never showed.
+fn add_hole_fill(mesh: &mut egui::Mesh, rect: egui::Rect, selected: bool, base: egui::Color32) {
+    let rect = pixel_cover(rect);
+    if !selected {
+        mesh.add_colored_rect(rect, base);
+        return;
+    }
+    if let Some(inner) = selection_inner(rect) {
+        mesh.add_colored_rect(rect, HOLE_SELECTED_EDGE);
+        mesh.add_colored_rect(inner, HOLE_SELECTED);
+    } else {
+        mesh.add_colored_rect(rect, HOLE_SELECTED);
     }
 }
 

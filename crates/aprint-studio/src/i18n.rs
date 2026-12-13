@@ -166,6 +166,7 @@ catalog! {
     menu_about: { en: "About", fr: "À propos", nl: "Over", de: "Über" }
     about_help: { en: "Help", fr: "Aide", nl: "Hulp", de: "Hilfe" }
 
+    file_new_book: { en: "New book…", fr: "Nouveau livre…", nl: "Nieuw boek…", de: "Neues Buch…" }
     file_import_midi: { en: "Import MIDI…", fr: "Importer un MIDI…", nl: "MIDI importeren…", de: "MIDI importieren…" }
     file_open_book: { en: "Open book…", fr: "Ouvrir un livre…", nl: "Boek openen…", de: "Buch öffnen…" }
     file_save: { en: "Save", fr: "Enregistrer", nl: "Opslaan", de: "Speichern" }
@@ -184,6 +185,7 @@ catalog! {
     edit_transpose: { en: "Transpose…", fr: "Transposer…", nl: "Transponeren…", de: "Transponieren…" }
 
     tools_instrument: { en: "Instrument editor…", fr: "Éditeur d'instrument…", nl: "Instrumentbewerker…", de: "Instrumenteditor…" }
+    tools_model_editor: { en: "Model Editor", fr: "Éditeur de modèle", nl: "Modelbewerker", de: "Modelleditor" }
     view_fit: { en: "Fit", fr: "Ajuster", nl: "Passend", de: "Einpassen" }
     view_color_stop: { en: "Color by pipe stop", fr: "Couleur par jeu", nl: "Kleur per register", de: "Farbe nach Register" }
     view_color_pitch: { en: "Color by pitch", fr: "Couleur par hauteur", nl: "Kleur per toonhoogte", de: "Farbe nach Tonhöhe" }
@@ -198,6 +200,7 @@ catalog! {
     playing: { en: "playing", fr: "lecture", nl: "afspelen", de: "Wiedergabe" }
     pan: { en: "Pan", fr: "Déplacer", nl: "Schuiven", de: "Verschieben" }
     create: { en: "Create", fr: "Créer", nl: "Maken", de: "Erzeugen" }
+    punch: { en: "Punch", fr: "Poinçon", nl: "Pons", de: "Stanze" }
     select: { en: "Select", fr: "Sélection", nl: "Selecteren", de: "Auswählen" }
     space: { en: "Space", fr: "Espace", nl: "Ruimte", de: "Abstand" }
     scale_tool: { en: "Scale", fr: "Échelle", nl: "Schalen", de: "Skalieren" }
@@ -210,6 +213,7 @@ catalog! {
 
     tool_pan: { en: "Drag to move the view.", fr: "Glissez pour déplacer la vue.", nl: "Sleep om de weergave te verplaatsen.", de: "Ziehen, um die Ansicht zu verschieben." }
     tool_create: { en: "Drag along a track to add a hole. The other button cuts that span.", fr: "Glissez le long d'une piste pour ajouter un trou. L'autre bouton coupe cet intervalle.", nl: "Sleep langs een spoor om een gat toe te voegen. De andere knop knipt dat stuk weg.", de: "Entlang einer Spur ziehen, um ein Loch hinzuzufügen. Die andere Taste schneidet diese Spanne aus." }
+    tool_punch: { en: "Click to punch a hole. The other button fulfills the craft on that span. + and − change the width.", fr: "Cliquez pour perforer un trou. L'autre bouton rebouche cette emprise. + et − changent la largeur.", nl: "Klik om een gat te ponsen. De andere knop dicht dat stuk. + en − wijzigen de breedte.", de: "Klicken, um ein Loch zu stanzen. Die andere Taste schließt diese Spanne. + und − ändern die Breite." }
     tool_select: { en: "Drag a rectangle around the holes to select.", fr: "Glissez un rectangle autour des trous pour les sélectionner.", nl: "Sleep een rechthoek om de gaten om ze te selecteren.", de: "Ein Rechteck um die Löcher ziehen, um sie auszuwählen." }
     tool_space: { en: "Drag to insert or close a gap. Holes at or after the press move.", fr: "Glissez pour insérer ou fermer un intervalle. Les trous à partir du point pressé se déplacent.", nl: "Sleep om een tussenruimte in te voegen of te sluiten. Gaten op of na het punt schuiven mee.", de: "Ziehen, um eine Lücke einzufügen oder zu schließen. Löcher ab der Druckstelle verschieben sich." }
     tool_scale: { en: "Drag to stretch every hole's start and length.", fr: "Glissez pour étirer le début et la longueur de chaque trou.", nl: "Sleep om het begin en de lengte van elk gat te rekken.", de: "Ziehen, um Anfang und Länge jedes Lochs zu strecken." }
@@ -235,7 +239,19 @@ catalog! {
     import: { en: "Import", fr: "Importer", nl: "Importeren", de: "Importieren" }
     export: { en: "Export", fr: "Exporter", nl: "Exporteren", de: "Exportieren" }
 
-    welcome_native: { en: "Open a book or an instrument folder.", fr: "Ouvrez un livre ou un dossier d'instruments.", nl: "Open een boek of een instrumentmap.", de: "Öffnen Sie ein Buch oder einen Instrumentordner." }
+    welcome_native: { en: "Create a new book from the File menu, or open a book or an instrument folder.", fr: "Créez un nouveau livre par le menu Fichier, ou ouvrez un livre ou un dossier d'instruments.", nl: "Maak een nieuw boek via het menu Bestand, of open een boek of een instrumentmap.", de: "Legen Sie ein neues Buch über das Menü Datei an, oder öffnen Sie ein Buch oder einen Instrumentordner." }
+    new_book_title: { en: "New book", fr: "Nouveau livre", nl: "Nieuw boek", de: "Neues Buch" }
+    new_book_instrument_hint: { en: "The book is built on this instrument's scale.", fr: "Le livre est construit sur la gamme de cet instrument.", nl: "Het boek wordt op de schaal van dit instrument gebouwd.", de: "Das Buch wird auf der Skala dieses Instruments aufgebaut." }
+    new_book_pick: { en: "Choose an instrument.", fr: "Choisissez un instrument.", nl: "Kies een instrument.", de: "Wählen Sie ein Instrument." }
+    new_book_book: { en: "Book", fr: "Livre", nl: "Boek", de: "Buch" }
+    new_book_book_hint: { en: "These fields are stored with the book.", fr: "Ces champs sont enregistrés avec le livre.", nl: "Deze velden worden bij het boek bewaard.", de: "Diese Felder werden mit dem Buch gespeichert." }
+    field_title: { en: "Title", fr: "Titre", nl: "Titel", de: "Titel" }
+    field_author: { en: "Author", fr: "Auteur", nl: "Auteur", de: "Autor" }
+    field_arranger: { en: "Arranger", fr: "Arrangeur", nl: "Arrangeur", de: "Arrangeur" }
+    field_genre: { en: "Genre", fr: "Genre", nl: "Genre", de: "Genre" }
+    new_book_construct_hint: { en: "These parameters are copied onto the new book. The instrument file stays as it is.", fr: "Ces paramètres sont copiés sur le nouveau livre. Le fichier d'instrument reste inchangé.", nl: "Deze parameters worden op het nieuwe boek gekopieerd. Het instrumentbestand blijft zoals het is.", de: "Diese Parameter werden auf das neue Buch kopiert. Die Instrumentdatei bleibt unverändert." }
+    create_book: { en: "Create book", fr: "Créer le livre", nl: "Boek maken", de: "Buch erstellen" }
+    created_book: { en: "Created {name}.", fr: "Créé : {name}.", nl: "Gemaakt: {name}.", de: "Angelegt: {name}." }
     welcome_web: { en: "Open a book from the File menu, or drop a .book file.", fr: "Ouvrez un livre par le menu Fichier, ou déposez un fichier .book.", nl: "Open een boek via het menu Bestand, of zet een .book-bestand neer.", de: "Öffnen Sie ein Buch über das Menü Datei, oder legen Sie eine .book-Datei ab." }
     open_book_first: { en: "Open a book first.", fr: "Ouvrez d'abord un livre.", nl: "Open eerst een boek.", de: "Öffnen Sie zuerst ein Buch." }
     open_folder_first: { en: "Open an instrument folder first.", fr: "Ouvrez d'abord un dossier d'instruments.", nl: "Open eerst een instrumentmap.", de: "Öffnen Sie zuerst einen Instrumentordner." }
@@ -261,6 +277,11 @@ catalog! {
     create_defined: { en: "Track {index}, {definition}. Length {length} mm ({seconds} s), from {start}.", fr: "Piste {index}, {definition}. Longueur {length} mm ({seconds} s), depuis {start}.", nl: "Spoor {index}, {definition}. Lengte {length} mm ({seconds} s), vanaf {start}.", de: "Spur {index}, {definition}. Länge {length} mm ({seconds} s), ab {start}." }
     create_minimum: { en: "Track {index}, {definition}. {length} mm ({seconds} s), from {start}. Minimum hole length is {length} mm.", fr: "Piste {index}, {definition}. {length} mm ({seconds} s), depuis {start}. La longueur minimale d'un trou est {length} mm.", nl: "Spoor {index}, {definition}. {length} mm ({seconds} s), vanaf {start}. De minimale gatlengte is {length} mm.", de: "Spur {index}, {definition}. {length} mm ({seconds} s), ab {start}. Die minimale Lochlänge ist {length} mm." }
     create_cut: { en: "Track {index}, {definition}. Cut {length} mm ({seconds} s), from {start}.", fr: "Piste {index}, {definition}. Coupe {length} mm ({seconds} s), depuis {start}.", nl: "Spoor {index}, {definition}. Knip {length} mm ({seconds} s), vanaf {start}.", de: "Spur {index}, {definition}. Schneidet {length} mm ({seconds} s), ab {start}." }
+    punch_hover: { en: "Track {index}, {definition}. Punch {length} mm.", fr: "Piste {index}, {definition}. Poinçon {length} mm.", nl: "Spoor {index}, {definition}. Pons {length} mm.", de: "Spur {index}, {definition}. Stanze {length} mm." }
+    punch_width: { en: "Punch {length} mm.", fr: "Poinçon {length} mm.", nl: "Pons {length} mm.", de: "Stanze {length} mm." }
+    punched_hole: { en: "Punched a hole.", fr: "Trou perforé.", nl: "Gat geponst.", de: "Loch gestanzt." }
+    fulfilled_craft: { en: "Fulfilled the craft.", fr: "Carton rebouché.", nl: "Karton gedicht.", de: "Karton geschlossen." }
+    nothing_to_close: { en: "Nothing to close.", fr: "Rien à reboucher.", nl: "Niets om te dichten.", de: "Nichts zu schließen." }
     opened_new_bundle: { en: "Opened a new bundle from the scale on screen.", fr: "Nouveau paquet ouvert à partir de la gamme à l'écran.", nl: "Nieuwe bundel geopend vanuit de schaal op het scherm.", de: "Neues Bündel aus der angezeigten Skala geöffnet." }
     opened_new_instrument: { en: "Opened a new instrument.", fr: "Nouvel instrument ouvert.", nl: "Nieuw instrument geopend.", de: "Neues Instrument geöffnet." }
     deleted_selection: { en: "Deleted the selection.", fr: "Sélection supprimée.", nl: "Selectie verwijderd.", de: "Auswahl gelöscht." }

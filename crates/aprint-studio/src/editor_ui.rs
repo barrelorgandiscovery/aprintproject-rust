@@ -75,6 +75,22 @@ pub fn command_button(ui: &mut egui::Ui, icon: char, label: &str) -> egui::Respo
     enabled_command(ui, true, icon, label)
 }
 
+/// A menu command. `shortcut` is the accelerator, drawn weak on the right.
+pub fn menu_command(
+    ui: &mut egui::Ui,
+    enabled: bool,
+    icon: char,
+    label: &str,
+    shortcut: Option<&egui::KeyboardShortcut>,
+) -> egui::Response {
+    let text = crate::icons::labeled(ui, icon, label);
+    let mut button = egui::Button::new(text);
+    if let Some(shortcut) = shortcut {
+        button = button.shortcut_text(ui.ctx().format_shortcut(shortcut));
+    }
+    ui.add_enabled(enabled, button)
+}
+
 /// A toolbar command that stays on screen when it cannot run.
 pub fn enabled_command(
     ui: &mut egui::Ui,

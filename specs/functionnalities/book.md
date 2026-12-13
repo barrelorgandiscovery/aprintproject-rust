@@ -21,6 +21,8 @@ Pan follows the horizontal drag and also places the playhead. Zoom in shows half
 
 A Layers menu shows or hides the time ruler, the track lines, the pipe-stop colors, the markers, the barlines, the tempo events, the registration, and the errors. The time ruler and the error layer follow a saved preference. Pipe-stop colors, barlines, tempo events, and registration start hidden. Markers and track lines start shown.
 
+A photograph of the carton can sit behind the holes ([F-73](recognition.md)). Editing, selection, and hearing keep working on the book. Only the tiles under the window are decoded ([F-74](recognition.md)).
+
 The time ruler is a blue line every whole second, labeled `minutes:seconds` without padding. Pipe-stop colors are a band at 30% opacity, half a track wide, keyed by the group name: `ACCOMPAGNEMENT` green, `CHANT` red, `CHANT3` cyan, `CONTRECHAMP` blue, `BASSE` dark gray. Any other note group, including `FIORITURE`, is light gray. A register command is orange. A register reset is pink. The pitch-color overlay is the display built by [F-42](scripts.md): twelve layers, notes only, a bar on that track starting 2 mm after the hole.
 
 Holes are drawn by the scale’s rendering. The usual rendering is a white rounded rectangle, red when the hole is selected. A music-box rendering draws circles along the hole. A paper rendering draws punch segments. The tooltip names the track, counting from 1, and the track’s label.

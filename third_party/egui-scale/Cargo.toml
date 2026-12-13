@@ -1,0 +1,15 @@
+[package]
+name = "egui-scale"
+version = "0.7.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+description = "Egui scaling library"
+repository = "https://github.com/zakarumych/egui-scale"
+
+[lib]
+name = "egui_scale"
+path = "src/lib.rs"
+
+[dependencies]
+egui = "0.38"

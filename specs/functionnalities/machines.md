@@ -44,17 +44,4 @@ The wizard starts by asking which of the three activities to run.
 
 ## Recognition
 
-| Id | Function | Slice |
-|---|---|---|
-| F-55 | Recognize a disk from the welcome screen and produce a book | Later |
-| F-56 | Recognize holes from the open book window | Later |
-
-Two commands are loaded with the extension.
-
-**Disk.** The user selects a photograph and an instrument, marks at least five points around the center hole, marks the outer rim, adjusts the ellipse of the first track, and marks where the music starts. Finish opens a new book on that instrument. The book has no holes yet. A crop of the photograph is the cover, and the unwrapped image is attached to the book for the recognition tool.
-
-**Book edges.** From the welcome screen the user selects a photograph and an instrument, then marks the edges of the strip. Finish opens a new empty book on that instrument and attaches the picture.
-
-**On the open book.** A docked tool loads a background image, marks regions and hole samples, and trains. Launching recognition fills an overlay of candidate holes and does not edit the book. Validate keeps the candidates at least as long as the minimum width (default 3 mm) , pushes one undo step, removes the current holes, and adds the kept ones. Events stay.
-
-The original package also contains a recognition entry point that is not loaded at startup. F-55 and F-56 are the two functions that do load. The book window’s command to set a background image accepts a book-image archive or a recognition folder, and refuses a plain picture file.
+Disk recognition, book-edge recognition, the background image, and recognition on the open book are [Recognition](recognition.md) (F-55, F-56, F-73 through F-76). The entry point that startup does not load stays out.

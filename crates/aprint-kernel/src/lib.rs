@@ -9,6 +9,7 @@ mod check;
 pub mod book;
 pub mod command;
 pub mod geom;
+pub mod imagery;
 pub mod instrument;
 pub mod midi;
 pub mod scale;
@@ -19,6 +20,10 @@ pub use check::{check, Issue, IssueKind};
 pub use command::{
     add_merged, cut_span, merge_overlaps, scale_hole_times, shift_holes_from, transpose_semitones,
     Edit,
+};
+pub use imagery::{
+    band_rows, keep_long_enough, replace_all_holes, track_band_percent, BandKind, ColumnReader,
+    EdgePoint, ImageryError, RangeInclusiveU32, Sample, SampleSet, StripEdges, StripGeometry,
 };
 pub use instrument::Instrument;
 pub use midi::{midi_code, midi_label, MidiCode, MidiNameError};

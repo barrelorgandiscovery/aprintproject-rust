@@ -20,6 +20,8 @@ const ICON_OVER_TEXT: f32 = 2.0;
 
 /// An open book. Open book, and each book tab.
 pub const BOOK: char = '\u{E0E6}';
+/// A closed book. New book. Not [`BOOK`].
+pub const NEW_BOOK: char = '\u{E0E2}';
 /// A folder. Open the instrument folder.
 pub const FOLDER: char = '\u{E256}';
 /// A bundle. Open an instrument file.
@@ -49,9 +51,13 @@ pub const MERGE: char = '\u{E280}';
 pub const TRANSPOSE: char = '\u{E098}';
 /// The instrument editor.
 pub const INSTRUMENT: char = '\u{E9C8}';
+/// The model editor. A graph of blocks.
+pub const MODEL: char = '\u{EB58}';
 pub const PAN: char = '\u{E298}';
 /// Draw or cut a hole.
 pub const CREATE: char = '\u{E3B4}';
+/// Punch a hole of a fixed width, or close that span.
+pub const PUNCH: char = '\u{EA48}';
 /// Open or close a gap.
 pub const SPACE: char = '\u{E534}';
 /// Stretch hole times. The toolbar label is still "Scale".
@@ -86,6 +92,7 @@ pub const LANGUAGE: char = '\u{E4A2}';
 #[cfg_attr(not(test), allow(dead_code))]
 pub const ROLES: &[(&str, char)] = &[
     ("book", BOOK),
+    ("new book", NEW_BOOK),
     ("folder", FOLDER),
     ("bundle", BUNDLE),
     ("save", SAVE),
@@ -103,8 +110,10 @@ pub const ROLES: &[(&str, char)] = &[
     ("merge", MERGE),
     ("transpose", TRANSPOSE),
     ("instrument", INSTRUMENT),
+    ("model", MODEL),
     ("pan", PAN),
     ("create", CREATE),
+    ("punch", PUNCH),
     ("space", SPACE),
     ("stretch", STRETCH),
     ("zoom in", ZOOM_IN),

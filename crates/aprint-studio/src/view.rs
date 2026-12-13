@@ -391,6 +391,41 @@ pub fn track_span(
     })
 }
 
+/// The punch die, centered on the pointer and locked to one track's perforation.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PunchGhost {
+    pub track: TrackIndex,
+    pub x_mm: f64,
+    pub y_mm: f64,
+    pub w_mm: f64,
+    pub h_mm: f64,
+}
+
+/// Contour of a punch of `width_mm` centered at `(x_mm, y_mm)`.
+///
+/// Height is the track width. The row is the track under the pointer.
+pub fn punch_ghost(scale: &Scale, x_mm: f64, y_mm: f64, width_mm: f64) -> Option<PunchGhost> {
+    if !x_mm.is_finite() || !y_mm.is_finite() || !width_mm.is_finite() || width_mm <= 0.0 {
+        return None;
+    }
+    let track = track_at(scale, y_mm)?;
+    let axis = scale.track_axis(track).0;
+    let h_mm = scale.track_width().0;
+    Some(PunchGhost {
+        track,
+        x_mm: x_mm - width_mm / 2.0,
+        y_mm: axis - h_mm / 2.0,
+        w_mm: width_mm,
+        h_mm,
+    })
+}
+
+/// Punch width after `steps` of one millimetre. Stays between 1 mm and 200 mm.
+pub fn nudge_punch_mm(width_mm: f64, steps: i32) -> f64 {
+    let base = if width_mm.is_finite() { width_mm } else { 5.0 };
+    (base + f64::from(steps)).clamp(1.0, 200.0)
+}
+
 /// Nearest track to `y_mm`. The gap between two tracks belongs to the closer one.
 pub fn track_at(scale: &Scale, y_mm: f64) -> Option<TrackIndex> {
     let step = scale.intertrack().0;
@@ -782,6 +817,23 @@ mod tests {
         assert!(!cut.held_at_minimum);
 
         assert!(track_span(&scale, 0.0, 0.0, 10.0, true).is_none());
+    }
+
+    #[test]
+    fn punch_ghost_is_centered_on_the_track() {
+        let scale = sample_scale();
+        let ghost = punch_ghost(&scale, 20.0, 10.2, 5.0).expect("ghost");
+        assert_eq!(ghost.track, TrackIndex(0));
+        assert!((ghost.x_mm - 17.5).abs() < 1e-9);
+        assert!((ghost.y_mm - 9.0).abs() < 1e-9);
+        assert!((ghost.w_mm - 5.0).abs() < 1e-9);
+        assert!((ghost.h_mm - 2.0).abs() < 1e-9);
+        assert!(punch_ghost(&scale, 20.0, 0.0, 5.0).is_none());
+        assert!(punch_ghost(&scale, 20.0, 10.0, 0.0).is_none());
+        assert!((nudge_punch_mm(5.0, 1) - 6.0).abs() < 1e-9);
+        assert!((nudge_punch_mm(5.0, -1) - 4.0).abs() < 1e-9);
+        assert!((nudge_punch_mm(1.0, -3) - 1.0).abs() < 1e-9);
+        assert!((nudge_punch_mm(200.0, 4) - 200.0).abs() < 1e-9);
     }
 
     #[test]

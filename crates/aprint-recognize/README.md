@@ -1,0 +1,85 @@
+# Recognition trainer
+
+Two programs share this crate. The window paints labels, fits a small pixel network by backpropagation, and scores the holes. The terminal player retunes the grey threshold on the same pictures.
+
+## Window
+
+`--preset numerisations` opens **Les pantins** from `plf/2021-04_numerisations`: the `.bookimage`, the `49 Limonaire` scale in `lespantins.book`, and that book as the truth. The first four tiles load unless `--tiles` says otherwise. On this carton the music starts on the second tile.
+
+```bash
+cargo run --release -p aprint-recognize --features gui --bin aprint-recognize-gui -- --preset numerisations
+```
+
+The contributions folder is `$APRINT_CONTRIBUTIONS` when that variable is set, otherwise `~/aprint_contributions`.
+
+The carton list is the 2021-04 numerisations set. Choosing another tune loads its picture, its scale, and its truth book. Paint green hole labels and red paper labels on the tile, or stamp the truth holes and fill the rest of each track with paper. **Train and read** is the one action: each epoch steps the network, then the strip is read into holes. The result shows precision, recall, F1, and the median length error for truth holes on the loaded tiles. Blue on the picture is the network's hole probability. A gold outline is a hole the reader kept.
+
+The fit stays in memory. **Score all cartons** runs that same fit on every tune in the set and lists each F1. It does not write a model file.
+
+## Terminal
+
+Grey-threshold player for a carton picture. A terminal session stays open so the cutoff, the slot decision, the polarity, and the minimum length can be changed on the same strip. A learned model is not loaded.
+
+## 2021-04 numerisations
+
+The set is `plf/2021-04_numerisations` under `~/aprint_contributions`. `--preset numerisations` opens **Les pantins**: the `.bookimage`, the `49 Limonaire` scale stored in `lespantins.book`, and that book as the truth for the score.
+
+```bash
+cargo run --release -p aprint-recognize -- --preset numerisations
+```
+
+The contributions folder is `$APRINT_CONTRIBUTIONS` when that variable is set, otherwise `~/aprint_contributions`. The first print is the hole count, the length summary, the score against `lespantins.book`, and a line of marks along the strip. Then:
+
+| Command | Effect |
+|---|---|
+| `threshold 140` | Grey cutoff, 0 to 255. With `dark`, a pixel below the cutoff is a hole |
+| `polarity light` | Light holes on dark paper |
+| `decision 50` | How bright the track slot must be, on average, before a hole is open |
+| `min 3` | Drop holes shorter than this many millimetres |
+| `holes` | First kept holes, track and length |
+| `tracks` | Hole count per track |
+| `score` | Precision, recall, and F1 against the truth book |
+| `save tune.book` | Write the kept holes |
+| `quit` | Leave |
+
+`--once` prints that result and exits. `--tiles 2` reads only the first tiles.
+
+Another tune in the same set, still scored against its book:
+
+```bash
+cargo run --release -p aprint-recognize -- \
+  --contributions ~/aprint_contributions \
+  --image "plf/2021-04_numerisations/A Barbizon (Coup de soleil)/Abarbizon.bookimage" \
+  --truth "plf/2021-04_numerisations/A Barbizon (Coup de soleil)/abarbizon.book"
+```
+
+The scale is the one stored in the truth book, unless `--gamme` or `--tracks` is passed.
+
+| Tune | Picture | Truth book |
+|---|---|---|
+| Les pantins | `Les pantins/lespantins.bookimage` | `Les pantins/lespantins.book` |
+| A Barbizon | `A Barbizon (Coup de soleil)/Abarbizon.bookimage` | `A Barbizon (Coup de soleil)/abarbizon.book` |
+| Barcelonna | `Barcelonna/barcelona.bookimage` | `Barcelonna/barcelona (base).book` |
+| Constantinople | `Constantinople/constantinople10.bookimage` | `Constantinople/constantinople assemblage 12 .book` |
+| Au son des mandolines | `Au son des mandolines/ausondesmandolines2.bookimage` | `Au son des mandolines/ausondesmandolines2(enchainé)(bon sens).book` |
+| Si tous les cocus | `Si tous les cocus/sitouslescocus.bookimage` | `Si tous les cocus/sitouslescocus (poncifs).book` |
+| Nuits de Rio | `nuits de rio/nuitsderio2.bookimage` | `nuits de rio/nuitsderio2 (poncifs).book` |
+| Place Blanche | `Place Blanche/Place blanche.bookimage` | `Place Blanche/place blanche.book` |
+| Carillon printanier | `Carillon Printannier/carillonprintannier1.bookimage` | `Carillon Printannier/carillonprintannier1.book` |
+| Rosina | `Rosina/rosina.bookimage` | `Rosina/rosina poncifs .book` |
+| Boulègue pas lou bateau | `Boulegue pas lou bateau/bouleguepasloubateau.bookimage` | `Boulegue pas lou bateau/boulegue pas lou bateau(poncifs).book` |
+| Dolorita | `Dolorita/dolorita.bookimage` | `Dolorita/dolorita(poncifs).book` |
+| On ne peut pas quitter Paris | `On ne peut pas quitter Paris/Onnepeutpasquitterparis2.bookimage` | `On ne peut pas quitter Paris/onnepeutpasquitterparis2(poncifs) .book` |
+| Venez avec moi | `Venez avec moi/Venezavecmoi.bookimage` | `Venez avec moi/venezavecmoi(poncifs).book` |
+| Mon Paris | `Mon Paris/Monparis.bookimage` | `Mon Paris/Mon Paris 0.book` |
+| Simple et jolie | `Simple et jolie (corrigé JC)/simpleetjolie1.bookimage` | `Simple et jolie (corrigé JC)/simpleetjolie(poncifs).book` |
+| Au joyeux Tyrol | `Au joyeu Tyrol/Au joyeux Tyrol.bookimage` | `Au joyeu Tyrol/Au joyeux Tyrol.book` |
+
+Paths are relative to the contributions folder. Several tunes also have a `.mp4` beside the picture. Video decoding is not in this player yet.
+
+The book window of the studio opens the same Les pantins book:
+
+```bash
+cargo run --release -p aprint-studio -- --repository data/repository \
+  "$HOME/aprint_contributions/plf/2021-04_numerisations/Les pantins/lespantins.book"
+```

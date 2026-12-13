@@ -6,22 +6,16 @@
 //! that exists is listed in `default`, so a normal build links all of them and
 //! `--no-default-features` leaves the registry empty.
 //!
-//! No extension crate exists yet, so `default` stays empty and
-//! [`load_extensions`] registers nothing. When a crate is added, list its
-//! feature in `default` in the same change and replace the `cfg` placeholder
-//! below with `host.register_extension(...)`.
+//! `pipeline` is on by default and registers the model-editor extension.
+//! `--no-default-features` leaves the registry empty.
 
 /// Compile-time extension loading. No dlopen, no wasm, no jars.
 ///
-/// With no extension crates yet, this registers nothing.
-/// When a crate is added, its feature is listed in `default` and a cfg block
-/// calls `register_extension`.
-#[allow(unexpected_cfgs)]
+/// Each feature that exists is listed in `default`. The pipeline feature
+/// registers [`aprint_pipeline::PipelineExtension`].
 pub fn load_extensions(host: &mut aprint_host::Host) {
-    #[cfg(feature = "script")]
-    let _ = host; // placeholder replaced when the crate exists
-    #[cfg(not(feature = "script"))]
-    let _ = host;
+    #[cfg(feature = "pipeline")]
+    host.register_extension(Box::new(aprint_pipeline::PipelineExtension));
 }
 
 #[cfg(test)]
@@ -29,9 +23,9 @@ mod tests {
     use super::load_extensions;
 
     #[test]
-    fn load_extensions_on_new_host_leaves_extension_ids_empty() {
+    fn load_extensions_registers_the_pipeline() {
         let mut host = aprint_host::Host::new();
         load_extensions(&mut host);
-        assert!(host.extension_ids().is_empty());
+        assert_eq!(host.extension_ids(), vec!["pipeline"]);
     }
 }

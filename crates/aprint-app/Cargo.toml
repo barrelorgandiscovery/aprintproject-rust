@@ -8,8 +8,8 @@ description = "Compile-time extension hook for APrint"
 
 [dependencies]
 aprint-host.workspace = true
+aprint-pipeline = { workspace = true, optional = true }
 
 [features]
-default = []
-# Extension crates are added here when implemented, and also added to `default`.
-# script = ["dep:aprint-script"]
+default = ["pipeline"]
+pipeline = ["dep:aprint-pipeline"]

@@ -191,6 +191,7 @@ impl InstrumentEditor {
         let mut save = false;
         let mut save_as = false;
         let can_save = self.dirty || self.path.is_none();
+        let (open_key, save_key) = Self::file_accelerators(ui, window);
         let text = crate::i18n::t();
         let save_label = if self.path.is_none() {
             text.save_ellipsis
@@ -202,17 +203,27 @@ impl InstrumentEditor {
                 ui,
                 |ui| {
                     ui.menu_button(text.menu_file, |ui| {
-                        if editor_ui::command_button(ui, icons::BUNDLE, text.open)
-                            .on_hover_text(open_hover(self.dirty, text))
-                            .clicked()
+                        if editor_ui::menu_command(
+                            ui,
+                            true,
+                            icons::BUNDLE,
+                            text.open,
+                            Some(&crate::accelerators::OPEN),
+                        )
+                        .on_hover_text(open_hover(self.dirty, text))
+                        .clicked()
                         {
                             open = true;
                         }
-                        let label = icons::labeled(ui, icons::SAVE, save_label);
-                        if ui
-                            .add_enabled(can_save, egui::Button::new(label))
-                            .on_hover_text(save_hover(self.path.is_none(), self.dirty, text))
-                            .clicked()
+                        if editor_ui::menu_command(
+                            ui,
+                            can_save,
+                            icons::SAVE,
+                            save_label,
+                            Some(&crate::accelerators::SAVE),
+                        )
+                        .on_hover_text(save_hover(self.path.is_none(), self.dirty, text))
+                        .clicked()
                         {
                             save = true;
                         }
@@ -231,7 +242,24 @@ impl InstrumentEditor {
                 },
             );
         });
-        self.apply_file_action(open, save, save_as);
+        self.apply_file_action(open || open_key, save || (save_key && can_save), save_as);
+    }
+
+    /// Open and Save when this editor owns the keyboard.
+    /// A text field keeps the keys. The book window keeps them otherwise.
+    fn file_accelerators(ui: &egui::Ui, window: InstrumentWindow) -> (bool, bool) {
+        if ui.ctx().egui_wants_keyboard_input() {
+            return (false, false);
+        }
+        let claim = match window {
+            InstrumentWindow::Standalone => true,
+            InstrumentWindow::Included => crate::accelerators::window_has_keyboard(ui),
+        };
+        if !claim {
+            return (false, false);
+        }
+        ui.ctx()
+            .input_mut(crate::accelerators::take_instrument_file)
     }
 
     /// Saved or unsaved, then the path. Open, Save, and Save as live in File.

@@ -3,6 +3,7 @@
 //! Pitch colors are a display overlay computed from `TrackDef::Note`. They are
 //! not stored on the hole and [`aprint_formats::write_book`] never sees them.
 
+mod accelerators;
 mod display_metrics;
 mod editor_ui;
 #[cfg(target_arch = "wasm32")]
@@ -12,6 +13,9 @@ mod icons;
 #[cfg(not(target_arch = "wasm32"))]
 mod instrument_app;
 mod instrument_editor;
+#[cfg(not(target_arch = "wasm32"))]
+mod model_tool;
+mod new_book;
 mod preferences;
 mod scale_editor;
 mod studio;

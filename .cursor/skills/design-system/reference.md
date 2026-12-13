@@ -19,7 +19,7 @@ Slots use colors already in the studio so the chrome sits with the book instead 
 | `error` | 140, 32, 24 | `error_fg_color`, destructive label |
 | `error_plate` | 255, 236, 232 | `error_banner` fill only |
 
-`warn_fg_color` stays a dark amber (160, 90, 10), the tone already used for emphasized book ink. It is for warnings, not for the primary button.
+`warn_fg_color` stays a dark amber (160, 90, 10). It is for warnings, not for the primary button. Book selection is the accent blue, with a brighter body on the punch.
 
 Spacing scale, and nothing else: 4, 8, 12, 16, 24.
 
@@ -126,6 +126,7 @@ Phosphor Regular, TrueType, MIT (`crates/aprint-studio/assets/icons/Phosphor.ttf
 | Role | Constant | Phosphor | Code |
 |---|---|---|---|
 | Open book, book tab | `BOOK` | book-open | U+E0E6 |
+| New book | `NEW_BOOK` | book | U+E0E2 |
 | Open instrument folder | `FOLDER` | folder-open | U+E256 |
 | Open instrument bundle | `BUNDLE` | package | U+E390 |
 | Save | `SAVE` | floppy-disk | U+E248 |
@@ -143,8 +144,10 @@ Phosphor Regular, TrueType, MIT (`crates/aprint-studio/assets/icons/Phosphor.ttf
 | Merge overlaps | `MERGE` | git-merge | U+E280 |
 | Transpose | `TRANSPOSE` | arrows-down-up | U+E098 |
 | Instrument editor | `INSTRUMENT` | piano-keys | U+E9C8 |
+| Model editor | `MODEL` | graph | U+EB58 |
 | Pan | `PAN` | hand | U+E298 |
 | Create | `CREATE` | pencil-simple | U+E3B4 |
+| Punch | `PUNCH` | stamp | U+EA48 |
 | Space | `SPACE` | arrows-out-line-horizontal | U+E534 |
 | Scale tool (stretch time) | `STRETCH` | arrows-left-right | U+E0A0 |
 | Zoom in | `ZOOM_IN` | magnifying-glass-plus | U+E310 |
