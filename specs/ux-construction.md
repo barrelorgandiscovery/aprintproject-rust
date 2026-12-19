@@ -108,7 +108,7 @@ Une barre d'outils et un onglet sont deux contrôles. La barre porte un mode ou 
 
 Les dix-huit critères de Bastien et Scapin (INRIA RT-0156) servent de revue : incitation, groupement, feedback, lisibilité, concision, actions minimales, densité, action explicite, contrôle, flexibilité, expérience, protection, qualité des messages, correction, cohérence, signifiance des codes, compatibilité. Le détail est dans la référence du système de design. L'incitation est le mot. Le bouton rempli est le groupement par le format. Les deux vont ensemble.
 
-La langue suit les mêmes mots dans chaque fenêtre : carton d'orgue, gamme, piste, trou, jeu, paquet. Le sélecteur montre le nom de la langue dans cette langue. Au premier lancement, sans fichier et sans `--language`, la langue est l'anglais. `--language` l'emporte pour ce lancement et est réécrit. Le menu Langue enregistre le même choix.
+La langue suit les mêmes mots dans chaque fenêtre : carton d'orgue, gamme, piste, trou, jeu, paquet. Le sélecteur montre le nom de la langue dans cette langue. Au premier lancement sur le bureau, sans fichier et sans `--language`, la langue est l'anglais. Dans le navigateur, sans langue enregistrée, la page suit la locale du navigateur parmi l'anglais, le français, le néerlandais et l'allemand. `--language` l'emporte pour ce lancement et est réécrit. Le menu Langue enregistre le même choix.
 
 ## Accompagnement
 

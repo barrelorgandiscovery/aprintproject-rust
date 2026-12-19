@@ -67,7 +67,7 @@ Use the same word in every window.
 
 The language picker shows endonyms: English, Français, Nederlands, Deutsch. Those names are not catalog keys.
 
-The book window About menu sits on the right of the menu bar. It has Help, then Language. A standalone instrument editor puts Language on the right of its own menu bar. An instrument editor opened from the studio does not: it follows the studio language. Both share `i18n::set_language`, which also saves the choice. The saved language and `--language` are described in the user-preferences skill. The first launch, with no saved language and no `--language`, is English. Studio tests that call `text(Language::English)` still expect English copy.
+The book window About menu sits on the right of the menu bar. It has Help, then Language. A standalone instrument editor puts Language on the right of its own menu bar. An instrument editor opened from the studio does not: it follows the studio language. Both share `i18n::set_language`, which also saves the choice. The saved language and `--language` are described in the user-preferences skill. On the desktop, the first launch, with no saved language and no `--language`, is English. In the browser, with no saved language, the studio uses the first of `navigator.languages` that it speaks (`en`, `fr`, `nl`, `de`), otherwise English. Studio tests that call `text(Language::English)` still expect English copy.
 
 ## Check
 

@@ -11,7 +11,7 @@ description: >-
 
 Saved settings live in `crates/aprint-studio/src/preferences.rs`. The book window and a standalone instrument editor each call `preferences::begin_session` before the first frame. An instrument editor opened inside the studio uses that same session.
 
-The interface language is the first setting. `--language en|fr|nl|de` overrides the saved language for that launch and is written back. The language menu calls `i18n::set_language`, which saves the same way. With no file and no flag, the language is English.
+The interface language is the first setting. `--language en|fr|nl|de` overrides the saved language for that launch and is written back. The language menu calls `i18n::set_language`, which saves the same way. On the desktop, with no file and no flag, the language is English. In the browser, with no saved language, the studio follows `navigator.languages`. A detected language is not written until the person chooses one in the Language menu.
 
 ## Where it is stored
 
