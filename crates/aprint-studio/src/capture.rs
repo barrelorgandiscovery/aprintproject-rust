@@ -215,6 +215,10 @@ pub struct CaptureApp {
     join_earlier_tex: Option<egui::TextureHandle>,
     join_later_tex: Option<egui::TextureHandle>,
     join_dirty: bool,
+    /// The shared band fills the picture column so the overlap can be set by eye.
+    join_focus: bool,
+    /// Height of that large join, so the warp can match it.
+    join_pane_h: f32,
     /// Carton advance per video sample, so a frame-step change keeps the speed.
     carton_speed: Option<f64>,
     /// Smallest and largest advance from the last multi-pair measure, and how many pairs.
@@ -274,6 +278,8 @@ impl CaptureApp {
             join_earlier_tex: None,
             join_later_tex: None,
             join_dirty: false,
+            join_focus: false,
+            join_pane_h: JOIN_H,
             carton_speed: None,
             advance_spread: None,
             follow_mark: true,
@@ -338,14 +344,18 @@ impl CaptureApp {
                 |ui| {
                     ui.set_min_size(egui::vec2(pictures_w, avail.y));
                     ui.set_max_width(pictures_w);
-                    ui.label(i18n::t().capture_film_hint);
-                    let rest = ui.available_height();
-                    let film_h = (rest * self.split_y.clamp(0.32, 0.72))
-                        .clamp(160.0, (rest - 120.0).max(160.0));
-                    self.film_view(ui, film_h);
-                    self.playhead(ui);
-                    self.split_handle(ui, false, rest);
-                    self.preview_view(ui);
+                    if self.join_focus {
+                        self.focus_join(ui);
+                    } else {
+                        ui.label(i18n::t().capture_film_hint);
+                        let rest = ui.available_height();
+                        let film_h = (rest * self.split_y.clamp(0.32, 0.72))
+                            .clamp(160.0, (rest - 120.0).max(160.0));
+                        self.film_view(ui, film_h);
+                        self.playhead(ui);
+                        self.split_handle(ui, false, rest);
+                        self.preview_view(ui);
+                    }
                 },
             );
             self.split_handle(ui, true, avail.x);
@@ -652,6 +662,34 @@ impl CaptureApp {
         }
     }
 
+    fn focus_join(&mut self, ui: &mut egui::Ui) {
+        let text = i18n::t();
+        ui.label(text.capture_join_focus_hint);
+        if ui.button(text.capture_join_leave).clicked() {
+            self.set_join_focus(false);
+        }
+        self.playhead(ui);
+        let height = ui.available_height().max(JOIN_H);
+        if (height - self.join_pane_h).abs() > 24.0 {
+            self.join_pane_h = height;
+            self.show_film();
+        }
+        self.join_overlay(ui, height);
+    }
+
+    fn set_join_focus(&mut self, on: bool) {
+        if self.join_focus == on {
+            return;
+        }
+        self.join_focus = on;
+        self.playing = false;
+        self.play_after = None;
+        if on {
+            self.join_pane_h = JOIN_H;
+        }
+        self.show_film();
+    }
+
     fn join_view(&mut self, ui: &mut egui::Ui) {
         let text = i18n::t();
         ui.horizontal(|ui| {
@@ -659,13 +697,23 @@ impl CaptureApp {
             ui.strong(text.capture_join);
         });
         editor_ui::hint_line(ui, text.capture_join_hint);
-        self.join_overlay(ui);
+        self.join_overlay(ui, JOIN_H);
+        let can_focus = !self.writing && self.usable() >= 2;
+        let focus = ui.add_enabled(can_focus, egui::Button::new(text.capture_join_focus));
+        let focus = if can_focus {
+            focus.on_hover_text(text.capture_join_focus_hint)
+        } else {
+            focus.on_disabled_hover_text(text.capture_detect_need)
+        };
+        if focus.clicked() {
+            self.set_join_focus(true);
+        }
     }
 
-    fn join_overlay(&mut self, ui: &mut egui::Ui) {
+    fn join_overlay(&mut self, ui: &mut egui::Ui, height: f32) {
         let text = i18n::t();
         let (response, painter) = ui.allocate_painter(
-            egui::vec2(ui.available_width(), JOIN_H),
+            egui::vec2(ui.available_width(), height),
             egui::Sense::click_and_drag(),
         );
         response.clone().on_hover_text(text.capture_join_drag_hint);
@@ -689,46 +737,31 @@ impl CaptureApp {
         let tile_h = earlier.height.max(1) as f32;
         let overlap_px = window.overlap_px();
         let advance = (overlap_px * self.join_scale) as f32;
-        let earlier_tile_w = earlier.width.max(1) as f32;
-        let later_tile_w = later.width.max(1) as f32;
-        let content_tiles = advance + later_tile_w.max(earlier_tile_w);
-        let fit =
-            (response.rect.height() / tile_h).min(response.rect.width() / content_tiles.max(1.0));
-        let earlier_w = earlier_tile_w * fit;
-        let later_w = later_tile_w * fit;
-        let content_w = advance * fit + later_w.max(earlier_w);
-        let join_x = advance * fit;
-        let draw_h = tile_h * fit;
-        let top = response.rect.center().y - draw_h * 0.5;
-        let left = if content_w <= response.rect.width() {
-            response.rect.center().x - content_w * 0.5
-        } else {
-            (response.rect.center().x - join_x)
-                .clamp(response.rect.right() - content_w, response.rect.left())
+        let Some((earlier_uv, later_uv, shared)) = shared_band(
+            earlier.width.max(1) as f32,
+            later.width.max(1) as f32,
+            advance,
+        ) else {
+            painter.text(
+                response.rect.center(),
+                egui::Align2::CENTER_CENTER,
+                text.capture_join_empty,
+                egui::FontId::proportional(14.0),
+                TRACK_INK,
+            );
+            return;
         };
-        let earlier_draw =
-            egui::Rect::from_min_size(egui::pos2(left, top), egui::vec2(earlier_w, draw_h));
-        let later_draw =
-            egui::Rect::from_min_size(egui::pos2(left + join_x, top), egui::vec2(later_w, draw_h));
-        painter.image(
-            earlier_tex.id(),
-            earlier_draw,
-            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-            egui::Color32::WHITE,
-        );
+        let fit = (response.rect.height() / tile_h).min(response.rect.width() / shared.max(1.0));
+        let draw_w = shared * fit;
+        let draw_h = tile_h * fit;
+        let draw = egui::Rect::from_center_size(response.rect.center(), egui::vec2(draw_w, draw_h));
+        painter.image(earlier_tex.id(), draw, earlier_uv, egui::Color32::WHITE);
         painter.image(
             later_tex.id(),
-            later_draw,
-            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+            draw,
+            later_uv,
             egui::Color32::from_white_alpha(150),
         );
-        let mark = left + join_x;
-        if mark >= response.rect.left() && mark <= response.rect.right() {
-            painter.line_segment(
-                [egui::pos2(mark, top), egui::pos2(mark, top + draw_h)],
-                egui::Stroke::new(1.5, PLAYHEAD_INK),
-            );
-        }
         if response.dragged() && !self.writing {
             let delta = response.drag_delta().x;
             if delta.abs() > 0.0 && fit > 1e-3 && self.join_scale > 1e-6 {
@@ -913,7 +946,9 @@ impl CaptureApp {
         let text = i18n::t();
         editor_ui::section(ui, text.capture_scale, text.capture_scale_hint, |ui| {
             self.advance_feedback(ui);
-            self.join_view(ui);
+            if !self.join_focus {
+                self.join_view(ui);
+            }
             if self.instruments.is_empty() {
                 ui.label(text.capture_no_instruments);
             } else {
@@ -955,6 +990,7 @@ impl CaptureApp {
                     }
                 });
                 ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = f32::from(theme::SPACE_XS);
                     ui.label(text.capture_overlap);
                     if ui
                         .add(
@@ -964,6 +1000,14 @@ impl CaptureApp {
                         )
                         .changed()
                     {
+                        advance_changed = true;
+                    }
+                    if ui.button(text.capture_overlap_down).clicked() {
+                        overlap = (overlap - 1.0).max(0.1);
+                        advance_changed = true;
+                    }
+                    if ui.button(text.capture_overlap_up).clicked() {
+                        overlap += 1.0;
                         advance_changed = true;
                     }
                 });
@@ -1232,6 +1276,7 @@ impl CaptureApp {
         self.join_earlier_tex = None;
         self.join_later_tex = None;
         self.join_dirty = false;
+        self.join_focus = false;
         self.advance_spread = None;
         self.error.clear();
         self.status.clear();
@@ -1573,7 +1618,12 @@ impl CaptureApp {
             .and_then(|window| window.tile_side().ok())
             .unwrap_or(1)
             .max(1);
-        (f64::from(JOIN_H) / f64::from(side)).clamp(0.08, 1.0)
+        let pane = if self.join_focus {
+            self.join_pane_h.max(JOIN_H)
+        } else {
+            JOIN_H
+        };
+        (f64::from(pane) / f64::from(side)).clamp(0.08, 1.0)
     }
 
     fn poll(&mut self, ctx: &egui::Context) {
@@ -2660,6 +2710,28 @@ fn pair_starts(usable: u32, index: u32) -> Vec<u32> {
     starts
 }
 
+/// Texture coordinates of the shared band: earlier's trailing edge over later's leading edge.
+fn shared_band(
+    earlier_w: f32,
+    later_w: f32,
+    advance: f32,
+) -> Option<(egui::Rect, egui::Rect, f32)> {
+    if !(earlier_w.is_finite() && later_w.is_finite() && advance.is_finite()) {
+        return None;
+    }
+    let shared = (earlier_w - advance).min(later_w).max(0.0);
+    if shared < 2.0 {
+        return None;
+    }
+    let earlier_uv = egui::Rect::from_min_max(
+        egui::pos2(advance / earlier_w, 0.0),
+        egui::pos2((advance + shared) / earlier_w, 1.0),
+    );
+    let later_uv =
+        egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(shared / later_w, 1.0));
+    Some((earlier_uv, later_uv, shared))
+}
+
 fn overlap_after_step(old_step: u32, new_step: u32, overlap: f64, speed: Option<f64>) -> f64 {
     if new_step == old_step {
         return overlap;
@@ -2915,7 +2987,7 @@ impl Drop for CaptureApp {
 
 #[cfg(test)]
 mod tests {
-    use super::{default_window, overlap_after_step, pair_starts, AdvanceFit};
+    use super::{default_window, overlap_after_step, pair_starts, shared_band, AdvanceFit};
 
     #[test]
     fn a_full_strip_is_every_kept_frame() {
@@ -2949,6 +3021,19 @@ mod tests {
     fn a_frame_step_change_keeps_the_carton_speed() {
         let overlap = overlap_after_step(5, 10, 52.0, Some(10.4));
         assert!((overlap - 104.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn the_join_shows_only_the_shared_band() {
+        let (earlier, later, shared) = shared_band(100.0, 100.0, 40.0).expect("band");
+        assert!((shared - 60.0).abs() < 1e-3);
+        assert!((earlier.left() - 0.4).abs() < 1e-3);
+        assert!((later.right() - 0.6).abs() < 1e-3);
+    }
+
+    #[test]
+    fn a_gap_has_no_shared_band() {
+        assert!(shared_band(80.0, 80.0, 80.0).is_none());
     }
 
     #[test]
