@@ -8,5 +8,8 @@ docs/l10n/**/book/
 # Assembled GitHub Pages site
 site/
 
+# Instrument bundles copied next to the local web studio
+crates/aprint-studio/web/repository/
+
 # Release archives produced by scripts/package-release.sh
 dist/

@@ -16,6 +16,8 @@
 pub fn load_extensions(host: &mut aprint_host::Host) {
     #[cfg(feature = "pipeline")]
     host.register_extension(Box::new(aprint_pipeline::PipelineExtension));
+    #[cfg(not(feature = "pipeline"))]
+    let _ = host;
 }
 
 #[cfg(test)]

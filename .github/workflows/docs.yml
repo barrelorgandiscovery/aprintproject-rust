@@ -6,7 +6,14 @@ on:
     branches: [main]
     paths:
       - "docs/**"
+      - "crates/**"
+      - "data/repository/**"
+      - "scripts/build-docs-site.sh"
+      - "scripts/build-web-studio.sh"
+      - "scripts/wasm-bindgen-version.sh"
       - ".github/workflows/docs.yml"
+      - "Cargo.lock"
+      - "Cargo.toml"
   workflow_dispatch:
 
 permissions:
@@ -30,8 +37,22 @@ jobs:
         with:
           tool: mdbook
 
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install wasm-bindgen
+        run: |
+          version="$(./scripts/wasm-bindgen-version.sh)"
+          cargo install wasm-bindgen-cli --version "$version" --locked
+
       - name: Assemble the site
         run: ./scripts/build-docs-site.sh
+
+      - name: Assemble the browser studio
+        run: ./scripts/build-web-studio.sh site/studio
 
       - uses: actions/upload-pages-artifact@v3
         with:

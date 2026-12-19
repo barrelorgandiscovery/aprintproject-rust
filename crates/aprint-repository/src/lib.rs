@@ -13,18 +13,22 @@
 mod bundle;
 mod document;
 mod error;
+mod memory;
 
 use aprint_kernel::{Instrument, Scale};
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-pub use bundle::InstrumentSample;
+pub use bundle::{
+    read_bundle_bytes, read_bundle_picture_bytes, read_bundle_samples_bytes, InstrumentSample,
+};
 pub use document::{
     editor_sound_groups, read_instrument_document, sound_group_keys, write_instrument_document,
     InstrumentDocument, InstrumentScript, ScriptKind,
 };
 pub use error::RepoError;
+pub use memory::MemoryLibrary;
 
 const DEMO_GAMME: &str = include_str!("../assets/demo.gamme");
 

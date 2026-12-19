@@ -16,6 +16,8 @@ use aprint_kernel::{
     TimeUs, TrackDef, TrackIndex,
 };
 use aprint_playback::{notes_at, soundbank, AudioPlayer, PresetMap, WavZone};
+#[cfg(target_arch = "wasm32")]
+use aprint_repository::MemoryLibrary;
 use aprint_repository::{InstalledInstrument, InstrumentSample, Library};
 use eframe::egui;
 
@@ -212,7 +214,9 @@ pub(crate) async fn start(
                 crate::theme::install(&cc.egui_ctx);
                 let mut host = Host::new();
                 aprint_app::load_extensions(&mut host);
-                Ok(Box::new(StudioApp::new(host, None, None)))
+                let mut app = StudioApp::new(host, None, None);
+                app.begin_web_library(&cc.egui_ctx);
+                Ok(Box::new(app))
             }),
         )
         .await
@@ -289,6 +293,10 @@ struct StudioApp {
     /// Repository instrument currently loaded into `soundfont`.
     instrument_for: Option<String>,
     library: Option<Library>,
+    #[cfg(target_arch = "wasm32")]
+    web_library: MemoryLibrary,
+    #[cfg(target_arch = "wasm32")]
+    web_library_port: Option<crate::web_library::Port>,
     instruments: Vec<InstalledInstrument>,
     scales: Vec<Scale>,
     selected_instrument: Option<String>,
@@ -397,6 +405,10 @@ impl StudioApp {
             soundfont: None,
             instrument_for: None,
             library: None,
+            #[cfg(target_arch = "wasm32")]
+            web_library: MemoryLibrary::new(),
+            #[cfg(target_arch = "wasm32")]
+            web_library_port: None,
             instruments: Vec::new(),
             scales: Vec::new(),
             selected_instrument: None,
@@ -477,6 +489,10 @@ impl StudioApp {
         };
         if let Some(path) = repository {
             app.open_library(&path);
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            app.status = crate::i18n::t().loading_instruments.into();
         }
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(path) = book {
@@ -681,6 +697,7 @@ impl StudioApp {
                         {
                             self.pending = Some(Pending::OpenFolder);
                         }
+                        #[cfg(not(target_arch = "wasm32"))]
                         if editor_ui::command_button(ui, icons::RESTORE, text.file_restore_scales)
                             .clicked()
                         {
@@ -984,6 +1001,7 @@ impl StudioApp {
                 };
                 self.start_export(ctx, frame, crate::files::ExportKind::Movie(options));
             }
+            #[cfg(not(target_arch = "wasm32"))]
             Pending::ExportPdf => {
                 let text = crate::i18n::t();
                 let options = aprint_print::PrintOptions {
@@ -1628,6 +1646,7 @@ impl StudioApp {
         }
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     fn restore_shipped(&mut self) {
         let Some(library) = self.library.as_ref() else {
             self.status = crate::i18n::t().open_folder_first.into();
@@ -1976,10 +1995,8 @@ impl StudioApp {
             .find(|item| item.instrument.name == name)
             .cloned()
         else {
-            return if self.library.is_none() {
-                InstrumentNote::Problem(
-                    "Open an instrument folder to hear the book's instrument.".into(),
-                )
+            return if !self.library_ready() {
+                InstrumentNote::Problem(crate::i18n::t().open_folder_to_hear.into())
             } else {
                 InstrumentNote::Problem(crate::i18n::fill(
                     crate::i18n::t().no_instrument_named,
@@ -2039,19 +2056,135 @@ impl StudioApp {
         }
     }
 
+    fn library_ready(&self) -> bool {
+        #[cfg(target_arch = "wasm32")]
+        {
+            !self.web_library.instruments().is_empty()
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.library.is_some()
+        }
+    }
+
+    fn read_soundfont(
+        &self,
+        installed: &InstalledInstrument,
+    ) -> Result<Option<Vec<u8>>, aprint_repository::RepoError> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            self.web_library.read_soundfont(installed)
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let Some(library) = self.library.as_ref() else {
+                return Ok(None);
+            };
+            library.read_soundfont(installed)
+        }
+    }
+
+    fn read_samples(
+        &self,
+        installed: &InstalledInstrument,
+    ) -> Result<Vec<InstrumentSample>, aprint_repository::RepoError> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            self.web_library.read_samples(installed)
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let Some(library) = self.library.as_ref() else {
+                return Ok(Vec::new());
+            };
+            library.read_samples(installed)
+        }
+    }
+
+    fn instrument_picture(&self, installed: &InstalledInstrument) -> Option<Vec<u8>> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            self.web_library.read_picture(installed).ok().flatten()
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.library
+                .as_ref()
+                .and_then(|library| library.read_picture(installed).ok().flatten())
+        }
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn begin_web_library(&mut self, ctx: &egui::Context) {
+        self.web_library_port = Some(crate::web_library::Port::start(ctx));
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn poll_web_library(&mut self) {
+        let mut finished = false;
+        loop {
+            let Some(msg) = self
+                .web_library_port
+                .as_ref()
+                .and_then(crate::web_library::Port::try_recv)
+            else {
+                break;
+            };
+            match msg {
+                crate::web_library::Msg::Bundle { name, bytes } => {
+                    if let Err(err) =
+                        crate::web_library::apply_bundle(&mut self.web_library, &name, bytes)
+                    {
+                        self.status = crate::i18n::fill(
+                            crate::i18n::t().could_not_load_instruments,
+                            &[("err", &err)],
+                        );
+                    } else {
+                        self.instruments = self.web_library.instruments().to_vec();
+                        self.scales = self.web_library.scales();
+                    }
+                }
+                crate::web_library::Msg::Done => {
+                    finished = true;
+                    self.instruments = self.web_library.instruments().to_vec();
+                    self.scales = self.web_library.scales();
+                    self.status = crate::i18n::fill(
+                        crate::i18n::t().loaded_instruments,
+                        &[("instruments", &self.instruments.len().to_string())],
+                    );
+                    if let Some(name) = self.instrument_for.clone() {
+                        self.refresh_loaded_font(&name);
+                    } else if self.host.active_book().is_some() {
+                        let _ = self.ensure_book_instrument();
+                    }
+                }
+                crate::web_library::Msg::Failed { err } => {
+                    finished = true;
+                    self.status = crate::i18n::fill(
+                        crate::i18n::t().could_not_load_instruments,
+                        &[("err", &err)],
+                    );
+                }
+            }
+        }
+        if finished {
+            self.web_library_port = None;
+        }
+    }
+
     fn load_instrument_font(
         &self,
         installed: &InstalledInstrument,
     ) -> Result<Option<Vec<u8>>, String> {
-        let Some(library) = self.library.as_ref() else {
+        if !self.library_ready() {
             return Err(crate::i18n::t().open_folder_first.into());
-        };
-        match library.read_soundfont(installed) {
+        }
+        match self.read_soundfont(installed) {
             Ok(Some(bytes)) => return Ok(Some(bytes)),
             Ok(None) => {}
             Err(err) => return Err(format!("Could not read the soundfont: {err}")),
         }
-        let samples = library
+        let samples = self
             .read_samples(installed)
             .map_err(|err| format!("Could not read samples: {err}"))?;
         if samples.is_empty() {
@@ -2438,7 +2571,7 @@ impl StudioApp {
         };
         let mut open = true;
         let mut outcome = None;
-        let folder_open = self.library.is_some();
+        let folder_open = self.library_ready();
         crate::theme::floating(crate::i18n::t().new_book_title, ctx)
             .id(egui::Id::unique("aprint-new-book"))
             .open(&mut open)
@@ -2446,7 +2579,9 @@ impl StudioApp {
             .resizable(true)
             .collapsible(false)
             .show(ctx, |ui| {
-                outcome = draft.ui(ui, &self.instruments, folder_open, self.library.as_ref());
+                outcome = draft.ui(ui, &self.instruments, folder_open, |item| {
+                    self.instrument_picture(item)
+                });
             });
         match outcome {
             Some(crate::new_book::NewBookOutcome::Create(book)) => {
@@ -2631,7 +2766,7 @@ impl StudioApp {
         let Some(file) = file_name else {
             return text.book_stays_silent.to_string();
         };
-        if self.library.is_none() {
+        if !self.library_ready() {
             return text.open_folder_to_hear.to_string();
         }
         let present = self
@@ -4144,6 +4279,8 @@ impl eframe::App for StudioApp {
         self.shortcuts(&ctx);
         self.run_pending(&ctx, frame);
         self.poll_files();
+        #[cfg(target_arch = "wasm32")]
+        self.poll_web_library();
         self.sync_playback(&ctx);
         #[cfg(not(target_arch = "wasm32"))]
         if self.export_progress.is_some() {

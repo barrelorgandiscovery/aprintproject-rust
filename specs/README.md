@@ -30,6 +30,7 @@ This folder is the plan for a dry reimplementation in this repository. Dry means
 8. [Book scripts](07-book-scripts.md) — Lua on the open book, stored in the instrument repository.
 9. [Construction de l'interface](ux-construction.md) — composants communs, règles d'interface, et accompagnement, tels qu'ils existent.
 10. [Instruments et gammes](functionnalities/instruments.md) — le format et les capacités lus sur une gamme, et les écrans qui s'y réfèrent.
+11. [Online and local studio](online.md) — what the browser page can do, and what stays on the desktop.
 
 ## What “done” means for the first studio
 
