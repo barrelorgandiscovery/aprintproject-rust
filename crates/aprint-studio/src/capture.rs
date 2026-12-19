@@ -1165,18 +1165,25 @@ impl CaptureApp {
             if self.instruments.is_empty() {
                 ui.label(text.capture_no_instruments);
             } else {
-                let selected = self
-                    .instrument
-                    .and_then(|index| self.instruments.get(index))
-                    .map(|(name, _)| name.as_str())
-                    .unwrap_or("—");
-                egui::ComboBox::from_label(text.capture_instrument)
-                    .selected_text(selected)
-                    .show_ui(ui, |ui| {
-                        for (index, (name, _)) in self.instruments.iter().enumerate() {
-                            ui.selectable_value(&mut self.instrument, Some(index), name);
-                        }
-                    });
+                let offers: Vec<crate::instrument_pick::Offer<'_>> = self
+                    .instruments
+                    .iter()
+                    .map(|(name, scale)| crate::instrument_pick::Offer {
+                        name,
+                        description: None,
+                        scale,
+                        picture: None,
+                    })
+                    .collect();
+                if let Some(index) = crate::instrument_pick::choice(
+                    ui,
+                    "capture-instrument",
+                    text.capture_instrument,
+                    &offers,
+                    self.instrument,
+                ) {
+                    self.instrument = Some(index);
+                }
             }
             self.grid_tools(ui);
             let can_edit = self.window.is_some() && !self.writing;

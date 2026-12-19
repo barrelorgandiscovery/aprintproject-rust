@@ -1,6 +1,6 @@
 # Scales and instruments
 
-[Index](README.md). The scale file and the instrument bundle are defined in [Objects and files](objects.md). The application folder is [F-14](workstation.md).
+[Index](README.md). The scale file and the instrument bundle are defined in [Objects and files](objects.md). The format and the capabilities a screen reads from that scale are [Instruments and scales](instruments.md). The application folder is [F-14](workstation.md).
 
 | Id | Function | Slice |
 |---|---|---|

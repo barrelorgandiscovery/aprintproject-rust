@@ -14,6 +14,7 @@ mod icons;
 #[cfg(not(target_arch = "wasm32"))]
 mod instrument_app;
 mod instrument_editor;
+mod instrument_pick;
 #[cfg(not(target_arch = "wasm32"))]
 mod model_tool;
 mod new_book;

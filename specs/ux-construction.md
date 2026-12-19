@@ -8,7 +8,7 @@ Ce document décrit l'existant : les composants mis en commun entre les fenêtre
 |---|---|---|
 | Fenêtre du carton | `aprint-studio` | Ouvrir, éditer, écouter, contrôler, enregistrer, exporter |
 | Éditeur d'instrument | `aprint-studio`, fenêtre propre ou panneau du studio | Nom, image, gamme, sons, percussions, scripts du paquet |
-| Nouveau carton | Dialogue du studio | Choisir un instrument, puis le titre et les métadonnées |
+| Nouveau carton | Dialogue du studio | Choisir un instrument d'après sa définition, puis le titre et les métadonnées |
 | Console Lua | Dock sous le carton | Écrire, enregistrer et lancer un script sur le carton ouvert |
 | Reconnaissance | `aprint-recognize-gui`, et **Outils → Reconnaissance** | Lire une image de carton et en faire des trous |
 | Capture | Fenêtre du studio | Voir le carton défiler sous une vidéo, placer la fenêtre de prise, et écrire l'image du carton. ceci pour reconstruire la vision globale du carton à partir des images dynamiques de la video |
@@ -31,6 +31,7 @@ Quatre modules portent le chrome de toutes les fenêtres de ce crate.
 | `editor_ui.rs` | Les contrôles partagés : section, indication, boutons, barre d'outils, onglets, erreur, progression, statut, nom de note, libellé d'état. |
 | `i18n.rs` | Tout texte visible, en anglais, français, néerlandais et allemand. `i18n::t()` est lu au moment du dessin. |
 | `preferences.rs` | Un document de préférences. Langue, libellés de barre, commandes d'export sur la barre, talon. |
+| `instrument_pick.rs` | Cartes et définition d'un instrument : format du carton, pistes, notes, jeux, contrôles des trous. |
 
 Ces modules servent la fenêtre du carton, l'éditeur d'instrument, l'éditeur de gamme, le dialogue de nouveau carton, la console Lua, la reconnaissance et la capture. `aprint-recognize-gui` ouvre la même fenêtre de reconnaissance, donc le même chrome.
 
@@ -52,6 +53,9 @@ Les contrôles partagés, et leur emploi :
 | `note_text` | Une note écrite `C5 (60)`. |
 | `state_label` | Un code stocké montré par un mot : `INPROGRESS` devient « In progress ». |
 | `column_count` / `columns_for` | Plusieurs cartes quand la fenêtre est assez large, trois au plus. |
+| `instrument_pick::picker` | Cartes d'instrument pour le nouveau carton. Chaque carte montre le nom, la photo du paquet quand elle existe, le papier, et les faits de la gamme. |
+| `instrument_pick::choice` | Liste de noms, puis la même définition, dans un panneau étroit. |
+| `instrument_pick::facts` / `definition` | Largeur, vitesse, pistes, barres de notes par jeu, tuyaux, percussions, contrôles. Lecture seule. |
 
 `theme::floating` ouvre un dialogue avec une barre de titre plus courte que le corps de la fenêtre.
 
@@ -111,6 +115,8 @@ La langue suit les mêmes mots dans chaque fenêtre : carton d'orgue, gamme, pis
 L'accompagnement est écrit sur l'écran. Il n'y a pas de visite guidée, pas de flèches, pas de marques de coach.
 
 **Premier écran.** Sans carton ouvert, la barre de statut dit la première action. Sur le bureau : créer un carton par le menu Fichier, ou ouvrir un carton ou un dossier d'instruments. Dans le navigateur : ouvrir un carton par le menu Fichier, ou déposer un fichier `.book`.
+
+**Nouveau carton.** L'instrument se choisit d'abord. Chaque carte porte le nom, puis la photo du paquet quand elle existe, puis le dessin du carton vu en travers : le papier, une bande par piste, la piste 0 sur le bord marqué. Les cartes partagent une même échelle, pour qu'un carton plus large se voie plus long. La largeur en millimètres est écrite à côté du mot Papier. Sous le papier, chaque carte montre une barre par jeu, de la note grave à la note aiguë, puis les percussions. La définition complète suit la carte choisie, avec la même photo, les tuyaux de chaque jeu, et les ordres de registre du carton. Le carton copie cette gamme. L'éditeur de gamme reste l'endroit où l'on change le papier ou les pistes. Le détail est dans [Instruments et gammes](functionnalities/instruments.md).
 
 **Pendant le travail.** Chaque section a un titre et une phrase. Un champ a son libellé et son unité. Un outil de barre garde son indication au survol. Une commande indisponible reste visible, grisée, et le survol dit pourquoi : ouvrir un carton d'abord, ouvrir un dossier d'abord, la fenêtre de fichier est déjà ouverte. **Préférences** peut masquer les mots des barres. Le mot reste alors au survol, et les menus gardent toujours le mot.
 

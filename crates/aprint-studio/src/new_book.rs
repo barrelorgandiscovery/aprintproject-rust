@@ -1,12 +1,14 @@
-//! New book: pick an instrument, then the fields stored on the book and the
-//! scale parameters copied onto it. The instrument file is not written.
+//! New book: pick an instrument, then the fields stored on the book.
+//! The book's scale is the instrument's scale. The instrument file is not written.
 
 use aprint_kernel::{Book, Scale};
-use aprint_repository::{filter_by_name, InstalledInstrument};
+use aprint_repository::{InstalledInstrument, Library};
 use eframe::egui;
+use std::collections::HashMap;
+use std::path::PathBuf;
 
 use crate::editor_ui;
-use crate::scale_editor::ScaleEditor;
+use crate::instrument_pick::{self, Offer};
 use crate::theme;
 
 /// What the new-book window did this frame.
@@ -27,7 +29,13 @@ pub struct NewBook {
     genre: String,
     description: String,
     scale: Option<Scale>,
-    editor: ScaleEditor,
+    /// Picture of each listed instrument. `None` when the bundle has none.
+    pictures: HashMap<String, CachedPicture>,
+}
+
+struct CachedPicture {
+    path: Option<PathBuf>,
+    texture: Option<egui::TextureHandle>,
 }
 
 impl NewBook {
@@ -42,7 +50,7 @@ impl NewBook {
             genre: String::new(),
             description: String::new(),
             scale: None,
-            editor: ScaleEditor::new(),
+            pictures: HashMap::new(),
         }
     }
 
@@ -55,7 +63,6 @@ impl NewBook {
         }
         if !same {
             self.scale = Some(scale);
-            self.editor.refresh();
         }
     }
 
@@ -64,8 +71,10 @@ impl NewBook {
         ui: &mut egui::Ui,
         instruments: &[InstalledInstrument],
         folder_open: bool,
+        library: Option<&Library>,
     ) -> Option<NewBookOutcome> {
         let text = crate::i18n::t();
+        self.ensure_pictures(ui.ctx(), instruments, library);
         let buttons = ui.spacing().interact_size.y + f32::from(theme::SPACE_MD);
         let scroll_h = (ui.available_height() - buttons).max(120.0);
         egui::ScrollArea::vertical()
@@ -75,20 +84,27 @@ impl NewBook {
                 editor_ui::section(ui, text.instruments, text.new_book_instrument_hint, |ui| {
                     self.instrument_list(ui, instruments, folder_open);
                 });
+                if let Some(name) = self.instrument.as_deref() {
+                    if let Some(scale) = self.scale.as_ref() {
+                        ui.add_space(f32::from(theme::SPACE_LG));
+                        let description = instruments.iter().find_map(|item| {
+                            (item.instrument.name == name)
+                                .then_some(item.instrument.description.as_deref())
+                                .flatten()
+                        });
+                        let picture = self
+                            .pictures
+                            .get(name)
+                            .and_then(|slot| slot.texture.as_ref());
+                        instrument_pick::definition(ui, name, description, scale, picture);
+                        ui.add_space(f32::from(theme::SPACE_SM));
+                        editor_ui::hint_line(ui, text.new_book_construct_hint);
+                    }
+                }
                 ui.add_space(f32::from(theme::SPACE_LG));
                 editor_ui::section(ui, text.new_book_book, text.new_book_book_hint, |ui| {
                     self.identity(ui);
                 });
-                if self.scale.is_some() {
-                    ui.add_space(f32::from(theme::SPACE_LG));
-                    editor_ui::hint_line(ui, text.new_book_construct_hint);
-                    ui.add_space(f32::from(theme::SPACE_SM));
-                    ui.push_id("new-book-scale", |ui| {
-                        if let Some(scale) = self.scale.as_mut() {
-                            self.editor.ui(ui, scale);
-                        }
-                    });
-                }
             });
         ui.add_space(f32::from(theme::SPACE_MD));
         let mut outcome = None;
@@ -120,47 +136,70 @@ impl NewBook {
         outcome
     }
 
+    fn ensure_pictures(
+        &mut self,
+        ctx: &egui::Context,
+        instruments: &[InstalledInstrument],
+        library: Option<&Library>,
+    ) {
+        self.pictures
+            .retain(|name, _| instruments.iter().any(|item| item.instrument.name == *name));
+        for item in instruments {
+            let name = item.instrument.name.as_str();
+            let path = item.bundle_path.clone();
+            if self
+                .pictures
+                .get(name)
+                .is_some_and(|slot| slot.path == path)
+            {
+                continue;
+            }
+            let texture = library.and_then(|library| {
+                library
+                    .read_picture(item)
+                    .ok()
+                    .flatten()
+                    .and_then(|bytes| instrument_pick::load_picture(ctx, name, &bytes))
+            });
+            self.pictures
+                .insert(name.to_string(), CachedPicture { path, texture });
+        }
+    }
+
     fn instrument_list(
         &mut self,
         ui: &mut egui::Ui,
         instruments: &[InstalledInstrument],
         folder_open: bool,
     ) {
-        let text = crate::i18n::t();
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = f32::from(theme::SPACE_XS);
-            ui.label(text.filter);
-            ui.text_edit_singleline(&mut self.filter);
-        });
-        if !folder_open {
-            ui.label(text.open_folder_first);
-            return;
-        }
-        let shown = filter_by_name(
-            instruments,
-            |item| item.instrument.name.as_str(),
-            &self.filter,
-        );
-        if shown.is_empty() {
-            ui.label(text.no_instruments);
-            return;
-        }
-        let mut picked = None;
-        egui::ScrollArea::vertical()
-            .max_height(160.0)
-            .auto_shrink([false, true])
-            .show(ui, |ui| {
-                for item in shown {
-                    let name = item.instrument.name.as_str();
-                    let selected = self.instrument.as_deref() == Some(name);
-                    if ui.selectable_label(selected, name).clicked() {
-                        picked =
-                            Some((item.instrument.name.clone(), item.instrument.scale.clone()));
-                    }
-                }
-            });
-        if let Some((name, scale)) = picked {
-            self.choose(&name, scale);
+        let pictures: Vec<Option<egui::TextureHandle>> = instruments
+            .iter()
+            .map(|item| {
+                self.pictures
+                    .get(&item.instrument.name)
+                    .and_then(|slot| slot.texture.clone())
+            })
+            .collect();
+        let offers: Vec<Offer<'_>> = instruments
+            .iter()
+            .zip(pictures.iter())
+            .map(|(item, picture)| Offer {
+                name: item.instrument.name.as_str(),
+                description: item.instrument.description.as_deref(),
+                scale: &item.instrument.scale,
+                picture: picture.as_ref(),
+            })
+            .collect();
+        if let Some(index) = instrument_pick::picker(
+            ui,
+            &offers,
+            &mut self.filter,
+            self.instrument.as_deref(),
+            folder_open,
+        ) {
+            if let Some(item) = instruments.get(index) {
+                self.choose(&item.instrument.name, item.instrument.scale.clone());
+            }
         }
     }
 
@@ -248,7 +287,7 @@ mod tests {
     }
 
     #[test]
-    fn a_new_book_keeps_the_edited_scale_and_the_typed_fields() {
+    fn a_new_book_keeps_the_instrument_scale_and_the_typed_fields() {
         let scale = organ("52 limonaire", 70.0);
         let book = assemble(
             "52 limonaire",

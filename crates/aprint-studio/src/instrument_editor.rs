@@ -349,13 +349,9 @@ impl InstrumentEditor {
         editor_ui::section(ui, text.glance, text.glance_hint, |ui| {
             let scale = &self.document.scale;
             let name = scale.name().to_string();
-            let tracks = scale.tracks().len().to_string();
-            let groups = scale.pipe_stops().len().to_string();
-            let speed = scale.speed_mm_s().to_string();
             ui.label(crate::i18n::fill(text.glance_scale, &[("name", &name)]));
-            ui.label(crate::i18n::fill(text.glance_tracks, &[("n", &tracks)]));
-            ui.label(crate::i18n::fill(text.glance_groups, &[("n", &groups)]));
-            ui.label(crate::i18n::fill(text.glance_speed, &[("speed", &speed)]));
+            crate::instrument_pick::facts(ui, scale, true);
+            ui.add_space(f32::from(crate::theme::SPACE_SM));
             let notes = self
                 .document
                 .samples

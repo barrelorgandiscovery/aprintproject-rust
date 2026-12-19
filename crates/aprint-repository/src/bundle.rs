@@ -29,6 +29,32 @@ pub struct InstrumentSample {
     pub bytes: Vec<u8>,
 }
 
+/// JPEG stored as `image.jpg` in the bundle. `Ok(None)` when the bundle has no picture.
+pub(crate) fn read_bundle_picture(path: &Path) -> Result<Option<Vec<u8>>, RepoError> {
+    let file = File::open(path)
+        .map_err(|err| RepoError::Message(format!("reading {}: {err}", path.display())))?;
+    let mut archive = zip::ZipArchive::new(file)
+        .map_err(|err| RepoError::Message(format!("reading bundle {}: {err}", path.display())))?;
+    for index in 0..archive.len() {
+        let mut entry = archive.by_index(index).map_err(|err| {
+            RepoError::Message(format!("reading bundle {}: {err}", path.display()))
+        })?;
+        if entry.is_dir() {
+            continue;
+        }
+        let name = entry_file_name(entry.name()).to_string();
+        if !name.eq_ignore_ascii_case("image.jpg") {
+            continue;
+        }
+        let mut bytes = Vec::new();
+        entry.read_to_end(&mut bytes).map_err(|err| {
+            RepoError::Message(format!("reading {name} in {}: {err}", path.display()))
+        })?;
+        return Ok(Some(bytes));
+    }
+    Ok(None)
+}
+
 pub(crate) fn read_bundle_samples(path: &Path) -> Result<Vec<InstrumentSample>, RepoError> {
     let file = File::open(path)
         .map_err(|err| RepoError::Message(format!("reading {}: {err}", path.display())))?;
