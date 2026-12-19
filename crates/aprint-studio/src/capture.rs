@@ -38,8 +38,6 @@ const PLAYHEAD_INK: egui::Color32 = egui::Color32::from_rgb(190, 40, 40);
 const STRIP_H: f32 = 168.0;
 /// Height of the join close-up, where the current frame meets the next one.
 const JOIN_H: f32 = 88.0;
-/// Height of the two warped frames used to follow one hole.
-const JOIN_PAIR_H: f32 = 64.0;
 /// Drag handle between the pictures and the parameters, and between the two pictures.
 const SPLIT: f32 = 8.0;
 /// Longest preview texture, in pixels, so a long carton stays drawable.
@@ -217,8 +215,6 @@ pub struct CaptureApp {
     join_earlier_tex: Option<egui::TextureHandle>,
     join_later_tex: Option<egui::TextureHandle>,
     join_dirty: bool,
-    /// First hole click, waiting for the same hole on the other frame.
-    hole_pick: HolePick,
     /// Carton advance per video sample, so a frame-step change keeps the speed.
     carton_speed: Option<f64>,
     /// Smallest and largest advance from the last multi-pair measure, and how many pairs.
@@ -278,7 +274,6 @@ impl CaptureApp {
             join_earlier_tex: None,
             join_later_tex: None,
             join_dirty: false,
-            hole_pick: HolePick::None,
             carton_speed: None,
             advance_spread: None,
             follow_mark: true,
@@ -345,12 +340,10 @@ impl CaptureApp {
                     ui.set_max_width(pictures_w);
                     ui.label(i18n::t().capture_film_hint);
                     let rest = ui.available_height();
-                    let join_block = JOIN_H + JOIN_PAIR_H + 72.0;
                     let film_h = (rest * self.split_y.clamp(0.32, 0.72))
-                        .clamp(160.0, (rest - 120.0 - join_block).max(160.0));
+                        .clamp(160.0, (rest - 120.0).max(160.0));
                     self.film_view(ui, film_h);
                     self.playhead(ui);
-                    self.join_view(ui);
                     self.split_handle(ui, false, rest);
                     self.preview_view(ui);
                 },
@@ -545,12 +538,12 @@ impl CaptureApp {
             painter.line_segment([*last, *first], stroke);
         }
         if screen.len() == 4 {
-            let from = screen[0] + (screen[3] - screen[0]) * 0.5;
-            let to = screen[1] + (screen[2] - screen[1]) * 0.5;
-            painter.line_segment([from, to], stroke);
-            let back = (from - to).normalized() * 10.0;
-            painter.line_segment([to, to + rotate(back, 0.5)], stroke);
-            painter.line_segment([to, to + rotate(back, -0.5)], stroke);
+            let origin_mid = screen[0] + (screen[3] - screen[0]) * 0.5;
+            let travel_mid = screen[1] + (screen[2] - screen[1]) * 0.5;
+            painter.line_segment([travel_mid, origin_mid], stroke);
+            let back = (travel_mid - origin_mid).normalized() * 10.0;
+            painter.line_segment([origin_mid, origin_mid + rotate(back, 0.5)], stroke);
+            painter.line_segment([origin_mid, origin_mid + rotate(back, -0.5)], stroke);
         }
         let labels = [
             i18n::t().capture_origin,
@@ -654,7 +647,6 @@ impl CaptureApp {
             self.follow_mark = true;
             self.want_span = false;
             self.want_live = false;
-            self.hole_pick = HolePick::None;
             self.show_film();
             self.settle = Some(Instant::now() + Duration::from_millis(150));
         }
@@ -668,11 +660,6 @@ impl CaptureApp {
         });
         editor_ui::hint_line(ui, text.capture_join_hint);
         self.join_overlay(ui);
-        ui.add_space(f32::from(theme::SPACE_SM));
-        self.join_pair(ui);
-        if matches!(self.hole_pick, HolePick::Earlier(_) | HolePick::Later(_)) {
-            editor_ui::hint_line(ui, text.capture_hole_pick);
-        }
     }
 
     fn join_overlay(&mut self, ui: &mut egui::Ui) {
@@ -700,27 +687,29 @@ impl CaptureApp {
             return;
         };
         let tile_h = earlier.height.max(1) as f32;
-        let fit = response.rect.height() / tile_h;
         let overlap_px = window.overlap_px();
         let advance = (overlap_px * self.join_scale) as f32;
-        let earlier_w = earlier.width.max(1) as f32 * fit;
-        let later_w = later.width.max(1) as f32 * fit;
+        let earlier_tile_w = earlier.width.max(1) as f32;
+        let later_tile_w = later.width.max(1) as f32;
+        let content_tiles = advance + later_tile_w.max(earlier_tile_w);
+        let fit =
+            (response.rect.height() / tile_h).min(response.rect.width() / content_tiles.max(1.0));
+        let earlier_w = earlier_tile_w * fit;
+        let later_w = later_tile_w * fit;
         let content_w = advance * fit + later_w.max(earlier_w);
         let join_x = advance * fit;
+        let draw_h = tile_h * fit;
+        let top = response.rect.center().y - draw_h * 0.5;
         let left = if content_w <= response.rect.width() {
             response.rect.center().x - content_w * 0.5
         } else {
             (response.rect.center().x - join_x)
                 .clamp(response.rect.right() - content_w, response.rect.left())
         };
-        let earlier_draw = egui::Rect::from_min_size(
-            egui::pos2(left, response.rect.top()),
-            egui::vec2(earlier_w, response.rect.height()),
-        );
-        let later_draw = egui::Rect::from_min_size(
-            egui::pos2(left + join_x, response.rect.top()),
-            egui::vec2(later_w, response.rect.height()),
-        );
+        let earlier_draw =
+            egui::Rect::from_min_size(egui::pos2(left, top), egui::vec2(earlier_w, draw_h));
+        let later_draw =
+            egui::Rect::from_min_size(egui::pos2(left + join_x, top), egui::vec2(later_w, draw_h));
         painter.image(
             earlier_tex.id(),
             earlier_draw,
@@ -736,10 +725,7 @@ impl CaptureApp {
         let mark = left + join_x;
         if mark >= response.rect.left() && mark <= response.rect.right() {
             painter.line_segment(
-                [
-                    egui::pos2(mark, response.rect.top()),
-                    egui::pos2(mark, response.rect.bottom()),
-                ],
+                [egui::pos2(mark, top), egui::pos2(mark, top + draw_h)],
                 egui::Stroke::new(1.5, PLAYHEAD_INK),
             );
         }
@@ -752,116 +738,6 @@ impl CaptureApp {
         }
         if response.drag_stopped() {
             self.settle = Some(Instant::now() + Duration::from_millis(150));
-        }
-    }
-
-    fn join_pair(&mut self, ui: &mut egui::Ui) {
-        let text = i18n::t();
-        let width = ui.available_width();
-        let gap = f32::from(theme::SPACE_SM);
-        let half = ((width - gap) * 0.5).max(40.0);
-        ui.horizontal(|ui| {
-            ui.allocate_ui_with_layout(
-                egui::vec2(half, JOIN_PAIR_H + 18.0),
-                egui::Layout::top_down(egui::Align::Min),
-                |ui| {
-                    ui.label(text.capture_join_this);
-                    self.join_frame(ui, true, half);
-                },
-            );
-            ui.add_space(gap);
-            ui.allocate_ui_with_layout(
-                egui::vec2(half, JOIN_PAIR_H + 18.0),
-                egui::Layout::top_down(egui::Align::Min),
-                |ui| {
-                    ui.label(text.capture_join_next);
-                    self.join_frame(ui, false, half);
-                },
-            );
-        });
-    }
-
-    fn join_frame(&mut self, ui: &mut egui::Ui, earlier: bool, width: f32) {
-        let (response, painter) =
-            ui.allocate_painter(egui::vec2(width, JOIN_PAIR_H), egui::Sense::click());
-        painter.rect_filled(response.rect, 0.0, DESK);
-        let tile = if earlier {
-            self.join_earlier.as_ref()
-        } else {
-            self.join_later.as_ref()
-        };
-        let texture = if earlier {
-            self.join_earlier_tex.as_ref()
-        } else {
-            self.join_later_tex.as_ref()
-        };
-        let (Some(tile), Some(texture)) = (tile, texture) else {
-            return;
-        };
-        let tile_w = tile.width.max(1) as f32;
-        let tile_h = tile.height.max(1) as f32;
-        let fit = (response.rect.width() / tile_w).min(response.rect.height() / tile_h);
-        let draw = egui::Rect::from_center_size(
-            response.rect.center(),
-            egui::vec2(tile_w * fit, tile_h * fit),
-        );
-        painter.image(
-            texture.id(),
-            draw,
-            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-            egui::Color32::WHITE,
-        );
-        let pick_x = match (earlier, self.hole_pick) {
-            (true, HolePick::Earlier(x)) => Some(x),
-            (false, HolePick::Later(x)) => Some(x),
-            _ => None,
-        };
-        if let Some(x) = pick_x {
-            let px = draw.left() + (x as f32 / tile_w) * draw.width();
-            painter.circle_stroke(
-                egui::pos2(px, draw.center().y),
-                6.0,
-                egui::Stroke::new(1.5, HANDLE_INK),
-            );
-        }
-        if response.clicked() && !self.writing {
-            if let Some(pos) = response.interact_pointer_pos() {
-                if draw.contains(pos) && draw.width() > 1.0 {
-                    let x = f64::from((pos.x - draw.left()) / draw.width()) * f64::from(tile_w);
-                    self.pick_hole(earlier, x);
-                }
-            }
-        }
-    }
-
-    fn pick_hole(&mut self, earlier: bool, x: f64) {
-        match (self.hole_pick, earlier) {
-            (HolePick::Earlier(first), false) => {
-                self.finish_hole_pair(first, x);
-            }
-            (HolePick::Later(first), true) => {
-                self.finish_hole_pair(x, first);
-            }
-            (_, true) => {
-                self.hole_pick = HolePick::Earlier(x);
-            }
-            (_, false) => {
-                self.hole_pick = HolePick::Later(x);
-            }
-        }
-    }
-
-    fn finish_hole_pair(&mut self, earlier_x: f64, later_x: f64) {
-        if let Some(advance) = advance_from_holes(earlier_x, later_x, self.join_scale) {
-            self.hole_pick = HolePick::None;
-            self.apply_overlap(advance);
-            self.status = i18n::fill(
-                i18n::t().capture_hole_set,
-                &[("px", &format!("{advance:.1}"))],
-            );
-            self.settle = Some(Instant::now() + Duration::from_millis(150));
-        } else if earlier_x.is_finite() {
-            self.hole_pick = HolePick::Earlier(earlier_x);
         }
     }
 
@@ -1037,6 +913,7 @@ impl CaptureApp {
         let text = i18n::t();
         editor_ui::section(ui, text.capture_scale, text.capture_scale_hint, |ui| {
             self.advance_feedback(ui);
+            self.join_view(ui);
             if self.instruments.is_empty() {
                 ui.label(text.capture_no_instruments);
             } else {
@@ -1355,7 +1232,6 @@ impl CaptureApp {
         self.join_earlier_tex = None;
         self.join_later_tex = None;
         self.join_dirty = false;
-        self.hole_pick = HolePick::None;
         self.advance_spread = None;
         self.error.clear();
         self.status.clear();
@@ -2103,14 +1979,6 @@ enum Drag {
     Pan,
 }
 
-/// First hole click, waiting for the same hole on the other kept frame.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum HolePick {
-    None,
-    Earlier(f64),
-    Later(f64),
-}
-
 struct FilmView {
     origin_x: f64,
     origin_y: f64,
@@ -2804,18 +2672,6 @@ fn overlap_after_step(old_step: u32, new_step: u32, overlap: f64, speed: Option<
     }
 }
 
-fn advance_from_holes(earlier_x: f64, later_x: f64, join_scale: f64) -> Option<f64> {
-    if !(join_scale.is_finite() && join_scale > 0.0) {
-        return None;
-    }
-    let advance = (earlier_x - later_x) / join_scale;
-    if advance.is_finite() && advance >= 0.5 {
-        Some(advance)
-    } else {
-        None
-    }
-}
-
 fn decode_tile(video: &mut aprint_frames::Video, sample: u32) -> Result<BookTile, String> {
     let frame = video.decode(sample).map_err(|err| err.to_string())?;
     Ok(BookTile {
@@ -3059,7 +2915,7 @@ impl Drop for CaptureApp {
 
 #[cfg(test)]
 mod tests {
-    use super::{advance_from_holes, default_window, overlap_after_step, pair_starts, AdvanceFit};
+    use super::{default_window, overlap_after_step, pair_starts, AdvanceFit};
 
     #[test]
     fn a_full_strip_is_every_kept_frame() {
@@ -3093,12 +2949,6 @@ mod tests {
     fn a_frame_step_change_keeps_the_carton_speed() {
         let overlap = overlap_after_step(5, 10, 52.0, Some(10.4));
         assert!((overlap - 104.0).abs() < 1e-9);
-    }
-
-    #[test]
-    fn two_hole_clicks_give_the_advance() {
-        let advance = advance_from_holes(80.0, 58.0, 2.0).expect("advance");
-        assert!((advance - 11.0).abs() < 1e-9);
     }
 
     #[test]
