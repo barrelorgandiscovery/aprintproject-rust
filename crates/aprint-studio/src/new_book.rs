@@ -2,7 +2,7 @@
 //! The book's scale is the instrument's scale. The instrument file is not written.
 
 use aprint_kernel::{Book, Scale};
-use aprint_repository::{InstalledInstrument, Library};
+use aprint_repository::InstalledInstrument;
 use eframe::egui;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -71,10 +71,10 @@ impl NewBook {
         ui: &mut egui::Ui,
         instruments: &[InstalledInstrument],
         folder_open: bool,
-        library: Option<&Library>,
+        mut picture_bytes: impl FnMut(&InstalledInstrument) -> Option<Vec<u8>>,
     ) -> Option<NewBookOutcome> {
         let text = crate::i18n::t();
-        self.ensure_pictures(ui.ctx(), instruments, library);
+        self.ensure_pictures(ui.ctx(), instruments, &mut picture_bytes);
         let buttons = ui.spacing().interact_size.y + f32::from(theme::SPACE_MD);
         let scroll_h = (ui.available_height() - buttons).max(120.0);
         egui::ScrollArea::vertical()
@@ -140,7 +140,7 @@ impl NewBook {
         &mut self,
         ctx: &egui::Context,
         instruments: &[InstalledInstrument],
-        library: Option<&Library>,
+        picture_bytes: &mut impl FnMut(&InstalledInstrument) -> Option<Vec<u8>>,
     ) {
         self.pictures
             .retain(|name, _| instruments.iter().any(|item| item.instrument.name == *name));
@@ -154,13 +154,8 @@ impl NewBook {
             {
                 continue;
             }
-            let texture = library.and_then(|library| {
-                library
-                    .read_picture(item)
-                    .ok()
-                    .flatten()
-                    .and_then(|bytes| instrument_pick::load_picture(ctx, name, &bytes))
-            });
+            let texture = picture_bytes(item)
+                .and_then(|bytes| instrument_pick::load_picture(ctx, name, &bytes));
             self.pictures
                 .insert(name.to_string(), CachedPicture { path, texture });
         }

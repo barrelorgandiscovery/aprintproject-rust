@@ -5,7 +5,7 @@ use crate::{InstalledInstrument, RepoError};
 use aprint_kernel::Instrument;
 use std::collections::BTreeMap;
 use std::fs::{self, File};
-use std::io::Read;
+use std::io::{Cursor, Read, Seek};
 use std::path::{Path, PathBuf};
 
 /// One WAV or drum sample stored in an `.instrumentbundle`.
@@ -33,12 +33,24 @@ pub struct InstrumentSample {
 pub(crate) fn read_bundle_picture(path: &Path) -> Result<Option<Vec<u8>>, RepoError> {
     let file = File::open(path)
         .map_err(|err| RepoError::Message(format!("reading {}: {err}", path.display())))?;
-    let mut archive = zip::ZipArchive::new(file)
-        .map_err(|err| RepoError::Message(format!("reading bundle {}: {err}", path.display())))?;
+    read_bundle_picture_from(file, &path.display().to_string())
+}
+
+/// JPEG stored as `image.jpg` in bundle bytes. `Ok(None)` when the bundle has no picture.
+pub fn read_bundle_picture_bytes(bytes: &[u8], label: &str) -> Result<Option<Vec<u8>>, RepoError> {
+    read_bundle_picture_from(Cursor::new(bytes), label)
+}
+
+fn read_bundle_picture_from<R: Read + Seek>(
+    reader: R,
+    label: &str,
+) -> Result<Option<Vec<u8>>, RepoError> {
+    let mut archive = zip::ZipArchive::new(reader)
+        .map_err(|err| RepoError::Message(format!("reading bundle {label}: {err}")))?;
     for index in 0..archive.len() {
-        let mut entry = archive.by_index(index).map_err(|err| {
-            RepoError::Message(format!("reading bundle {}: {err}", path.display()))
-        })?;
+        let mut entry = archive
+            .by_index(index)
+            .map_err(|err| RepoError::Message(format!("reading bundle {label}: {err}")))?;
         if entry.is_dir() {
             continue;
         }
@@ -47,9 +59,9 @@ pub(crate) fn read_bundle_picture(path: &Path) -> Result<Option<Vec<u8>>, RepoEr
             continue;
         }
         let mut bytes = Vec::new();
-        entry.read_to_end(&mut bytes).map_err(|err| {
-            RepoError::Message(format!("reading {name} in {}: {err}", path.display()))
-        })?;
+        entry
+            .read_to_end(&mut bytes)
+            .map_err(|err| RepoError::Message(format!("reading {name} in {label}: {err}")))?;
         return Ok(Some(bytes));
     }
     Ok(None)
@@ -58,13 +70,28 @@ pub(crate) fn read_bundle_picture(path: &Path) -> Result<Option<Vec<u8>>, RepoEr
 pub(crate) fn read_bundle_samples(path: &Path) -> Result<Vec<InstrumentSample>, RepoError> {
     let file = File::open(path)
         .map_err(|err| RepoError::Message(format!("reading {}: {err}", path.display())))?;
-    let mut archive = zip::ZipArchive::new(file)
-        .map_err(|err| RepoError::Message(format!("reading bundle {}: {err}", path.display())))?;
+    read_bundle_samples_from(file, &path.display().to_string())
+}
+
+/// WAV and drum samples inside bundle bytes.
+pub fn read_bundle_samples_bytes(
+    bytes: &[u8],
+    label: &str,
+) -> Result<Vec<InstrumentSample>, RepoError> {
+    read_bundle_samples_from(Cursor::new(bytes), label)
+}
+
+fn read_bundle_samples_from<R: Read + Seek>(
+    reader: R,
+    label: &str,
+) -> Result<Vec<InstrumentSample>, RepoError> {
+    let mut archive = zip::ZipArchive::new(reader)
+        .map_err(|err| RepoError::Message(format!("reading bundle {label}: {err}")))?;
     let mut samples = Vec::new();
     for index in 0..archive.len() {
-        let mut entry = archive.by_index(index).map_err(|err| {
-            RepoError::Message(format!("reading bundle {}: {err}", path.display()))
-        })?;
+        let mut entry = archive
+            .by_index(index)
+            .map_err(|err| RepoError::Message(format!("reading bundle {label}: {err}")))?;
         if entry.is_dir() {
             continue;
         }
@@ -73,9 +100,9 @@ pub(crate) fn read_bundle_samples(path: &Path) -> Result<Vec<InstrumentSample>, 
             continue;
         };
         let mut bytes = Vec::new();
-        entry.read_to_end(&mut bytes).map_err(|err| {
-            RepoError::Message(format!("reading {name} in {}: {err}", path.display()))
-        })?;
+        entry
+            .read_to_end(&mut bytes)
+            .map_err(|err| RepoError::Message(format!("reading {name} in {label}: {err}")))?;
         samples.push(InstrumentSample {
             name: parsed.name,
             group: parsed.group,
@@ -185,23 +212,55 @@ pub(crate) fn collect_bundles(
 fn read_bundle(path: &Path) -> Result<InstalledInstrument, RepoError> {
     let file = File::open(path)
         .map_err(|err| RepoError::Message(format!("reading {}: {err}", path.display())))?;
-    let mut archive = zip::ZipArchive::new(file)
-        .map_err(|err| RepoError::Message(format!("reading bundle {}: {err}", path.display())))?;
+    let fallback = path
+        .file_stem()
+        .map(|stem| stem.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "instrument".to_string());
+    read_bundle_from(
+        file,
+        &path.display().to_string(),
+        fallback,
+        Some(PathBuf::from(path)),
+    )
+}
+
+/// Reads one `.instrumentbundle` from bytes. `file_name` is stored as the bundle path.
+pub fn read_bundle_bytes(file_name: &str, bytes: &[u8]) -> Result<InstalledInstrument, RepoError> {
+    let fallback = Path::new(file_name)
+        .file_stem()
+        .map(|stem| stem.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "instrument".to_string());
+    read_bundle_from(
+        Cursor::new(bytes),
+        file_name,
+        fallback,
+        Some(PathBuf::from(file_name)),
+    )
+}
+
+fn read_bundle_from<R: Read + Seek>(
+    reader: R,
+    label: &str,
+    fallback: String,
+    bundle_path: Option<PathBuf>,
+) -> Result<InstalledInstrument, RepoError> {
+    let mut archive = zip::ZipArchive::new(reader)
+        .map_err(|err| RepoError::Message(format!("reading bundle {label}: {err}")))?;
 
     let mut properties = None;
     let mut scales = Vec::new();
     for index in 0..archive.len() {
-        let mut entry = archive.by_index(index).map_err(|err| {
-            RepoError::Message(format!("reading bundle {}: {err}", path.display()))
-        })?;
+        let mut entry = archive
+            .by_index(index)
+            .map_err(|err| RepoError::Message(format!("reading bundle {label}: {err}")))?;
         if entry.is_dir() {
             continue;
         }
         let name = entry_file_name(entry.name()).to_string();
         let mut bytes = Vec::new();
-        entry.read_to_end(&mut bytes).map_err(|err| {
-            RepoError::Message(format!("reading {name} in {}: {err}", path.display()))
-        })?;
+        entry
+            .read_to_end(&mut bytes)
+            .map_err(|err| RepoError::Message(format!("reading {name} in {label}: {err}")))?;
         if name.eq_ignore_ascii_case("instrument.properties") {
             properties = Some(bytes);
         } else if extension_is(&name, "scale") {
@@ -211,23 +270,16 @@ fn read_bundle(path: &Path) -> Result<InstalledInstrument, RepoError> {
 
     scales.sort_by(|left, right| left.0.cmp(&right.0));
     let Some((_, scale_bytes)) = scales.first() else {
-        return Err(RepoError::Message(format!(
-            "{} has no scale",
-            path.display()
-        )));
+        return Err(RepoError::Message(format!("{label} has no scale")));
     };
     let scale_text = decode_text(scale_bytes);
     let scale = aprint_formats::read_gamme(&scale_text)
-        .map_err(|err| RepoError::Message(format!("{}: {err}", path.display())))?;
+        .map_err(|err| RepoError::Message(format!("{label}: {err}")))?;
 
     let props = properties
         .as_deref()
         .map(java_properties)
         .unwrap_or_default();
-    let fallback = path
-        .file_stem()
-        .map(|stem| stem.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "instrument".to_string());
     let name = props
         .get("name")
         .map(|value| value.trim().to_string())
@@ -246,7 +298,7 @@ fn read_bundle(path: &Path) -> Result<InstalledInstrument, RepoError> {
             description,
         },
         soundfont_path: None,
-        bundle_path: Some(PathBuf::from(path)),
+        bundle_path,
     })
 }
 

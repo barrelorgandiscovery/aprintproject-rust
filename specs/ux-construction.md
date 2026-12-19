@@ -114,7 +114,7 @@ La langue suit les mêmes mots dans chaque fenêtre : carton d'orgue, gamme, pis
 
 L'accompagnement est écrit sur l'écran. Il n'y a pas de visite guidée, pas de flèches, pas de marques de coach.
 
-**Premier écran.** Sans carton ouvert, la barre de statut dit la première action. Sur le bureau : créer un carton par le menu Fichier, ou ouvrir un carton ou un dossier d'instruments. Dans le navigateur : ouvrir un carton par le menu Fichier, ou déposer un fichier `.book`.
+**Premier écran.** Sans carton ouvert, la barre de statut dit la première action. Sur le bureau : créer un carton par le menu Fichier, ou ouvrir un carton ou un dossier d'instruments. Dans le navigateur : la page charge les instruments livrés, puis on ouvre un carton par le menu Fichier, ou on dépose un fichier `.book`.
 
 **Nouveau carton.** L'instrument se choisit d'abord. Chaque carte porte le nom, puis la photo du paquet quand elle existe, puis le dessin du carton vu en travers : le papier, une bande par piste, la piste 0 sur le bord marqué. Les cartes partagent une même échelle, pour qu'un carton plus large se voie plus long. La largeur en millimètres est écrite à côté du mot Papier. Sous le papier, chaque carte montre une barre par jeu, de la note grave à la note aiguë, puis les percussions. La définition complète suit la carte choisie, avec la même photo, les tuyaux de chaque jeu, et les ordres de registre du carton. Le carton copie cette gamme. L'éditeur de gamme reste l'endroit où l'on change le papier ou les pistes. Le détail est dans [Instruments et gammes](functionnalities/instruments.md).
 
