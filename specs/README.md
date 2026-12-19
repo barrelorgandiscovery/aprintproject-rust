@@ -28,6 +28,7 @@ This folder is the plan for a dry reimplementation in this repository. Dry means
 6. [Script engine](05-script-engine.md) — Lua in the pipeline, and how the application maps it.
 7. [Graph blocks](06-graph-blocks.md) — what a box stores, and what appears only while it runs.
 8. [Book scripts](07-book-scripts.md) — Lua on the open book, stored in the instrument repository.
+9. [Construction de l'interface](ux-construction.md) — composants communs, règles d'interface, et accompagnement, tels qu'ils existent.
 
 ## What “done” means for the first studio
 

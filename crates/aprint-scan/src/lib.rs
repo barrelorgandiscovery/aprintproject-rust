@@ -5,6 +5,9 @@
 
 #![forbid(unsafe_code)]
 
+mod advance;
+mod suggest;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -151,14 +154,8 @@ pub fn warp_frame(
 ) -> Result<BookTile, ScanError> {
     let (width, height) = slice_size(window, pixel_scale)?;
     let corners = window.rectangle();
-    let along = (
-        corners[1].x - corners[0].x,
-        corners[1].y - corners[0].y,
-    );
-    let across = (
-        corners[3].x - corners[0].x,
-        corners[3].y - corners[0].y,
-    );
+    let along = (corners[1].x - corners[0].x, corners[1].y - corners[0].y);
+    let across = (corners[3].x - corners[0].x, corners[3].y - corners[0].y);
     let mut rgba = vec![0u8; width as usize * height as usize * 4];
     for y in 0..height {
         for x in 0..width {
@@ -193,7 +190,11 @@ pub fn stitch_frames(
     if frames.is_empty() {
         return Err(ScanError::Message("there is no frame to stitch".into()));
     }
-    let indexed: Vec<(u32, &BookTile)> = frames.iter().enumerate().map(|(i, f)| (i as u32, f)).collect();
+    let indexed: Vec<(u32, &BookTile)> = frames
+        .iter()
+        .enumerate()
+        .map(|(i, f)| (i as u32, f))
+        .collect();
     stitch_indexed(&indexed, window, pixel_scale)
 }
 
@@ -223,6 +224,9 @@ pub fn stitch_indexed(
     Ok(out)
 }
 
+pub use advance::{measure_advance, median_advance, refine_advance};
+pub use suggest::{suggest_window, SuggestedWindow};
+
 /// Averages the frames that cover `[x0, x0 + width)` into one picture of that width.
 pub fn stitch_span(
     frames: &[(u32, &BookTile)],
@@ -238,6 +242,63 @@ pub fn stitch_span(
         warped.push((*index, warp_frame(frame, window, scale)?));
     }
     average_span(&warped, window, scale, x0, width, side)
+}
+
+/// Builds one span as frames arrive, so a preview can be shown before the last frame.
+pub struct SpanBuilder {
+    window: CaptureWindow,
+    scale: f64,
+    x0: f64,
+    width: u32,
+    height: u32,
+    sum: Vec<[u32; 3]>,
+    count: Vec<u32>,
+}
+
+impl SpanBuilder {
+    pub fn new(
+        window: &CaptureWindow,
+        pixel_scale: f64,
+        x0: f64,
+        width: u32,
+    ) -> Result<Self, ScanError> {
+        let scale = positive_scale(pixel_scale)?;
+        let (_, height) = slice_size(window, scale)?;
+        if width == 0 || height == 0 {
+            return Err(ScanError::Message("the preview span is empty".into()));
+        }
+        let pixels = width as usize * height as usize;
+        Ok(Self {
+            window: window.clone(),
+            scale,
+            x0,
+            width,
+            height,
+            sum: vec![[0; 3]; pixels],
+            count: vec![0; pixels],
+        })
+    }
+
+    /// Warps `frame` and lays it on the span at the advance of `index`.
+    pub fn push(&mut self, index: u32, frame: &BookTile) -> Result<(), ScanError> {
+        let slice = warp_frame(frame, &self.window, self.scale)?;
+        let origin = f64::from(index) * self.window.overlap_px() * self.scale;
+        accumulate_slice(
+            &mut self.sum,
+            &mut self.count,
+            self.width,
+            self.height,
+            self.x0,
+            origin,
+            &slice,
+        );
+        Ok(())
+    }
+
+    /// The average of the frames pushed so far. Uncovered pixels stay white.
+    pub fn picture(&self) -> BookTile {
+        paint_average(&self.sum, &self.count, self.width, self.height)
+    }
 }
 
 fn average_span(
@@ -257,25 +318,42 @@ fn average_span(
     let overlap = window.overlap_px() * scale;
     for (index, slice) in warped {
         let origin = f64::from(*index) * overlap;
-        for y in 0..slice.height.min(height) {
-            for x in 0..slice.width {
-                let pos = (origin + f64::from(x) - x0).round();
-                if !pos.is_finite() || pos < 0.0 || pos >= f64::from(width) {
-                    continue;
-                }
-                let column = pos as usize;
-                let dest = y as usize * width as usize + column;
-                let src = (y as usize * slice.width as usize + x as usize) * 4;
-                if slice.rgba[src + 3] == 0 {
-                    continue;
-                }
-                sum[dest][0] += u32::from(slice.rgba[src]);
-                sum[dest][1] += u32::from(slice.rgba[src + 1]);
-                sum[dest][2] += u32::from(slice.rgba[src + 2]);
-                count[dest] += 1;
+        accumulate_slice(&mut sum, &mut count, width, height, x0, origin, slice);
+    }
+    Ok(paint_average(&sum, &count, width, height))
+}
+
+fn accumulate_slice(
+    sum: &mut [[u32; 3]],
+    count: &mut [u32],
+    width: u32,
+    height: u32,
+    x0: f64,
+    origin: f64,
+    slice: &BookTile,
+) {
+    for y in 0..slice.height.min(height) {
+        for x in 0..slice.width {
+            let pos = (origin + f64::from(x) - x0).round();
+            if !pos.is_finite() || pos < 0.0 || pos >= f64::from(width) {
+                continue;
             }
+            let column = pos as usize;
+            let dest = y as usize * width as usize + column;
+            let src = (y as usize * slice.width as usize + x as usize) * 4;
+            if slice.rgba[src + 3] == 0 {
+                continue;
+            }
+            sum[dest][0] += u32::from(slice.rgba[src]);
+            sum[dest][1] += u32::from(slice.rgba[src + 1]);
+            sum[dest][2] += u32::from(slice.rgba[src + 2]);
+            count[dest] += 1;
         }
     }
+}
+
+fn paint_average(sum: &[[u32; 3]], count: &[u32], width: u32, height: u32) -> BookTile {
+    let pixels = width as usize * height as usize;
     let mut rgba = vec![255u8; pixels * 4];
     for (index, hits) in count.iter().copied().enumerate() {
         if hits == 0 {
@@ -287,11 +365,11 @@ fn average_span(
         rgba[dest + 2] = (sum[index][2] / hits) as u8;
         rgba[dest + 3] = 255;
     }
-    Ok(BookTile {
+    BookTile {
         width,
         height,
         rgba,
-    })
+    }
 }
 
 fn sample(frame: &BookTile, x: i64, y: i64) -> Option<[u8; 4]> {
@@ -433,7 +511,9 @@ impl StripBuilder {
             sum: vec![[0; 3]; pixels],
             count: vec![0; pixels],
         });
-        self.active.last_mut().expect("tile cover was just inserted")
+        self.active
+            .last_mut()
+            .expect("tile cover was just inserted")
     }
 
     fn finish_tile(&mut self, index: u32) -> BookTile {
@@ -463,7 +543,9 @@ fn positive_scale(pixel_scale: f64) -> Result<f64, ScanError> {
     if pixel_scale.is_finite() && pixel_scale > 0.0 {
         Ok(pixel_scale)
     } else {
-        Err(ScanError::Message("the pixel scale must be positive".into()))
+        Err(ScanError::Message(
+            "the pixel scale must be positive".into(),
+        ))
     }
 }
 
@@ -494,11 +576,7 @@ mod tests {
 
     fn channel(tile: &BookTile, x: u32, y: u32) -> [u8; 3] {
         let index = (y as usize * tile.width as usize + x as usize) * 4;
-        [
-            tile.rgba[index],
-            tile.rgba[index + 1],
-            tile.rgba[index + 2],
-        ]
+        [tile.rgba[index], tile.rgba[index + 1], tile.rgba[index + 2]]
     }
 
     #[test]
@@ -554,6 +632,62 @@ mod tests {
     }
 
     #[test]
+    fn measure_advance_finds_the_shift_between_two_crops() {
+        let mut earlier = BookTile {
+            width: 40,
+            height: 16,
+            rgba: vec![0; 40 * 16 * 4],
+        };
+        let mut later = earlier.clone();
+        for y in 0..16u32 {
+            for x in 0..40u32 {
+                let paint = |tile: &mut BookTile, x: u32, value: u8| {
+                    let i = (y as usize * 40 + x as usize) * 4;
+                    tile.rgba[i] = value;
+                    tile.rgba[i + 1] = value;
+                    tile.rgba[i + 2] = value;
+                    tile.rgba[i + 3] = 255;
+                };
+                let tone = |at: u32| ((at * 37 + y * 13) % 200 + 20) as u8;
+                paint(&mut earlier, x, tone(x));
+                paint(&mut later, x, tone(x + 9));
+            }
+        }
+        let window = CaptureWindow::try_new(
+            SourcePx { x: 0.0, y: 0.0 },
+            SourcePx { x: 40.0, y: 0.0 },
+            SourcePx { x: 0.0, y: 16.0 },
+            9.0,
+            1,
+        )
+        .unwrap();
+        let advance = measure_advance(&earlier, &later, &window).unwrap();
+        assert!((advance - 9.0).abs() < 1.5, "{advance}");
+    }
+
+    #[test]
+    fn a_span_builder_matches_the_stitch_as_frames_arrive() {
+        let frames = [
+            solid(12, 12, [200, 0, 0, 255]),
+            solid(12, 12, [0, 0, 200, 255]),
+        ];
+        let mut capture = window();
+        capture.set_overlap_px(5.0).unwrap();
+        let width = 20;
+        let mut builder = SpanBuilder::new(&capture, 1.0, 0.0, width).unwrap();
+        builder.push(0, &frames[0]).unwrap();
+        let first = builder.picture();
+        assert_eq!(channel(&first, 2, 5), [200, 0, 0]);
+        assert_eq!(channel(&first, 16, 5), [255, 255, 255]);
+        builder.push(1, &frames[1]).unwrap();
+        let refs = [(0, &frames[0]), (1, &frames[1])];
+        let full = stitch_span(&refs, &capture, 1.0, 0.0, width).unwrap();
+        assert_eq!(builder.picture().rgba, full.rgba);
+        let mixed = channel(&builder.picture(), 7, 5);
+        assert!(mixed[0] > 60 && mixed[2] > 60, "{mixed:?}");
+    }
+
+    #[test]
     fn mapping_round_trip_keeps_the_flip() {
         let capture = window();
         let mapping = CaptureMapping {
@@ -561,10 +695,8 @@ mod tests {
             video: PathBuf::from("/films/carton.mp4"),
             instrument: "49 Limonaire".into(),
         };
-        let path = std::env::temp_dir().join(format!(
-            "aprint-scan-{}-window.capture",
-            std::process::id()
-        ));
+        let path =
+            std::env::temp_dir().join(format!("aprint-scan-{}-window.capture", std::process::id()));
         write_mapping(&path, &mapping).unwrap();
         let read = read_mapping(&path).unwrap();
         let _ = std::fs::remove_file(&path);
