@@ -89,6 +89,8 @@ pub const HELP: char = '\u{E3E8}';
 pub const LANGUAGE: char = '\u{E4A2}';
 /// Video to a book image.
 pub const FILM: char = '\u{E792}';
+/// Suggest the capture handles from the carton motion.
+pub const AUTODETECT: char = '\u{E5B6}';
 
 /// Every role the chrome uses. A new mark is added here and in the design-system reference.
 #[cfg_attr(not(test), allow(dead_code))]
@@ -135,6 +137,7 @@ pub const ROLES: &[(&str, char)] = &[
     ("help", HELP),
     ("language", LANGUAGE),
     ("film", FILM),
+    ("autodetect", AUTODETECT),
 ];
 
 pub fn install(ctx: &egui::Context) {
