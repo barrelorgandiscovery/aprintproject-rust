@@ -186,6 +186,29 @@ impl Library {
         bundle::read_bundle_samples(&full)
     }
 
+    /// JPEG stored as `image.jpg` in the instrument's `.instrumentbundle`.
+    ///
+    /// A directory instrument, or a bundle with no picture, yields `Ok(None)`.
+    pub fn read_picture(
+        &self,
+        instrument: &InstalledInstrument,
+    ) -> Result<Option<Vec<u8>>, RepoError> {
+        let Some(path) = instrument.bundle_path.as_ref() else {
+            return Ok(None);
+        };
+        let root = self.root.canonicalize()?;
+        let full = path.canonicalize().map_err(|err| {
+            RepoError::Message(format!("reading bundle {}: {err}", path.display()))
+        })?;
+        if !full.starts_with(&root) {
+            return Err(RepoError::Message(format!(
+                "bundle {} is outside the library",
+                path.display()
+            )));
+        }
+        bundle::read_bundle_picture(&full)
+    }
+
     /// Writes `scales/<name>.gamme` with [`aprint_formats::write_gamme`].
     pub fn write_scale(&self, scale: &Scale) -> Result<PathBuf, RepoError> {
         let text = aprint_formats::write_gamme(scale)
@@ -558,6 +581,21 @@ mod tests {
         assert_eq!(limonaire.instrument.scale.tracks().len(), 49);
         assert!(limonaire.instrument.scale.preferred_viewed_inverted());
         assert!(limonaire.bundle_path.as_ref().expect("bundle").is_file());
+        let picture = library
+            .read_picture(limonaire)
+            .expect("limonaire picture")
+            .expect("limonaire has a picture");
+        assert!(picture.starts_with(&[0xFF, 0xD8]));
+
+        let fournier = instruments
+            .iter()
+            .find(|item| item.instrument.name == "52 Limonaire Fournier")
+            .expect("52 Limonaire Fournier");
+        let picture = library
+            .read_picture(fournier)
+            .expect("fournier picture")
+            .expect("fournier has a picture");
+        assert!(picture.starts_with(&[0xFF, 0xD8]));
 
         let ariston = instruments
             .iter()
@@ -570,6 +608,10 @@ mod tests {
         let bundle = ariston.bundle_path.as_ref().expect("bundle");
         assert!(bundle.is_file());
         assert!(bundle_has_wav(bundle));
+        assert_eq!(
+            library.read_picture(ariston).expect("ariston picture"),
+            None
+        );
         let samples = library.read_samples(ariston).expect("samples");
         assert_eq!(samples.len(), 1);
         assert_eq!(samples[0].name, "Do Anche thibouville");

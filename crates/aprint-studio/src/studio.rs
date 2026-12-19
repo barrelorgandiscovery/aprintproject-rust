@@ -2446,7 +2446,7 @@ impl StudioApp {
             .resizable(true)
             .collapsible(false)
             .show(ctx, |ui| {
-                outcome = draft.ui(ui, &self.instruments, folder_open);
+                outcome = draft.ui(ui, &self.instruments, folder_open, self.library.as_ref());
             });
         match outcome {
             Some(crate::new_book::NewBookOutcome::Create(book)) => {

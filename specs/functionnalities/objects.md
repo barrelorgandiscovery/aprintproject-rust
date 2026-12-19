@@ -10,7 +10,7 @@ The physical book is a strip. Holes on the strip command notes, percussion, or r
 
 | Id | Function | Slice |
 |---|---|---|
-| F-01 | Create a book for one instrument, then hear it, check it, and save it. New book asks for the instrument. The book’s scale is that instrument’s scale | First cut |
+| F-01 | Create a book for one instrument, then hear it, check it, and save it. New book asks for the instrument and shows that instrument’s definition. The book’s scale is that instrument’s scale | First cut |
 | F-02 | Print, punch, or cut that book | Later |
 
 ## Book

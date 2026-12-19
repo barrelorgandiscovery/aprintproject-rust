@@ -1442,8 +1442,6 @@ impl TrainerApp {
     fn scale_section(&mut self, ui: &mut egui::Ui) {
         let idle = self.idle();
         let inverted = self.scale.preferred_viewed_inverted();
-        let name = self.scale.name().to_string();
-        let tracks = self.scale.tracks().len();
         let has_list = !self.repository.is_empty();
         section(
             ui,
@@ -1510,10 +1508,7 @@ impl TrainerApp {
                 if open.clicked() {
                     self.open_scale_file();
                 }
-                ui.label(i18n::fill(
-                    i18n::t().recog_tracks,
-                    &[("name", name.as_str()), ("n", &tracks.to_string())],
-                ));
+                crate::instrument_pick::facts(ui, &self.scale, true);
                 let mut flipped = inverted;
                 let check = ui
                     .add_enabled(

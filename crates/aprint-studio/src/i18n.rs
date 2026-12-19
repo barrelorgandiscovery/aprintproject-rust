@@ -342,7 +342,7 @@ catalog! {
 
     welcome_native: { en: "Create a new book from the File menu, or open a book or an instrument folder.", fr: "Créez un nouveau carton d'orgue par le menu Fichier, ou ouvrez un carton d'orgue ou un dossier d'instruments.", nl: "Maak een nieuw boek via het menu Bestand, of open een boek of een instrumentmap.", de: "Legen Sie ein neues Buch über das Menü Datei an, oder öffnen Sie ein Buch oder einen Instrumentordner." }
     new_book_title: { en: "New book", fr: "Nouveau carton d'orgue", nl: "Nieuw boek", de: "Neues Buch" }
-    new_book_instrument_hint: { en: "The book is built on this instrument's scale.", fr: "Le carton d'orgue est construit sur la gamme de cet instrument.", nl: "Het boek wordt op de schaal van dit instrument gebouwd.", de: "Das Buch wird auf der Skala dieses Instruments aufgebaut." }
+    new_book_instrument_hint: { en: "Choose the instrument. The drawing is the carton seen across its width: each band is a track.", fr: "Choisissez l'instrument. Le dessin est le carton vu en travers : chaque bande est une piste.", nl: "Kies het instrument. De tekening is het boek over de breedte: elke band is een spoor.", de: "Wählen Sie das Instrument. Die Zeichnung ist das Buch über die Breite: jedes Band ist eine Spur." }
     new_book_pick: { en: "Choose an instrument.", fr: "Choisissez un instrument.", nl: "Kies een instrument.", de: "Wählen Sie ein Instrument." }
     new_book_book: { en: "Book", fr: "Carton d'orgue", nl: "Boek", de: "Buch" }
     new_book_book_hint: { en: "These fields are stored with the book.", fr: "Ces champs sont enregistrés avec le carton d'orgue.", nl: "Deze velden worden bij het boek bewaard.", de: "Diese Felder werden mit dem Buch gespeichert." }
@@ -350,7 +350,43 @@ catalog! {
     field_author: { en: "Author", fr: "Auteur", nl: "Auteur", de: "Autor" }
     field_arranger: { en: "Arranger", fr: "Arrangeur", nl: "Arrangeur", de: "Arrangeur" }
     field_genre: { en: "Genre", fr: "Genre", nl: "Genre", de: "Genre" }
-    new_book_construct_hint: { en: "These parameters are copied onto the new book. The instrument file stays as it is.", fr: "Ces paramètres sont copiés sur le nouveau carton d'orgue. Le fichier d'instrument reste inchangé.", nl: "Deze parameters worden op het nieuwe boek gekopieerd. Het instrumentbestand blijft zoals het is.", de: "Diese Parameter werden auf das neue Buch kopiert. Die Instrumentdatei bleibt unverändert." }
+    new_book_construct_hint: { en: "The new book copies this definition. The instrument file stays as it is.", fr: "Le nouveau carton d'orgue copie cette définition. Le fichier d'instrument reste inchangé.", nl: "Het nieuwe boek kopieert deze definitie. Het instrumentbestand blijft zoals het is.", de: "Das neue Buch kopiert diese Definition. Die Instrumentdatei bleibt unverändert." }
+    choose_instrument: { en: "Choose", fr: "Choisir", nl: "Kiezen", de: "Wählen" }
+    instrument_definition: { en: "Definition", fr: "Définition", nl: "Definitie", de: "Definition" }
+    instrument_definition_hint: { en: "These facts come from the scale. Change them in the scale editor.", fr: "Ces faits viennent de la gamme. Modifiez-les dans l'éditeur de gamme.", nl: "Deze gegevens komen uit de schaal. Wijzig ze in de schaalbewerker.", de: "Diese Angaben kommen aus der Skala. Ändern Sie sie im Skalen-Editor." }
+    instrument_format: { en: "{width} mm · {tracks} tracks · {speed} mm/s", fr: "{width} mm · {tracks} pistes · {speed} mm/s", nl: "{width} mm · {tracks} sporen · {speed} mm/s", de: "{width} mm · {tracks} Spuren · {speed} mm/s" }
+    instrument_paper: { en: "Width {width} mm · first track {axis} mm · between tracks {gap} mm · perforation {hole} mm", fr: "Largeur {width} mm · première piste {axis} mm · entre les pistes {gap} mm · perforation {hole} mm", nl: "Breedte {width} mm · eerste spoor {axis} mm · tussen sporen {gap} mm · perforatie {hole} mm", de: "Breite {width} mm · erste Spur {axis} mm · zwischen Spuren {gap} mm · Perforation {hole} mm" }
+    instrument_speed_line: { en: "Speed {speed} mm/s", fr: "Vitesse {speed} mm/s", nl: "Snelheid {speed} mm/s", de: "Geschwindigkeit {speed} mm/s" }
+    instrument_tracks_line: { en: "{notes} notes · {percussion} percussion · {registers} registers · {silent} empty", fr: "{notes} notes · {percussion} percussions · {registers} registres · {silent} vides", nl: "{notes} noten · {percussion} slagwerk · {registers} registers · {silent} leeg", de: "{notes} Noten · {percussion} Schlagzeug · {registers} Register · {silent} leer" }
+    instrument_no_notes: { en: "No note tracks.", fr: "Aucune piste de note.", nl: "Geen nootsporen.", de: "Keine Notenspuren." }
+    instrument_groups_line: { en: "Pipe stops: {names}", fr: "Jeux : {names}", nl: "Registers: {names}", de: "Register: {names}" }
+    instrument_no_groups: { en: "No pipe-stop groups.", fr: "Aucun groupe de jeux.", nl: "Geen registergroepen.", de: "Keine Registergruppen." }
+    instrument_limits: { en: "Minimum hole {hole} mm · minimum gap {gap} mm", fr: "Trou minimal {hole} mm · intervalle minimal {gap} mm", nl: "Minimaal gat {hole} mm · minimale tussenruimte {gap} mm", de: "Minimales Loch {hole} mm · minimale Lücke {gap} mm" }
+    instrument_limit_hole: { en: "Minimum hole {hole} mm", fr: "Trou minimal {hole} mm", nl: "Minimaal gat {hole} mm", de: "Minimales Loch {hole} mm" }
+    instrument_limit_gap: { en: "Minimum gap {gap} mm", fr: "Intervalle minimal {gap} mm", nl: "Minimale tussenruimte {gap} mm", de: "Minimale Lücke {gap} mm" }
+    instrument_no_limits: { en: "No hole limits on this scale.", fr: "Aucun contrôle de trou sur cette gamme.", nl: "Geen gatlimieten op deze schaal.", de: "Keine Lochgrenzen auf dieser Skala." }
+    instrument_scale_name: { en: "Scale {name}", fr: "Gamme {name}", nl: "Schaal {name}", de: "Skala {name}" }
+    instrument_paper_width: { en: "{width} mm", fr: "{width} mm", nl: "{width} mm", de: "{width} mm" }
+    instrument_paper_hover: { en: "Cross-section of the carton. Each band is a track. Track 0 is the marked edge. A wider drawing is a wider carton.", fr: "Coupe du carton, en travers. Chaque bande est une piste. La piste 0 est le bord marqué. Un dessin plus large est un carton plus large.", nl: "Doorsnede van het boek. Elke band is een spoor. Spoor 0 is de gemarkeerde rand. Een bredere tekening is een breder boek.", de: "Querschnitt des Buchs. Jedes Band ist eine Spur. Spur 0 ist die markierte Kante. Eine breitere Zeichnung ist ein breiteres Buch." }
+    instrument_track0: { en: "Track 0", fr: "Piste 0", nl: "Spoor 0", de: "Spur 0" }
+    instrument_notes_heading: { en: "Notes", fr: "Notes", nl: "Noten", de: "Noten" }
+    instrument_notes_hint: { en: "Each bar is one pipe-stop group, from the lowest note to the highest.", fr: "Chaque barre est un jeu, de la note la plus grave à la plus aiguë.", nl: "Elke balk is een registergroep, van de laagste tot de hoogste noot.", de: "Jeder Balken ist eine Registergruppe, von der tiefsten bis zur höchsten Note." }
+    instrument_jeux_heading: { en: "Pipe stops", fr: "Jeux", nl: "Registers", de: "Register" }
+    instrument_jeux_hint: { en: "A marked stop can be switched by the book. The others stay on.", fr: "Un jeu marqué peut être changé par le carton. Les autres restent en place.", nl: "Een gemarkeerd register kan door het boek worden geschakeld. De andere blijven aan.", de: "Ein markiertes Register kann vom Buch geschaltet werden. Die anderen bleiben an." }
+    instrument_stop_carton: { en: "{name} · book", fr: "{name} · carton", nl: "{name} · boek", de: "{name} · Buch" }
+    instrument_jeu_no_stops: { en: "Named group, no stops listed.", fr: "Jeu nommé, sans tuyaux listés.", nl: "Genoemde groep, geen registers vermeld.", de: "Benannte Gruppe, keine Register genannt." }
+    instrument_jeu_range: { en: "{from}–{to} · {notes}", fr: "{from}–{to} · {notes}", nl: "{from}–{to} · {notes}", de: "{from}–{to} · {notes}" }
+    instrument_no_register_tracks: { en: "The book has no track that changes the pipe stops.", fr: "Le carton n'a pas de piste pour changer les jeux.", nl: "Het boek heeft geen spoor dat de registers wijzigt.", de: "Das Buch hat keine Spur, die die Register ändert." }
+    instrument_register_commands: { en: "Book commands: {names}", fr: "Ordres du carton : {names}", nl: "Boekcommando's: {names}", de: "Buchbefehle: {names}" }
+    instrument_register_on: { en: "{group} · {stop}", fr: "{group} · {stop}", nl: "{group} · {stop}", de: "{group} · {stop}" }
+    instrument_register_off: { en: "reset {group}", fr: "arrêt {group}", nl: "reset {group}", de: "Reset {group}" }
+    instrument_register_all: { en: "all pipe stops", fr: "tous les jeux", nl: "alle registers", de: "alle Register" }
+    instrument_percussion_heading: { en: "Percussion", fr: "Percussions", nl: "Slagwerk", de: "Schlagzeug" }
+    instrument_percussion_hint: { en: "Each mark is one percussion note. The number is how many tracks play it.", fr: "Chaque marque est une note de percussion. Le nombre dit combien de pistes la jouent.", nl: "Elk merkteken is één slagwerknoot. Het getal zegt hoeveel sporen die spelen.", de: "Jede Marke ist eine Schlagzeugnote. Die Zahl sagt, wie viele Spuren sie spielen." }
+    instrument_perc_tracks: { en: "{count} tracks", fr: "{count} pistes", nl: "{count} sporen", de: "{count} Spuren" }
+    instrument_perc_one: { en: "1 track", fr: "1 piste", nl: "1 spoor", de: "1 Spur" }
+    instrument_no_percussion: { en: "No percussion tracks.", fr: "Aucune piste de percussion.", nl: "Geen slagwerksporen.", de: "Keine Schlagzeugspuren." }
+    instrument_notes_hover: { en: "{name}: {from} to {to}, {notes} notes.", fr: "{name} : {from} à {to}, {notes} notes.", nl: "{name}: {from} tot {to}, {notes} noten.", de: "{name}: {from} bis {to}, {notes} Noten." }
     create_book: { en: "Create book", fr: "Créer le carton d'orgue", nl: "Boek maken", de: "Buch erstellen" }
     created_book: { en: "Created {name}.", fr: "Créé : {name}.", nl: "Gemaakt: {name}.", de: "Angelegt: {name}." }
     welcome_web: { en: "Open a book from the File menu, or drop a .book file.", fr: "Ouvrez un carton d'orgue par le menu Fichier, ou déposez un fichier .book.", nl: "Open een boek via het menu Bestand, of zet een .book-bestand neer.", de: "Öffnen Sie ein Buch über das Menü Datei, oder legen Sie eine .book-Datei ab." }

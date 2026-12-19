@@ -12,6 +12,7 @@ pub mod geom;
 pub mod imagery;
 pub mod instrument;
 pub mod midi;
+pub mod profile;
 pub mod scale;
 pub mod units;
 
@@ -28,6 +29,7 @@ pub use imagery::{
 };
 pub use instrument::Instrument;
 pub use midi::{midi_code, midi_label, MidiCode, MidiNameError};
+pub use profile::{GroupCapability, PercussionVoice, RegisterCommand, ScaleProfile};
 pub use scale::{Constraint, PipeStop, PipeStopGroup, Scale, ScaleBuilder, ScaleError, TrackDef};
 pub use units::{Mm, TimeUs, TrackIndex};
 
