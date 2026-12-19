@@ -892,6 +892,11 @@ catalog! {
     capture_join_hint: { en: "The current frame laid over the next. Drag until the holes meet.", fr: "L'image courante posée sur la suivante. Glissez jusqu'à ce que les trous se rejoignent.", nl: "Het huidige beeld over het volgende. Sleep tot de gaten samenvallen.", de: "Das aktuelle Bild über dem nächsten. Ziehen Sie, bis die Löcher zusammenfallen." }
     capture_join_drag_hint: { en: "Drag to slide the next frame until the holes coincide.", fr: "Glissez pour faire coulisser l'image suivante jusqu'à ce que les trous coïncident.", nl: "Sleep om het volgende beeld te verschuiven tot de gaten samenvallen.", de: "Ziehen Sie, um das nächste Bild zu verschieben, bis die Löcher zusammenfallen." }
     capture_join_empty: { en: "The join appears here after two kept frames.", fr: "La jonction apparaît ici après deux images gardées.", nl: "De aansluiting verschijnt hier na twee bewaarde beelden.", de: "Der Anschluss erscheint hier nach zwei behaltenen Bildern." }
+    capture_join_focus: { en: "Focus join", fr: "Focus jonction", nl: "Aansluiting focussen", de: "Anschluss fokussieren" }
+    capture_join_leave: { en: "Leave focus", fr: "Quitter le focus", nl: "Focus verlaten", de: "Fokus verlassen" }
+    capture_join_focus_hint: { en: "The shared band fills this view. Drag until the holes meet.", fr: "La bande commune remplit cette vue. Glissez jusqu'à ce que les trous se rejoignent.", nl: "De gedeelde strook vult deze weergave. Sleep tot de gaten samenvallen.", de: "Der gemeinsame Streifen füllt diese Ansicht. Ziehen Sie, bis die Löcher zusammenfallen." }
+    capture_overlap_down: { en: "−1 px", fr: "−1 px", nl: "−1 px", de: "−1 px" }
+    capture_overlap_up: { en: "+1 px", fr: "+1 px", nl: "+1 px", de: "+1 px" }
     capture_window: { en: "Window", fr: "Fenêtre", nl: "Venster", de: "Fenster" }
     capture_window_hint: { en: "Origin, travel, and width. Flip swaps which edge is the top of the strip.", fr: "Origine, avancement et largeur. Retourner échange le bord qui est en haut de la bande.", nl: "Oorsprong, verschuiving en breedte. Omkeren wisselt welke rand bovenaan de strook staat.", de: "Ursprung, Vorschub und Breite. Wenden tauscht, welche Kante oben auf dem Streifen liegt." }
     capture_flip: { en: "Flip", fr: "Retourner", nl: "Omkeren", de: "Wenden" }
