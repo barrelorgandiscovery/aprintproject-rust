@@ -219,6 +219,12 @@ pub struct CaptureApp {
     join_focus: bool,
     /// Height of that large join, so the warp can match it.
     join_pane_h: f32,
+    /// The film fills the picture column so the handles can be set against the tracks.
+    grid_focus: bool,
+    /// Waiting for two hole clicks that place the first and last tracks.
+    fitting_holes: bool,
+    /// First hole click, waiting for the hole on the last track.
+    fit_hole: Option<SourcePx>,
     /// Carton advance per video sample, so a frame-step change keeps the speed.
     carton_speed: Option<f64>,
     /// Smallest and largest advance from the last multi-pair measure, and how many pairs.
@@ -280,6 +286,9 @@ impl CaptureApp {
             join_dirty: false,
             join_focus: false,
             join_pane_h: JOIN_H,
+            grid_focus: false,
+            fitting_holes: false,
+            fit_hole: None,
             carton_speed: None,
             advance_spread: None,
             follow_mark: true,
@@ -346,6 +355,8 @@ impl CaptureApp {
                     ui.set_max_width(pictures_w);
                     if self.join_focus {
                         self.focus_join(ui);
+                    } else if self.grid_focus {
+                        self.focus_grid(ui);
                     } else {
                         ui.label(i18n::t().capture_film_hint);
                         let rest = ui.available_height();
@@ -402,7 +413,16 @@ impl CaptureApp {
             egui::vec2(ui.available_width(), height),
             egui::Sense::click_and_drag(),
         );
-        response.clone().on_hover_text(i18n::t().capture_film_hover);
+        let hover = if self.fitting_holes {
+            if self.fit_hole.is_some() {
+                i18n::t().capture_fit_last
+            } else {
+                i18n::t().capture_fit_first
+            }
+        } else {
+            i18n::t().capture_film_hover
+        };
+        response.clone().on_hover_text(hover);
         painter.rect_filled(response.rect, 0.0, DESK);
         if self.source_tex.is_none() {
             painter.text(
@@ -484,6 +504,16 @@ impl CaptureApp {
                 self.settle = Some(Instant::now() + Duration::from_millis(150));
             }
         }
+        if self.fitting_holes && response.clicked() && !self.writing {
+            if let Some(pos) = response
+                .interact_pointer_pos()
+                .or_else(|| response.hover_pos())
+            {
+                if self.hit_handle(response.rect, pos).is_none() {
+                    self.take_fit_click(self.film.to_image(response.rect, pos));
+                }
+            }
+        }
     }
 
     fn move_handle(&mut self, kind: HandleKind, point: SourcePx) {
@@ -548,12 +578,17 @@ impl CaptureApp {
             painter.line_segment([*last, *first], stroke);
         }
         if screen.len() == 4 {
+            self.paint_tracks(painter, &screen);
             let origin_mid = screen[0] + (screen[3] - screen[0]) * 0.5;
             let travel_mid = screen[1] + (screen[2] - screen[1]) * 0.5;
             painter.line_segment([travel_mid, origin_mid], stroke);
             let back = (travel_mid - origin_mid).normalized() * 10.0;
             painter.line_segment([origin_mid, origin_mid + rotate(back, 0.5)], stroke);
             painter.line_segment([origin_mid, origin_mid + rotate(back, -0.5)], stroke);
+        }
+        if let Some(point) = self.fit_hole {
+            let at = self.film.to_screen(rect, point);
+            painter.circle_stroke(at, 7.0, egui::Stroke::new(1.5, HANDLE_INK));
         }
         let labels = [
             i18n::t().capture_origin,
@@ -571,6 +606,26 @@ impl CaptureApp {
                 egui::FontId::proportional(12.0),
                 WINDOW_INK,
             );
+        }
+    }
+
+    fn paint_tracks(&self, painter: &egui::Painter, screen: &[egui::Pos2]) {
+        let Some((_, scale)) = self.selected_scale() else {
+            return;
+        };
+        let width = scale.width().0;
+        if !(width.is_finite() && width > 0.0) || screen.len() != 4 {
+            return;
+        }
+        let stroke = egui::Stroke::new(1.0, TRACK_INK);
+        for index in 0..scale.tracks().len() {
+            let Ok(track) = u16::try_from(index) else {
+                continue;
+            };
+            let frac = (scale.track_axis(TrackIndex(track)).0 / width) as f32;
+            let from = screen[0] + (screen[3] - screen[0]) * frac;
+            let to = screen[1] + (screen[2] - screen[1]) * frac;
+            painter.line_segment([from, to], stroke);
         }
     }
 
@@ -682,12 +737,170 @@ impl CaptureApp {
             return;
         }
         self.join_focus = on;
-        self.playing = false;
-        self.play_after = None;
         if on {
+            self.grid_focus = false;
             self.join_pane_h = JOIN_H;
         }
+        self.playing = false;
+        self.play_after = None;
         self.show_film();
+    }
+
+    fn focus_grid(&mut self, ui: &mut egui::Ui) {
+        let text = i18n::t();
+        ui.label(text.capture_grid_focus_hint);
+        if ui.button(text.capture_join_leave).clicked() {
+            self.set_grid_focus(false);
+        }
+        if self.fitting_holes {
+            editor_ui::hint_line(
+                ui,
+                if self.fit_hole.is_some() {
+                    text.capture_fit_last
+                } else {
+                    text.capture_fit_first
+                },
+            );
+        }
+        let height = ui.available_height().max(160.0);
+        self.film_view(ui, (height - 72.0).max(120.0));
+        self.playhead(ui);
+    }
+
+    fn set_grid_focus(&mut self, on: bool) {
+        if self.grid_focus == on {
+            return;
+        }
+        self.grid_focus = on;
+        if on {
+            self.join_focus = false;
+        }
+        self.playing = false;
+        self.play_after = None;
+    }
+
+    fn grid_tools(&mut self, ui: &mut egui::Ui) {
+        let text = i18n::t();
+        let can_fit = !self.writing
+            && self.window.is_some()
+            && self.source.is_some()
+            && self.selected_scale().is_some();
+        ui.horizontal(|ui| {
+            let fit = ui.add_enabled(can_fit, egui::Button::new(text.capture_fit_holes));
+            let fit = if can_fit {
+                fit.on_hover_text(text.capture_fit_holes_hint)
+            } else {
+                fit.on_disabled_hover_text(text.capture_fit_need)
+            };
+            if fit.clicked() {
+                self.fit_to_holes();
+            }
+            let two = ui.add_enabled(can_fit, egui::Button::new(text.capture_fit_two));
+            let two = if can_fit {
+                two.on_hover_text(text.capture_fit_two_hint)
+            } else {
+                two.on_disabled_hover_text(text.capture_fit_need)
+            };
+            if two.clicked() {
+                self.fitting_holes = !self.fitting_holes;
+                self.fit_hole = None;
+                if self.fitting_holes {
+                    self.set_grid_focus(true);
+                    self.status = text.capture_fit_first.into();
+                }
+            }
+            let can_focus = !self.writing && self.window.is_some() && self.source.is_some();
+            let focus = ui.add_enabled(can_focus, egui::Button::new(text.capture_grid_focus));
+            let focus = if can_focus {
+                focus.on_hover_text(text.capture_grid_focus_hint)
+            } else {
+                focus.on_disabled_hover_text(text.capture_waiting)
+            };
+            if focus.clicked() {
+                self.set_grid_focus(true);
+            }
+        });
+        if self.fitting_holes {
+            editor_ui::hint_line(
+                ui,
+                if self.fit_hole.is_some() {
+                    text.capture_fit_last
+                } else {
+                    text.capture_fit_first
+                },
+            );
+        }
+    }
+
+    fn take_fit_click(&mut self, point: SourcePx) {
+        if let Some(first) = self.fit_hole {
+            self.fitting_holes = false;
+            self.fit_hole = None;
+            self.apply_fit_rows(first, point);
+        } else {
+            self.fit_hole = Some(point);
+            self.status = i18n::t().capture_fit_last.into();
+        }
+    }
+
+    fn fit_to_holes(&mut self) {
+        let Some((first, last)) = self.hole_rows() else {
+            self.error = i18n::t().capture_fit_failed.into();
+            return;
+        };
+        self.apply_fit_rows(first, last);
+    }
+
+    fn apply_fit_rows(&mut self, first: SourcePx, last: SourcePx) {
+        let Some(window) = self.window.clone() else {
+            return;
+        };
+        let Some((_, scale)) = self.selected_scale() else {
+            self.error = i18n::t().capture_no_instrument.into();
+            return;
+        };
+        let tracks = scale.tracks().len();
+        let width_mm = scale.width().0;
+        if tracks < 2 || !(width_mm.is_finite() && width_mm > 0.0) {
+            self.error = i18n::t().capture_fit_failed.into();
+            return;
+        }
+        let Ok(last_track) = u16::try_from(tracks - 1) else {
+            return;
+        };
+        let first_frac = scale.track_axis(TrackIndex(0)).0 / width_mm;
+        let last_frac = scale.track_axis(TrackIndex(last_track)).0 / width_mm;
+        let Some((origin, travel, width)) = fit_handles_to_rows(
+            window.origin(),
+            window.travel(),
+            window.width(),
+            first,
+            last,
+            first_frac,
+            last_frac,
+        ) else {
+            self.error = i18n::t().capture_fit_failed.into();
+            return;
+        };
+        if self
+            .window
+            .as_mut()
+            .is_some_and(|window| window.set_handles(origin, travel, width).is_ok())
+        {
+            self.error.clear();
+            self.status = i18n::t().capture_fitted.into();
+            self.preview_one();
+            self.settle = Some(Instant::now() + Duration::from_millis(150));
+        } else {
+            self.error = i18n::t().capture_fit_failed.into();
+        }
+    }
+
+    fn hole_rows(&self) -> Option<(SourcePx, SourcePx)> {
+        let window = self.window.as_ref()?;
+        let source = self.source.as_ref()?;
+        let (frame_w, frame_h) = self.frame_size?;
+        hole_rows_in(window, source, frame_w, frame_h)
     }
 
     fn join_view(&mut self, ui: &mut egui::Ui) {
@@ -965,6 +1178,7 @@ impl CaptureApp {
                         }
                     });
             }
+            self.grid_tools(ui);
             let can_edit = self.window.is_some() && !self.writing;
             let old_step = self
                 .window
@@ -1277,6 +1491,9 @@ impl CaptureApp {
         self.join_later_tex = None;
         self.join_dirty = false;
         self.join_focus = false;
+        self.grid_focus = false;
+        self.fitting_holes = false;
+        self.fit_hole = None;
         self.advance_spread = None;
         self.error.clear();
         self.status.clear();
@@ -2710,6 +2927,138 @@ fn pair_starts(usable: u32, index: u32) -> Vec<u32> {
     starts
 }
 
+fn luma_source(source: &BookTile, frame_w: u32, frame_h: u32, x: f64, y: f64) -> Option<f64> {
+    if frame_w == 0 || frame_h == 0 {
+        return None;
+    }
+    let sx = (x * f64::from(source.width) / f64::from(frame_w)).floor() as i32;
+    let sy = (y * f64::from(source.height) / f64::from(frame_h)).floor() as i32;
+    if sx < 0 || sy < 0 || sx >= source.width as i32 || sy >= source.height as i32 {
+        return None;
+    }
+    let i = (sy as usize * source.width as usize + sx as usize) * 4;
+    if source.rgba.len() < i + 3 {
+        return None;
+    }
+    Some(
+        0.299 * f64::from(source.rgba[i])
+            + 0.587 * f64::from(source.rgba[i + 1])
+            + 0.114 * f64::from(source.rgba[i + 2]),
+    )
+}
+
+/// First and last rows inside the capture window that look like holes, not wood.
+fn hole_rows_in(
+    window: &CaptureWindow,
+    source: &BookTile,
+    frame_w: u32,
+    frame_h: u32,
+) -> Option<(SourcePx, SourcePx)> {
+    if frame_w == 0 || frame_h == 0 || source.width == 0 || source.height == 0 {
+        return None;
+    }
+    let corners = window.rectangle();
+    let along = (corners[1].x - corners[0].x, corners[1].y - corners[0].y);
+    let across = (corners[3].x - corners[0].x, corners[3].y - corners[0].y);
+    let across_len = (across.0 * across.0 + across.1 * across.1).sqrt();
+    let along_len = (along.0 * along.0 + along.1 * along.1).sqrt();
+    if across_len < 8.0 || along_len < 8.0 {
+        return None;
+    }
+    let steps = across_len.round().max(8.0) as usize;
+    let samples = ((along_len / 4.0).round() as usize).clamp(24, 80);
+    let mut rows = Vec::new();
+    for step in 0..steps {
+        let v = (step as f64 + 0.5) / steps as f64;
+        let mut lumas = Vec::with_capacity(samples);
+        for sample in 0..samples {
+            let u = (sample as f64 + 0.5) / samples as f64;
+            let x = corners[0].x + along.0 * u + across.0 * v;
+            let y = corners[0].y + along.1 * u + across.1 * v;
+            if let Some(luma) = luma_source(source, frame_w, frame_h, x, y) {
+                lumas.push(luma);
+            }
+        }
+        if lumas.len() < 8 {
+            continue;
+        }
+        let mut ordered = lumas.clone();
+        ordered.sort_by(|left, right| left.total_cmp(right));
+        let median = ordered[ordered.len() / 2];
+        let dark = lumas.iter().filter(|luma| **luma < median - 35.0).count();
+        let share = dark as f64 / lumas.len() as f64;
+        if dark >= 2 && share < 0.55 {
+            rows.push(v);
+        }
+    }
+    let first = *rows.first()?;
+    let last = *rows.last()?;
+    if last - first < 0.08 {
+        return None;
+    }
+    Some((
+        SourcePx {
+            x: corners[0].x + across.0 * first,
+            y: corners[0].y + across.1 * first,
+        },
+        SourcePx {
+            x: corners[0].x + across.0 * last,
+            y: corners[0].y + across.1 * last,
+        },
+    ))
+}
+
+/// Moves origin and width so two hole rows land on the first and last tracks.
+fn fit_handles_to_rows(
+    origin: SourcePx,
+    travel: SourcePx,
+    width: SourcePx,
+    first: SourcePx,
+    last: SourcePx,
+    first_frac: f64,
+    last_frac: f64,
+) -> Option<(SourcePx, SourcePx, SourcePx)> {
+    if !(first_frac.is_finite() && last_frac.is_finite() && last_frac - first_frac > 0.05) {
+        return None;
+    }
+    let across = (width.x - origin.x, width.y - origin.y);
+    let len = (across.0 * across.0 + across.1 * across.1).sqrt();
+    if len < 4.0 {
+        return None;
+    }
+    let unit = (across.0 / len, across.1 / len);
+    let mut s0 = (first.x - origin.x) * unit.0 + (first.y - origin.y) * unit.1;
+    let mut s1 = (last.x - origin.x) * unit.0 + (last.y - origin.y) * unit.1;
+    if s0 > s1 {
+        std::mem::swap(&mut s0, &mut s1);
+    }
+    if s1 - s0 < 4.0 {
+        return None;
+    }
+    let new_len = (s1 - s0) / (last_frac - first_frac);
+    if !(new_len.is_finite() && new_len >= 4.0) {
+        return None;
+    }
+    let shift = s0 - first_frac * new_len;
+    let delta = SourcePx {
+        x: unit.0 * shift,
+        y: unit.1 * shift,
+    };
+    let origin = SourcePx {
+        x: origin.x + delta.x,
+        y: origin.y + delta.y,
+    };
+    let travel = SourcePx {
+        x: travel.x + delta.x,
+        y: travel.y + delta.y,
+    };
+    let width = SourcePx {
+        x: origin.x + unit.0 * new_len,
+        y: origin.y + unit.1 * new_len,
+    };
+    Some((origin, travel, width))
+}
+
 /// Texture coordinates of the shared band: earlier's trailing edge over later's leading edge.
 fn shared_band(
     earlier_w: f32,
@@ -2987,7 +3336,12 @@ impl Drop for CaptureApp {
 
 #[cfg(test)]
 mod tests {
-    use super::{default_window, overlap_after_step, pair_starts, shared_band, AdvanceFit};
+    use super::{
+        default_window, fit_handles_to_rows, hole_rows_in, overlap_after_step, pair_starts,
+        shared_band, AdvanceFit,
+    };
+    use aprint_formats::BookTile;
+    use aprint_kernel::{CaptureWindow, SourcePx, DEFAULT_FRAME_STEP, DEFAULT_OVERLAP_PX};
 
     #[test]
     fn a_full_strip_is_every_kept_frame() {
@@ -3034,6 +3388,62 @@ mod tests {
     #[test]
     fn a_gap_has_no_shared_band() {
         assert!(shared_band(80.0, 80.0, 80.0).is_none());
+    }
+
+    #[test]
+    fn two_hole_rows_place_the_first_and_last_tracks() {
+        let origin = SourcePx { x: 0.0, y: 0.0 };
+        let travel = SourcePx { x: 80.0, y: 0.0 };
+        let width = SourcePx { x: 0.0, y: 100.0 };
+        let (origin, travel, width) = fit_handles_to_rows(
+            origin,
+            travel,
+            width,
+            SourcePx { x: 10.0, y: 20.0 },
+            SourcePx { x: 12.0, y: 80.0 },
+            0.1,
+            0.9,
+        )
+        .expect("fit");
+        assert!((origin.y - 12.5).abs() < 1e-6, "{}", origin.y);
+        assert!((width.y - 87.5).abs() < 1e-6, "{}", width.y);
+        assert!((travel.y - 12.5).abs() < 1e-6);
+        assert!((travel.x - 80.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn hole_rows_find_the_first_and_last_dark_bands() {
+        let width = 80u32;
+        let height = 100u32;
+        let mut rgba = vec![230u8; (width * height * 4) as usize];
+        for y in 0..height {
+            for x in 0..width {
+                let i = ((y * width + x) * 4) as usize;
+                rgba[i + 3] = 255;
+                let hole_row = (18..24).contains(&y) || (70..76).contains(&y);
+                if hole_row && x % 12 < 6 {
+                    rgba[i] = 30;
+                    rgba[i + 1] = 30;
+                    rgba[i + 2] = 30;
+                }
+            }
+        }
+        let tile = BookTile {
+            width,
+            height,
+            rgba,
+        };
+        let window = CaptureWindow::try_new(
+            SourcePx { x: 0.0, y: 0.0 },
+            SourcePx { x: 80.0, y: 0.0 },
+            SourcePx { x: 0.0, y: 100.0 },
+            DEFAULT_OVERLAP_PX,
+            DEFAULT_FRAME_STEP,
+        )
+        .expect("window");
+        let (first, last) = hole_rows_in(&window, &tile, width, height).expect("rows");
+        assert!((first.y - 21.0).abs() < 4.0, "{}", first.y);
+        assert!((last.y - 73.0).abs() < 4.0, "{}", last.y);
     }
 
     #[test]
