@@ -83,7 +83,7 @@ To build and serve the page from this directory:
 ./launch-web-studio.sh
 ```
 
-Languages and preferences are in this build. The command-line tool `aprint` (check, play, export) stays a native program.
+Languages and preferences are in this build. With no saved language, the page follows the browser locale among English, French, Dutch, and German. The command-line tool `aprint` (check, play, export) stays a native program.
 
 ## Compared with the original studio
 

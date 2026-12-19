@@ -34,6 +34,29 @@
 <body>
   <canvas id="studio" tabindex="0"></canvas>
   <pre id="boot">Loading APrint Studio. This page needs a browser with WebGPU.</pre>
+  <script>
+    (function () {
+      var copy = {
+        en: "Loading APrint Studio. This page needs a browser with WebGPU.",
+        fr: "Chargement d'APrint Studio. Cette page demande un navigateur avec WebGPU.",
+        nl: "APrint Studio wordt geladen. Deze pagina heeft een browser met WebGPU nodig.",
+        de: "APrint Studio wird geladen. Diese Seite braucht einen Browser mit WebGPU."
+      };
+      var tags = navigator.languages && navigator.languages.length
+        ? navigator.languages
+        : [navigator.language || "en"];
+      var lang = "en";
+      for (var i = 0; i < tags.length; i++) {
+        var primary = String(tags[i] || "").split(/[-_]/)[0].toLowerCase();
+        if (copy[primary]) {
+          lang = primary;
+          break;
+        }
+      }
+      document.documentElement.lang = lang;
+      document.getElementById("boot").textContent = copy[lang];
+    })();
+  </script>
   <script type="module">
     import init, { WebHandle } from "./pkg/aprint_studio.js";
     import { dumpBrowserCapabilities } from "./capabilities.js";

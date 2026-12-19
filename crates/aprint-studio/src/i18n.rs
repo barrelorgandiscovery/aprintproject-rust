@@ -67,6 +67,20 @@ impl Language {
         }
     }
 
+    /// Language of a BCP 47 tag such as `fr-FR` or `nl`. The region is ignored.
+    pub fn from_locale(tag: &str) -> Option<Self> {
+        let primary = tag.split(['-', '_']).next().unwrap_or(tag);
+        if primary.is_empty() {
+            return None;
+        }
+        Self::from_code_str(&primary.to_ascii_lowercase())
+    }
+
+    /// First tag in `tags` that names English, French, Dutch, or German.
+    pub fn from_locales<'a>(tags: impl IntoIterator<Item = &'a str>) -> Option<Self> {
+        tags.into_iter().find_map(Self::from_locale)
+    }
+
     /// In-memory code for [`LANGUAGE`]. A number other than 1, 2, or 3 is English.
     fn from_code(code: u8) -> Self {
         match code {
@@ -1046,6 +1060,22 @@ mod tests {
         }
         assert_eq!(Language::from_code_str("EN"), None);
         assert_eq!(Language::from_code_str("es"), None);
+    }
+
+    #[test]
+    fn locale_tags_pick_the_studio_language() {
+        assert_eq!(Language::from_locale("fr-FR"), Some(Language::French));
+        assert_eq!(Language::from_locale("FR-be"), Some(Language::French));
+        assert_eq!(Language::from_locale("nl_NL"), Some(Language::Dutch));
+        assert_eq!(Language::from_locale("de-AT"), Some(Language::German));
+        assert_eq!(Language::from_locale("en-GB"), Some(Language::English));
+        assert_eq!(Language::from_locale("es-ES"), None);
+        assert_eq!(Language::from_locale(""), None);
+        assert_eq!(
+            Language::from_locales(["es-ES", "fr-BE", "en"]),
+            Some(Language::French)
+        );
+        assert_eq!(Language::from_locales(["es", "it"]), None);
     }
 
     #[test]

@@ -204,8 +204,39 @@ pub fn persist_language(language: Language) {
 fn read_language(doc: &Map<String, Value>) -> Language {
     match doc.get(KEY_LANGUAGE) {
         Some(Value::String(code)) => Language::from_code_str(code).unwrap_or(Language::English),
-        _ => Language::English,
+        _ => default_language(),
     }
+}
+
+/// Desktop, with no saved language: English. Browser, with no saved language:
+/// the first of `navigator.languages` that the studio speaks, otherwise English.
+fn default_language() -> Language {
+    #[cfg(target_arch = "wasm32")]
+    {
+        browser_language().unwrap_or(Language::English)
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        Language::English
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn browser_language() -> Option<Language> {
+    let navigator = web_sys::window()?.navigator();
+    let mut tags = Vec::new();
+    let list = navigator.languages();
+    for index in 0..list.length() {
+        if let Some(tag) = list.get(index).as_string() {
+            tags.push(tag);
+        }
+    }
+    if tags.is_empty() {
+        if let Some(tag) = navigator.language() {
+            tags.push(tag);
+        }
+    }
+    Language::from_locales(tags.iter().map(String::as_str))
 }
 
 fn read_flag(doc: &Map<String, Value>, key: &str) -> bool {
