@@ -2,7 +2,7 @@
 
 ## Moving to the next studio
 
-The studio in use today is [APrint Studio](https://github.com/barrelorgandiscovery/aprintproject) **2022.12.1384**, the Java application. This repository is the next version of that program. A `.book` file and an `.instrumentbundle` open here as they do there. The steps below are the move, when you choose to make it.
+The studio in use today is [APrint Studio](https://github.com/barrelorgandiscovery/aprintproject) **2022.12.1384**, the Java application. This repository is the next version of that program: a new generation, tested and built with AI. A `.book` file and an `.instrumentbundle` open here as they do there. The steps below are the move, when you choose to make it.
 
 Punching, the online instrument warehouse, and search across the library are still ahead. Keep the Java studio until a book you care about opens, plays, and saves in this one.
 
