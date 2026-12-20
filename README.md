@@ -4,6 +4,8 @@ See a barrel-organ book the way the instrument reads it: holes on the carton, a 
 
 This Pierre Louis version is a new generation of APrint Studio. Features are implemented and tested with AI.
 
+Open a `.book` from your own collection. Music pieces are not published in this repository.
+
 **Try it in the browser, with nothing to install:** [https://barrelorgandiscovery.github.io/aprintproject-rust/studio/](https://barrelorgandiscovery.github.io/aprintproject-rust/studio/)
 
 ![A 52 Limonaire book: the carton of holes above, the staff score of those same holes below, and the red playhead through both.](docs/images/score.png)
@@ -66,14 +68,16 @@ The book stays the file the organ plays. The score is how a musician reads that 
 
 Paste this when you publish the repository, a release, or a film of the studio.
 
-**Title.** APrint Studio — carton, score, and the sound of the organ
+**Title.** APrint Studio — carton, score, and the organ’s own sound
 
-**One line.** A new generation of APrint Studio, tested and built with AI. Open a barrel-organ book, see the holes and the staff, hear the Limonaire, in the browser.
+**One line.** A new generation of APrint Studio, tested and built with AI. The studio shows the carton, the staff score, and the red playhead.
 
 **Description.**
 
 ```
 APrint Studio is the barrel-organ workshop: carton, staff score, and the instrument’s own samples. This Pierre Louis version is a new generation, tested and built with AI.
+
+Open a book. The software shows the carton the organ reads, the staff of those same holes, and the Limonaire samples.
 
 A synthesizer plays notes. A sequencer stores MIDI. This studio keeps the book the organ reads — paper speed, pipe stops, register holes — and draws those holes as a score under the carton.
 
@@ -88,9 +92,9 @@ Open a book. Press Play. The red line is the moment the organ is reading. Import
 Barrel organ · street organ · orgue de Barbarie · draaiorgel · Drehorgel · book music
 ```
 
-**Suggested chapters for a screen film.** 0:00 Try it in the browser. 0:12 Carton and red line. 0:28 Staff score under the book. 0:45 Hear the organ samples. 1:05 MIDI in, holes out. 1:25 Export the movie.
+**Suggested chapters for a screen film of the studio.** 0:00 Open a book. 0:12 Carton and red line. 0:28 Staff score under the book. 0:45 Hear the 52 Limonaire. 1:05 The arrangement as holes. 1:25 Export the movie of that same book.
 
-**GitHub About.** A new generation of APrint Studio, tested and built with AI. See a barrel-organ book as carton and score, hear the organ, arrange the holes. Try it in the browser.
+**GitHub About.** A new generation of APrint Studio, tested and built with AI. Carton, staff score, and the organ’s own samples.
 
 **GitHub topics.** `barrel-organ` `street-organ` `book-music` `mechanical-organ` `midi` `rust` `webassembly` `soundfont`
 
@@ -100,7 +104,7 @@ Barrel organ · street organ · orgue de Barbarie · draaiorgel · Drehorgel · 
 
 ![Bokito on the same 52 Limonaire scale. The reading line sits in the phrase, through chant, accompaniment, bass, and drums.](docs/images/bokito.png)
 
-These are 52-note books. Play is at 0:03, on the red line: that is the moment the instrument is reading. Chant, accompaniment, bass, and drums are the colored bands. The side of the window names the scale and what hearing uses, the 52 Limonaire Fournier bank, which is the synthesizer for that organ.
+A 52-note book on the Limonaire scale. *Bokito* is on the same scale. Play is at 0:03, on the red line: that is the moment the instrument is reading. Chant, accompaniment, bass, and drums are the colored bands. The side of the window names the scale and what hearing uses, the 52 Limonaire Fournier bank, which is the synthesizer for that organ.
 
 A book is a `.book` XML file (namespaces 2010, 2012, 2014, and 2016). A scale is a `.gamme` file, kept with the instrument’s picture and SoundFont in an `.instrumentbundle`. What the browser can do, and what stays on the desktop, is in [specs/online.md](specs/online.md). The steps for leaving the Java studio are in the [changelog](CHANGELOG.md).
 
@@ -236,7 +240,7 @@ cargo run --release -p aprint-studio -- --repository data/repository --language 
 A path on the command line opens that file. A file manager can pass it on double-click. A `.book` opens in the studio. An `.instrumentbundle` opens in the instrument editor.
 
 ```bash
-cargo run --release -p aprint-studio -- --repository data/repository tunes/plain.book
+cargo run --release -p aprint-studio -- --repository data/repository piece.book
 ```
 
 The command-line tool is `aprint`. A release archive names that program `aprint`. From this directory the same arguments follow `cargo run --release -p aprint-cli --`. `aprint help export-movie` lists every movie flag.
@@ -252,14 +256,14 @@ The command-line tool is `aprint`. A release archive names that program `aprint`
 `export-movie` writes a film of the book scrolling while it plays, at 25 frames per second, from the start through the book length plus 3 seconds. A `.mp4` is AV1 video and Opus audio. A `.mov` is JPEG frames and 16-bit PCM. The soundtrack is the same as the WAV export. Silence fills the picture when the sound is shorter, and the last frame holds when the sound is longer. The picture defaults to 600 by 400 pixels. `--width` and `--height` set the size, from 16 to 4096 pixels. An MP4 needs an even width and height. Holes and the playhead are always drawn. The time ruler, track lines, and markers start on. `--no-ruler`, `--no-track-lines`, and `--no-markers` leave those out. `--pipe-stops`, `--barlines`, `--tempo`, `--registration`, and `--errors` draw those layers.
 
 ```bash
-cargo run --release -p aprint-cli -- check tune.book
-cargo run --release -p aprint-cli -- export-midi tune.book tune.mid
-cargo run --release -p aprint-cli -- export-wav tune.book tune.wav --sf2 instrument.sf2
-cargo run --release -p aprint-cli -- export-ogg tune.book tune.ogg --sf2 instrument.sf2
-cargo run --release -p aprint-cli -- export-movie tune.book tune.mp4 --sf2 instrument.sf2
-cargo run --release -p aprint-cli -- export-movie tune.book tune.mov --width 1280 --height 720 --pipe-stops --no-ruler
-cargo run --release -p aprint-cli -- export-pdf tune.book tune.pdf
-cargo run --release -p aprint-cli -- export-pdf tune.book tune.pdf --paper a3 --landscape
+cargo run --release -p aprint-cli -- check piece.book
+cargo run --release -p aprint-cli -- export-midi piece.book piece.mid
+cargo run --release -p aprint-cli -- export-wav piece.book piece.wav --sf2 instrument.sf2
+cargo run --release -p aprint-cli -- export-ogg piece.book piece.ogg --sf2 instrument.sf2
+cargo run --release -p aprint-cli -- export-movie piece.book piece.mp4 --sf2 instrument.sf2
+cargo run --release -p aprint-cli -- export-movie piece.book piece.mov --width 1280 --height 720 --pipe-stops --no-ruler
+cargo run --release -p aprint-cli -- export-pdf piece.book piece.pdf
+cargo run --release -p aprint-cli -- export-pdf piece.book piece.pdf --paper a3 --landscape
 cargo run --release -p aprint-cli -- export-scale-pdf crates/aprint-repository/assets/demo.gamme demo.pdf
 ```
 

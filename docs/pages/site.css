@@ -77,7 +77,8 @@ nav.pages a:hover { text-decoration: underline; }
 figure {
   margin: 0 0 1.25rem;
 }
-figure img {
+figure img,
+figure video {
   display: block;
   width: 100%;
   height: auto;
