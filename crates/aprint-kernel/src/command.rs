@@ -4,8 +4,8 @@ use std::collections::HashSet;
 
 use crate::book::{intersects, Book, BookError, Hole, HoleId};
 use crate::midi::MidiCode;
-use crate::scale::TrackDef;
-use crate::units::{TimeUs, TrackIndex};
+use crate::scale::{Constraint, TrackDef};
+use crate::units::{Mm, TimeUs, TrackIndex};
 
 /// A reversible change to the holes of a book.
 ///
@@ -426,6 +426,245 @@ fn union_span(track: TrackIndex, holes: impl Iterator<Item = Hole>) -> Hole {
         TimeUs(start),
         TimeUs(end.saturating_sub(start).max(0)),
     )
+}
+
+/// Default pick length when the scale stores no minimum hole, in millimetres.
+pub const DEFAULT_PICK_MM: f64 = 5.0;
+/// Default ligature join gap when the scale stores no minimum gap, in millimetres.
+pub const DEFAULT_LIGATURE_MM: f64 = 3.0;
+
+/// Why an arranging command was refused.
+#[derive(Debug, Clone, PartialEq, thiserror::Error)]
+pub enum ArrangeError {
+    /// Pick length is below the scale minimum hole.
+    #[error("pick length {pick_mm} mm is shorter than the scale minimum {min_mm} mm")]
+    PickTooShort { pick_mm: f64, min_mm: f64 },
+    /// The book edit failed.
+    #[error(transparent)]
+    Book(#[from] BookError),
+}
+
+/// Result of an octave doubling.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OctaveResult {
+    /// Edit that adds the new holes. Empty when nothing could be added.
+    pub edit: Edit,
+    /// Source holes whose octave pitch has no track on the same group.
+    pub missing: Vec<HoleId>,
+}
+
+/// Add a hole one octave above (`semitones` 12) or below (`semitones` -12)
+/// each selected note hole, on the same pipe-stop group.
+///
+/// Mutates `book` and returns the edit that was applied. Register and
+/// percussion holes are skipped. A destination that already overlaps is skipped.
+pub fn add_octaves(
+    book: &mut Book,
+    ids: &[HoleId],
+    semitones: i32,
+) -> Result<OctaveResult, BookError> {
+    let mut additions = Vec::new();
+    let mut missing = Vec::new();
+    for id in ids {
+        let Some(hole) = book.hole(*id).copied() else {
+            continue;
+        };
+        let Some(TrackDef::Note {
+            midi,
+            pipe_stop_group,
+        }) = book.scale().tracks().get(hole.track.0 as usize)
+        else {
+            continue;
+        };
+        let Some(target) = midi_shift(*midi, semitones) else {
+            missing.push(*id);
+            continue;
+        };
+        let Some(dest) = octave_track(book.scale().tracks(), target, pipe_stop_group.as_deref())
+        else {
+            missing.push(*id);
+            continue;
+        };
+        if !book
+            .holes_intersecting(dest, hole.start, hole.length)
+            .is_empty()
+        {
+            continue;
+        }
+        if additions.iter().any(|(_, added): &(HoleId, Hole)| {
+            added.track == dest && intersects(added, hole.start, hole.length)
+        }) {
+            continue;
+        }
+        let new_id = book.allocate_hole_id();
+        additions.push((new_id, Hole::new(dest, hole.start, hole.length)));
+    }
+    let edit = Edit::AddHoles { holes: additions };
+    edit.apply(book)?;
+    Ok(OctaveResult { edit, missing })
+}
+
+/// Shorten each selected note hole to `pick_mm`, keeping the start.
+pub fn pick_notes(book: &mut Book, ids: &[HoleId], pick_mm: f64) -> Result<Edit, ArrangeError> {
+    if let Some(Constraint::MinimumHoleLength(min)) = book
+        .scale()
+        .constraints()
+        .iter()
+        .find(|constraint| matches!(constraint, Constraint::MinimumHoleLength(_)))
+    {
+        if pick_mm + f64::EPSILON < min.0 {
+            return Err(ArrangeError::PickTooShort {
+                pick_mm,
+                min_mm: min.0,
+            });
+        }
+    }
+    let pick = book.scale().mm_to_time(Mm(pick_mm));
+    let mut replacements = Vec::new();
+    for id in ids {
+        let Some(hole) = book.hole(*id).copied() else {
+            continue;
+        };
+        if !matches!(
+            book.scale().tracks().get(hole.track.0 as usize),
+            Some(TrackDef::Note { .. })
+        ) {
+            continue;
+        }
+        if hole.length.0 <= pick.0 {
+            continue;
+        }
+        replacements.push((
+            *id,
+            hole,
+            Hole::new(hole.track, hole.start, TimeUs(pick.0.max(1))),
+        ));
+    }
+    let edit = Edit::ReplaceHoles {
+        holes: replacements,
+    };
+    edit.apply(book)?;
+    Ok(edit)
+}
+
+/// Join consecutive selected note holes on each track when the gap is at most `join_mm`.
+pub fn ligature_notes(book: &mut Book, ids: &[HoleId], join_mm: f64) -> Result<Edit, BookError> {
+    let join = book.scale().mm_to_time(Mm(join_mm.max(0.0)));
+    let selected: std::collections::HashSet<HoleId> = ids.iter().copied().collect();
+    let mut replacements = Vec::new();
+    let mut removals = Vec::new();
+    let track_count = book.scale().tracks().len();
+    for index in 0..track_count {
+        let Ok(index) = u16::try_from(index) else {
+            continue;
+        };
+        if !matches!(
+            book.scale().tracks().get(index as usize),
+            Some(TrackDef::Note { .. })
+        ) {
+            continue;
+        }
+        let track = TrackIndex(index);
+        let holes: Vec<(HoleId, Hole)> = book
+            .holes_on_track(track)
+            .into_iter()
+            .filter(|(id, _)| selected.contains(id))
+            .collect();
+        let mut cluster: Vec<(HoleId, Hole)> = Vec::new();
+        for item in holes {
+            let joins = cluster.last().is_some_and(|(_, prev)| {
+                let prev_end = prev.start.0.saturating_add(prev.length.0);
+                item.1.start.0 <= prev_end.saturating_add(join.0)
+            });
+            if joins {
+                cluster.push(item);
+            } else {
+                flush_ligature(&cluster, &mut replacements, &mut removals);
+                cluster = vec![item];
+            }
+        }
+        flush_ligature(&cluster, &mut replacements, &mut removals);
+    }
+    let mut edits = Vec::new();
+    if !replacements.is_empty() {
+        edits.push(Edit::ReplaceHoles {
+            holes: replacements,
+        });
+    }
+    if !removals.is_empty() {
+        edits.push(Edit::RemoveHoles { holes: removals });
+    }
+    let edit = match edits.len() {
+        0 => Edit::RemoveHoles { holes: Vec::new() },
+        1 => edits.pop().expect("one edit"),
+        _ => Edit::Batch { edits },
+    };
+    edit.apply(book)?;
+    Ok(edit)
+}
+
+/// Pick length in millimetres: the scale minimum, otherwise [`DEFAULT_PICK_MM`].
+pub fn default_pick_mm(book: &Book) -> f64 {
+    book.scale()
+        .constraints()
+        .iter()
+        .find_map(|constraint| match constraint {
+            Constraint::MinimumHoleLength(mm) => Some(mm.0),
+            _ => None,
+        })
+        .unwrap_or(DEFAULT_PICK_MM)
+}
+
+/// Join gap in millimetres: the scale minimum, otherwise [`DEFAULT_LIGATURE_MM`].
+pub fn default_ligature_mm(book: &Book) -> f64 {
+    book.scale()
+        .constraints()
+        .iter()
+        .find_map(|constraint| match constraint {
+            Constraint::MinimumInterHoleLength(mm) => Some(mm.0),
+            _ => None,
+        })
+        .unwrap_or(DEFAULT_LIGATURE_MM)
+}
+
+fn midi_shift(midi: MidiCode, semitones: i32) -> Option<MidiCode> {
+    let next = i32::from(midi).saturating_add(semitones);
+    u8::try_from(next).ok()
+}
+
+fn octave_track(tracks: &[TrackDef], midi: MidiCode, group: Option<&str>) -> Option<TrackIndex> {
+    tracks.iter().enumerate().find_map(|(index, track)| {
+        let TrackDef::Note {
+            midi: found,
+            pipe_stop_group,
+        } = track
+        else {
+            return None;
+        };
+        if *found != midi {
+            return None;
+        }
+        if pipe_stop_group.as_deref() != group {
+            return None;
+        }
+        u16::try_from(index).ok().map(TrackIndex)
+    })
+}
+
+fn flush_ligature(
+    cluster: &[(HoleId, Hole)],
+    replacements: &mut Vec<(HoleId, Hole, Hole)>,
+    removals: &mut Vec<(HoleId, Hole)>,
+) {
+    if cluster.len() < 2 {
+        return;
+    }
+    let (keep_id, keep_hole) = cluster[0];
+    let union = union_of(cluster);
+    if union != keep_hole {
+        replacements.push((keep_id, keep_hole, union));
+    }
+    removals.extend(cluster.iter().skip(1).copied());
 }
 
 fn split_hole(hole: Hole, cut_start: i64, cut_end: i64) -> (Option<Hole>, Option<Hole>) {

@@ -175,6 +175,11 @@ Phosphor Regular, TrueType, MIT (`crates/aprint-studio/assets/icons/Phosphor.ttf
 | Hole checks tab | `HOLE_CHECKS` | seal-check | U+E606 |
 | Pipe stops tab | `PIPE_STOPS` | faders | U+E2A0 |
 | Tracks tab | `TRACKS` | rows | U+E5A2 |
+| Score under the carton | `SCORE` | music-note | U+E33C |
+| Octave up | `OCTAVE_UP` | arrow-up | U+E08E |
+| Octave down | `OCTAVE_DOWN` | arrow-down | U+E03E |
+| Pick notes | `PICK` | scissors | U+EAE0 |
+| Ligature | `LIGATURE` | link | U+E2E2 |
 
 `DRUMS` is four pads. Phosphor Regular has no drum. The tab word is "Drums".
 

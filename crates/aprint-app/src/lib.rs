@@ -20,6 +20,15 @@ pub fn load_extensions(host: &mut aprint_host::Host) {
     let _ = host;
 }
 
+/// Starts the MCP listener. The studio drains the matching inbox on the UI thread.
+#[cfg(feature = "mcp")]
+pub fn start_mcp(
+    client: aprint_host::AgentClient,
+    port: u16,
+) -> Result<aprint_mcp::McpServer, String> {
+    aprint_mcp::McpServer::start_http(std::sync::Arc::new(client), port).map_err(|err| err.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::load_extensions;

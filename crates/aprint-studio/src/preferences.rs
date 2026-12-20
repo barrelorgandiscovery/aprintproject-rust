@@ -30,12 +30,14 @@ const KEY_COMMAND_LABELS: &str = "command_labels";
 const KEY_TOOL_LABELS: &str = "tool_labels";
 const KEY_REFERENCE_EDGE: &str = "reference_edge";
 const KEY_TOOLBAR_EXPORTS: &str = "toolbar_exports";
+const KEY_SCORE_SHOWN: &str = "score_shown";
+const KEY_SCORE_HEIGHT: &str = "score_height";
 
 #[cfg(target_arch = "wasm32")]
 const WEB_KEY: &str = "aprint-studio.preferences";
 
 /// Known settings. Unknown keys stay in the document and are not fields here.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Preferences {
     pub language: Language,
     pub command_labels: bool,
@@ -44,6 +46,10 @@ pub struct Preferences {
     pub reference_edge: bool,
     /// Draw Export Ogg, Export movie, and Export PDF on the book toolbar. Missing means shown.
     pub toolbar_exports: bool,
+    /// Draw the piano-roll score under the carton. Missing means shown.
+    pub score_shown: bool,
+    /// Height of the score strip, in points. Missing means [`crate::score_view::DEFAULT_HEIGHT`].
+    pub score_height: f32,
 }
 
 impl Default for Preferences {
@@ -54,6 +60,8 @@ impl Default for Preferences {
             tool_labels: true,
             reference_edge: true,
             toolbar_exports: true,
+            score_shown: true,
+            score_height: crate::score_view::DEFAULT_HEIGHT,
         }
     }
 }
@@ -66,6 +74,8 @@ impl Preferences {
             tool_labels: read_flag(doc, KEY_TOOL_LABELS),
             reference_edge: read_flag(doc, KEY_REFERENCE_EDGE),
             toolbar_exports: read_flag(doc, KEY_TOOLBAR_EXPORTS),
+            score_shown: read_flag(doc, KEY_SCORE_SHOWN),
+            score_height: read_score_height(doc),
         }
     }
 }
@@ -98,6 +108,16 @@ impl Edit<'_> {
     pub fn set_toolbar_exports(&mut self, show: bool) {
         self.doc
             .insert(KEY_TOOLBAR_EXPORTS.into(), Value::Bool(show));
+    }
+
+    pub fn set_score_shown(&mut self, show: bool) {
+        self.doc.insert(KEY_SCORE_SHOWN.into(), Value::Bool(show));
+    }
+
+    pub fn set_score_height(&mut self, height: f32) {
+        let height = height.clamp(crate::score_view::MIN_HEIGHT, 480.0);
+        self.doc
+            .insert(KEY_SCORE_HEIGHT.into(), Value::from(f64::from(height)));
     }
 }
 
@@ -243,6 +263,18 @@ fn read_flag(doc: &Map<String, Value>, key: &str) -> bool {
     match doc.get(key) {
         Some(Value::Bool(value)) => *value,
         _ => true,
+    }
+}
+
+fn read_score_height(doc: &Map<String, Value>) -> f32 {
+    match doc.get(KEY_SCORE_HEIGHT) {
+        Some(Value::Number(number)) => number
+            .as_f64()
+            .map(|value| value as f32)
+            .filter(|value| value.is_finite())
+            .unwrap_or(crate::score_view::DEFAULT_HEIGHT)
+            .clamp(crate::score_view::MIN_HEIGHT, 480.0),
+        _ => crate::score_view::DEFAULT_HEIGHT,
     }
 }
 
@@ -393,12 +425,52 @@ mod tests {
         assert!(read_flag(&doc, KEY_TOOL_LABELS));
         assert!(read_flag(&doc, KEY_REFERENCE_EDGE));
         assert!(read_flag(&doc, KEY_TOOLBAR_EXPORTS));
+        assert!(read_flag(&doc, KEY_SCORE_SHOWN));
+        assert_eq!(read_score_height(&doc), crate::score_view::DEFAULT_HEIGHT);
         assert!(!doc.contains_key(KEY_LANGUAGE));
         assert!(!doc.contains_key(KEY_COMMAND_LABELS));
         assert!(!doc.contains_key(KEY_TOOL_LABELS));
         assert!(!doc.contains_key(KEY_REFERENCE_EDGE));
         assert!(!doc.contains_key(KEY_TOOLBAR_EXPORTS));
+        assert!(!doc.contains_key(KEY_SCORE_SHOWN));
+        assert!(!doc.contains_key(KEY_SCORE_HEIGHT));
         assert_eq!(doc.get("extra"), Some(&json!(1)));
+    }
+
+    #[test]
+    fn score_starts_shown_and_a_setter_keeps_the_rest() {
+        let absent = object(json!({"future": {"a": 1}}));
+        assert!(Preferences::from_doc(&absent).score_shown);
+        assert_eq!(
+            Preferences::from_doc(&absent).score_height,
+            crate::score_view::DEFAULT_HEIGHT
+        );
+        assert!(!absent.contains_key(KEY_SCORE_SHOWN));
+        assert!(!absent.contains_key(KEY_SCORE_HEIGHT));
+
+        let mut wrong = object(json!({
+            "score_shown": "yes",
+            "score_height": "tall",
+            "future": {"a": 1}
+        }));
+        assert!(Preferences::from_doc(&wrong).score_shown);
+        assert_eq!(
+            Preferences::from_doc(&wrong).score_height,
+            crate::score_view::DEFAULT_HEIGHT
+        );
+        Edit { doc: &mut wrong }.set_score_shown(false);
+        Edit { doc: &mut wrong }.set_score_height(140.0);
+        assert_eq!(wrong.get(KEY_SCORE_SHOWN), Some(&json!(false)));
+        assert_eq!(wrong.get("future"), Some(&json!({"a": 1})));
+
+        let mut newer = object(json!({"schema": 4, "future": {"a": 1}}));
+        assert!(!migrate(&mut newer));
+        Edit { doc: &mut newer }.set_score_shown(false);
+        Edit { doc: &mut newer }.set_score_height(160.0);
+        let saved: Value = serde_json::from_str(&encode(&newer)).expect("json");
+        assert_eq!(saved[KEY_SCHEMA], json!(4));
+        assert_eq!(saved["future"], json!({"a": 1}));
+        assert_eq!(saved[KEY_SCORE_SHOWN], json!(false));
     }
 
     #[test]

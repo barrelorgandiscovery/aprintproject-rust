@@ -1,6 +1,8 @@
 
 
 cargo run --bin aprint-studio --release -- --repository data/repository/
+cargo run --bin aprint-studio --release -- --mcp --repository data/repository --language fr
+
 
 
 cargo run --release -p aprint-model-editor -- --repository data/repository

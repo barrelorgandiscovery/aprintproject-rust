@@ -3,6 +3,10 @@
 //! Desktop tools open as their own OS windows. The browser keeps those tools
 //! as floating windows inside this canvas.
 
+#[cfg(not(target_arch = "wasm32"))]
+#[path = "agent_desk.rs"]
+mod agent_desk;
+
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 #[cfg(not(target_arch = "wasm32"))]
@@ -14,8 +18,9 @@ use web_time::Instant;
 
 use aprint_host::Host;
 use aprint_kernel::{
-    add_merged, check, cut_span, merge_overlaps, replace_all_holes, scale_hole_times,
-    shift_holes_from, transpose_semitones, Book, Edit, Hole, HoleId, Issue, IssueKind, Mm, Scale,
+    add_merged, add_octaves, check, cut_span, default_ligature_mm, default_pick_mm, ligature_notes,
+    merge_overlaps, pick_notes, replace_all_holes, scale_hole_times, shift_holes_from,
+    transpose_semitones, ArrangeError, Book, Edit, Hole, HoleId, Issue, IssueKind, Mm, Scale,
     TimeUs, TrackDef, TrackIndex,
 };
 use aprint_playback::{notes_at, soundbank, AudioPlayer, PresetMap, WavZone};
@@ -201,7 +206,12 @@ impl DocumentView {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-pub fn run(host: Host, repository: Option<PathBuf>, book: Option<PathBuf>) -> eframe::Result<()> {
+pub fn run(
+    host: Host,
+    repository: Option<PathBuf>,
+    book: Option<PathBuf>,
+    agent: Option<aprint_host::AgentInbox>,
+) -> eframe::Result<()> {
     // One frame queued keeps the book view responsive.
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default().with_inner_size([1280.0, 800.0]),
@@ -214,7 +224,7 @@ pub fn run(host: Host, repository: Option<PathBuf>, book: Option<PathBuf>) -> ef
         options,
         Box::new(move |cc| {
             crate::theme::install(&cc.egui_ctx);
-            Ok(Box::new(StudioApp::new(host, repository, book)))
+            Ok(Box::new(StudioApp::new(host, repository, book, agent)))
         }),
     )
 }
@@ -239,7 +249,7 @@ pub(crate) async fn start(
                 crate::theme::install(&cc.egui_ctx);
                 let mut host = Host::new();
                 aprint_app::load_extensions(&mut host);
-                let mut app = StudioApp::new(host, None, None);
+                let mut app = StudioApp::new(host, None, None, None);
                 app.begin_web_library(&cc.egui_ctx);
                 Ok(Box::new(app))
             }),
@@ -349,6 +359,23 @@ struct StudioApp {
     color_by_stop: bool,
     /// Draw the reference edge at the start of the book. Saved in preferences.
     show_reference_edge: bool,
+    /// Draw the piano-roll score under the carton. Saved in preferences.
+    show_score: bool,
+    /// Height of the score strip, in points. Saved in preferences.
+    score_height: f32,
+    /// Last carton width, used when a score command needs the visible span.
+    view_width_px: f32,
+    /// Carton paint waiting to be joined with the score paint for the HUD.
+    pending_paint: Option<(PaintLoad, Instant, egui::Rect)>,
+    brief_index: Option<usize>,
+    brief_title: String,
+    brief_author: String,
+    brief_arranger: String,
+    brief_genre: String,
+    brief_instrument: String,
+    brief_description: String,
+    /// Derived staff reading, rebuilt when the open book or its hole count changes.
+    staff_cache: Option<(usize, usize, aprint_kernel::StaffScore)>,
     import_open: bool,
     import_name: String,
     import_bytes: Option<Vec<u8>>,
@@ -408,10 +435,25 @@ struct StudioApp {
     display: DisplayMetrics,
     /// Previous frame CPU, excluding the vsync wait.
     frame_us: Option<u32>,
+    /// MCP inbox, present only when the studio was started with `--mcp`.
+    #[cfg(not(target_arch = "wasm32"))]
+    agent: Option<agent_desk::AgentSlot>,
+    /// Named control or hole the agent asked the person to look at.
+    guide: Option<String>,
+    /// Window id last focused by the agent.
+    #[cfg(not(target_arch = "wasm32"))]
+    focus_window: String,
 }
 
 impl StudioApp {
-    fn new(host: Host, repository: Option<PathBuf>, book: Option<PathBuf>) -> Self {
+    fn new(
+        host: Host,
+        repository: Option<PathBuf>,
+        book: Option<PathBuf>,
+        agent: Option<aprint_host::AgentInbox>,
+    ) -> Self {
+        #[cfg(target_arch = "wasm32")]
+        let _ = agent;
         let pending_view = if host.active_book().is_some() {
             PendingView::ShowStart
         } else {
@@ -464,6 +506,18 @@ impl StudioApp {
             color_by_pitch: false,
             color_by_stop: true,
             show_reference_edge: crate::preferences::current().reference_edge,
+            show_score: crate::preferences::current().score_shown,
+            score_height: crate::preferences::current().score_height,
+            view_width_px: 800.0,
+            pending_paint: None,
+            brief_index: None,
+            brief_title: String::new(),
+            brief_author: String::new(),
+            brief_arranger: String::new(),
+            brief_genre: String::new(),
+            brief_instrument: String::new(),
+            brief_description: String::new(),
+            staff_cache: None,
             import_open: false,
             import_name: String::new(),
             import_bytes: None,
@@ -517,6 +571,11 @@ impl StudioApp {
             files: crate::files::Port::new(),
             display: DisplayMetrics::default(),
             frame_us: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            agent: agent.map(agent_desk::AgentSlot::new),
+            guide: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            focus_window: "studio".into(),
         };
         if let Some(path) = repository {
             app.open_library(&path);
@@ -904,6 +963,17 @@ impl StudioApp {
                             }
                             ui.checkbox(&mut self.color_by_stop, text.view_color_stop);
                             ui.checkbox(&mut self.color_by_pitch, text.view_color_pitch);
+                            let mut show_score = self.show_score;
+                            if ui
+                                .checkbox(&mut show_score, text.view_score)
+                                .on_hover_text(text.view_score_hover)
+                                .changed()
+                            {
+                                self.show_score = show_score;
+                                crate::preferences::update(|edit| {
+                                    edit.set_score_shown(show_score);
+                                });
+                            }
                         });
                 },
                 |ui| {
@@ -1574,6 +1644,7 @@ impl StudioApp {
     /// Opens `book` as its own document view, keeping the view of the book that was showing.
     fn open_document(&mut self, book: aprint_kernel::Book, path: Option<PathBuf>) {
         self.remember_active_view();
+        self.staff_cache = None;
         self.host.open_book(book, path);
         self.document_views.push(DocumentView::at_start());
         self.restore_active_view();
@@ -1939,6 +2010,7 @@ impl StudioApp {
 
     fn undo(&mut self) {
         self.gesture = Gesture::None;
+        self.staff_cache = None;
         match self.host.undo() {
             Ok(()) => self.status = crate::i18n::t().undid.into(),
             Err(err) => self.status = err.to_string(),
@@ -1947,6 +2019,7 @@ impl StudioApp {
 
     fn redo(&mut self) {
         self.gesture = Gesture::None;
+        self.staff_cache = None;
         match self.host.redo() {
             Ok(()) => self.status = crate::i18n::t().redid.into(),
             Err(err) => self.status = err.to_string(),
@@ -2099,8 +2172,384 @@ impl StudioApp {
         }
     }
 
+    fn arrange_ids(&self) -> Vec<HoleId> {
+        if !self.selection.is_empty() {
+            return self.selection.iter().copied().collect();
+        }
+        let Some(book) = self.host.active_book() else {
+            return Vec::new();
+        };
+        let (t0, t1) = crate::score_view::visible_time(book.scale(), self.view, self.view_width_px);
+        crate::score_view::visible_score_ids(book, t0, t1)
+    }
+
+    fn octave(&mut self, semitones: i32) {
+        let ids = self.arrange_ids();
+        let staged = {
+            let Some(book) = self.host.active_book_mut() else {
+                self.status = crate::i18n::t().score_need_book.into();
+                return;
+            };
+            match add_octaves(book, &ids, semitones) {
+                Ok(result) => match result.edit.revert(book) {
+                    Ok(()) if edit_changes_holes(&result.edit) => {
+                        Ok((result.edit, result.missing.len()))
+                    }
+                    Ok(()) => Ok((result.edit, result.missing.len())),
+                    Err(err) => Err(err.to_string()),
+                },
+                Err(err) => Err(err.to_string()),
+            }
+        };
+        match staged {
+            Ok((edit, missing)) => {
+                if !edit_changes_holes(&edit) {
+                    self.status = crate::i18n::t().score_nothing.into();
+                    return;
+                }
+                let added = match &edit {
+                    Edit::AddHoles { holes } => holes.len(),
+                    _ => 0,
+                };
+                let text = crate::i18n::t();
+                let status = if missing > 0 {
+                    crate::i18n::fill(
+                        text.score_octave_missing,
+                        &[("n", &added.to_string()), ("missing", &missing.to_string())],
+                    )
+                } else {
+                    crate::i18n::fill(text.score_octave_done, &[("n", &added.to_string())])
+                };
+                self.apply_edit(edit, &status);
+            }
+            Err(err) => self.status = format!("Could not add octaves: {err}"),
+        }
+    }
+
+    fn pick_selection(&mut self) {
+        let ids = self.arrange_ids();
+        let staged = {
+            let Some(book) = self.host.active_book_mut() else {
+                self.status = crate::i18n::t().score_need_book.into();
+                return;
+            };
+            let pick_mm = default_pick_mm(book);
+            match pick_notes(book, &ids, pick_mm) {
+                Ok(edit) => match edit.revert(book) {
+                    Ok(()) => Ok(edit),
+                    Err(err) => Err(err.to_string()),
+                },
+                Err(ArrangeError::PickTooShort { min_mm, .. }) => {
+                    self.status = crate::i18n::fill(
+                        crate::i18n::t().score_pick_short,
+                        &[("min", &format!("{min_mm:.1}"))],
+                    );
+                    return;
+                }
+                Err(err) => Err(err.to_string()),
+            }
+        };
+        match staged {
+            Ok(edit) if edit_changes_holes(&edit) => {
+                let n = match &edit {
+                    Edit::ReplaceHoles { holes } => holes.len(),
+                    _ => 0,
+                };
+                let status =
+                    crate::i18n::fill(crate::i18n::t().score_pick_done, &[("n", &n.to_string())]);
+                self.apply_edit(edit, &status);
+            }
+            Ok(_) => self.status = crate::i18n::t().score_nothing.into(),
+            Err(err) => self.status = format!("Could not pick notes: {err}"),
+        }
+    }
+
+    fn ligature_selection(&mut self) {
+        let ids = self.arrange_ids();
+        let staged = {
+            let Some(book) = self.host.active_book_mut() else {
+                self.status = crate::i18n::t().score_need_book.into();
+                return;
+            };
+            let join_mm = default_ligature_mm(book);
+            match ligature_notes(book, &ids, join_mm) {
+                Ok(edit) => match edit.revert(book) {
+                    Ok(()) => Ok(edit),
+                    Err(err) => Err(err.to_string()),
+                },
+                Err(err) => Err(err.to_string()),
+            }
+        };
+        match staged {
+            Ok(edit) if edit_changes_holes(&edit) => {
+                let status = crate::i18n::fill(
+                    crate::i18n::t().score_ligature_done,
+                    &[("n", &ids.len().to_string())],
+                );
+                self.apply_edit(edit, &status);
+            }
+            Ok(_) => self.status = crate::i18n::t().score_nothing.into(),
+            Err(err) => self.status = format!("Could not ligature notes: {err}"),
+        }
+    }
+
+    fn score_toolbar(&mut self, ui: &mut egui::Ui) {
+        let text = crate::i18n::t();
+        let labels = crate::preferences::current();
+        let can = self.host.active_book().is_some();
+        editor_ui::toolbar(ui, "score", |bar| {
+            bar.group(|ui| {
+                ui.label(text.view_score);
+                editor_ui::hint_line(ui, text.score_hint);
+                if let Some(line) = self.selected_note_explain() {
+                    ui.label(line);
+                } else {
+                    editor_ui::hint_line(ui, text.score_select_note);
+                }
+            });
+            bar.group(|ui| {
+                if finish_command(
+                    editor_ui::enabled_command(
+                        ui,
+                        can,
+                        icons::OCTAVE_UP,
+                        command_text(labels, text.score_octave_up),
+                    ),
+                    labels,
+                    text.score_octave_up,
+                )
+                .clicked()
+                {
+                    self.octave(12);
+                }
+                if finish_command(
+                    editor_ui::enabled_command(
+                        ui,
+                        can,
+                        icons::OCTAVE_DOWN,
+                        command_text(labels, text.score_octave_down),
+                    ),
+                    labels,
+                    text.score_octave_down,
+                )
+                .clicked()
+                {
+                    self.octave(-12);
+                }
+                if finish_command(
+                    editor_ui::enabled_command(
+                        ui,
+                        can,
+                        icons::PICK,
+                        command_text(labels, text.score_pick),
+                    ),
+                    labels,
+                    text.score_pick,
+                )
+                .clicked()
+                {
+                    self.pick_selection();
+                }
+                if finish_command(
+                    editor_ui::enabled_command(
+                        ui,
+                        can,
+                        icons::LIGATURE,
+                        command_text(labels, text.score_ligature),
+                    ),
+                    labels,
+                    text.score_ligature,
+                )
+                .clicked()
+                {
+                    self.ligature_selection();
+                }
+            });
+        });
+    }
+
+    fn cached_staff(&mut self) -> Option<&aprint_kernel::StaffScore> {
+        let index = self.host.active_index()?;
+        let holes = self.host.active_book()?.hole_count();
+        let stale = self
+            .staff_cache
+            .as_ref()
+            .is_none_or(|(cached_index, cached_holes, _)| {
+                *cached_index != index || *cached_holes != holes
+            });
+        if stale {
+            let score = aprint_kernel::staff_score(self.host.active_book()?);
+            self.staff_cache = Some((index, holes, score));
+        }
+        self.staff_cache.as_ref().map(|(_, _, score)| score)
+    }
+
+    fn score_canvas(&mut self, ui: &mut egui::Ui) -> crate::score_view::ScorePaint {
+        let staff_count = self
+            .cached_staff()
+            .map(|score| score.staves.len())
+            .unwrap_or(0);
+        let content_h = crate::score_view::content_height(staff_count).max(ui.available_height());
+        let mut paint = crate::score_view::ScorePaint::default();
+        egui::ScrollArea::vertical()
+            .id_salt("score-lanes")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                paint = self.paint_score_body(ui, content_h);
+            });
+        paint
+    }
+
+    fn paint_score_body(
+        &mut self,
+        ui: &mut egui::Ui,
+        content_h: f32,
+    ) -> crate::score_view::ScorePaint {
+        let (response, painter) = ui.allocate_painter(
+            egui::vec2(ui.available_width(), content_h),
+            egui::Sense::click_and_drag(),
+        );
+        let rect = response.rect;
+        let playhead = self.shown_us();
+        let paint = {
+            let Some(book) = self.host.active_book() else {
+                return crate::score_view::ScorePaint::default();
+            };
+            let score = self
+                .staff_cache
+                .as_ref()
+                .map(|(_, _, score)| score.clone())
+                .unwrap_or_else(|| aprint_kernel::staff_score(book));
+            crate::score_view::paint_score(
+                &painter,
+                rect,
+                crate::score_view::ScoreDraw {
+                    book,
+                    score: &score,
+                    view: self.view,
+                    playhead_us: playhead,
+                    selection: &self.selection,
+                    color_by_stop: self.color_by_stop,
+                },
+            )
+        };
+        if response.hovered() {
+            let scroll = wheel_points(ui);
+            if scroll.abs() > 0.0 {
+                if let Some(pos) = response.hover_pos() {
+                    let factor = (f64::from(scroll) * 0.001).exp();
+                    zoom_about(
+                        &mut self.view,
+                        f64::from(pos.x - rect.left() - crate::score_view::GUTTER_W),
+                        0.0,
+                        factor,
+                    );
+                }
+            }
+        }
+        let middle = ui.input(|input| input.pointer.button_down(egui::PointerButton::Middle));
+        if middle && response.dragged() {
+            let dx = f64::from(response.drag_delta().x) / self.view.px_per_mm.max(1e-6);
+            self.view.origin_x_mm -= dx;
+        }
+        if self.tool == Tool::PlayAtTime && !middle {
+            if let Some(pos) = response.interact_pointer_pos() {
+                if response.dragged() || response.clicked() {
+                    if let Some(book) = self.host.active_book() {
+                        let time = crate::score_view::score_time(book, rect, self.view, pos.x);
+                        self.playhead_us = time.0.max(0);
+                    }
+                    if let Some(book) = self.host.active_book() {
+                        self.audition_holes = holes_at_time(book, TimeUs(self.playhead_us))
+                            .into_iter()
+                            .collect();
+                    }
+                }
+            }
+            if response.drag_stopped() {
+                self.audition_holes.clear();
+            }
+            return paint;
+        }
+        if response.clicked() {
+            if let Some(pos) = response.interact_pointer_pos() {
+                let hit = self.host.active_book().and_then(|book| {
+                    let score = self
+                        .staff_cache
+                        .as_ref()
+                        .map(|(_, _, score)| score)
+                        .cloned()
+                        .unwrap_or_else(|| aprint_kernel::staff_score(book));
+                    crate::score_view::hit_score(book, &score, rect, self.view, pos)
+                });
+                if let Some(id) = hit {
+                    let shift = ui.input(|input| input.modifiers.shift);
+                    if shift {
+                        if !self.selection.insert(id) {
+                            self.selection.remove(&id);
+                        }
+                    } else {
+                        self.selection.clear();
+                        self.selection.insert(id);
+                    }
+                    if let Some(start) = self
+                        .host
+                        .active_book()
+                        .and_then(|book| book.hole(id).map(|hole| hole.start.0))
+                    {
+                        self.playhead_us = start;
+                    }
+                } else if pos.x >= rect.left() + crate::score_view::GUTTER_W {
+                    if let Some(book) = self.host.active_book() {
+                        let time = crate::score_view::score_time(book, rect, self.view, pos.x);
+                        self.playhead_us = time.0.max(0);
+                    }
+                    if !ui.input(|input| input.modifiers.shift) {
+                        self.selection.clear();
+                    }
+                }
+            }
+        }
+        if response.hovered() {
+            if let Some(pos) = response.hover_pos() {
+                if let Some(book) = self.host.active_book() {
+                    let score = self
+                        .staff_cache
+                        .as_ref()
+                        .map(|(_, _, score)| score)
+                        .cloned()
+                        .unwrap_or_else(|| aprint_kernel::staff_score(book));
+                    if let Some(note) =
+                        crate::score_view::note_at(book, &score, rect, self.view, pos)
+                    {
+                        response.on_hover_text(crate::score_view::note_explain(book, &score, note));
+                    }
+                }
+            }
+        }
+        paint
+    }
+
+    fn selected_note_explain(&mut self) -> Option<String> {
+        let id = self.selection.iter().copied().next()?;
+        if self.selection.len() != 1 {
+            return None;
+        }
+        let score = self.cached_staff()?.clone();
+        let book = self.host.active_book()?;
+        if let Some(note) = score.notes.iter().find(|note| note.hole == id) {
+            return Some(crate::score_view::note_explain(book, &score, note));
+        }
+        let mark = score.marks.iter().find(|mark| mark.hole == id)?;
+        Some(crate::i18n::fill(
+            crate::i18n::t().score_register_explain,
+            &[("name", &mark.label)],
+        ))
+    }
+
     fn apply_edit(&mut self, edit: Edit, success: &str) -> bool {
         self.gesture = Gesture::None;
+        self.staff_cache = None;
         match self.host.apply(edit) {
             Ok(()) => {
                 self.status = success.to_string();
@@ -2904,7 +3353,61 @@ impl StudioApp {
         });
     }
 
-    fn book_facts_ui(&self, ui: &mut egui::Ui) {
+    fn sync_brief(&mut self) {
+        let index = self.host.active_index();
+        if self.brief_index == index {
+            return;
+        }
+        self.brief_index = index;
+        let Some(book) = self.host.active_book() else {
+            self.brief_title.clear();
+            self.brief_author.clear();
+            self.brief_arranger.clear();
+            self.brief_genre.clear();
+            self.brief_instrument.clear();
+            self.brief_description.clear();
+            return;
+        };
+        self.brief_title = book.title().to_string();
+        self.brief_author = book.meta().author.clone();
+        self.brief_arranger = book.meta().arranger.clone();
+        self.brief_genre = book.meta().genre.clone();
+        self.brief_instrument = book.meta().instrument_name.clone();
+        self.brief_description = book.meta().description.clone();
+    }
+
+    fn apply_brief(&mut self) {
+        let Some(book) = self.host.active_book_mut() else {
+            return;
+        };
+        let title = self.brief_title.trim().to_string();
+        let author = self.brief_author.trim().to_string();
+        let arranger = self.brief_arranger.trim().to_string();
+        let genre = self.brief_genre.trim().to_string();
+        let instrument = self.brief_instrument.trim().to_string();
+        let description = self.brief_description.trim().to_string();
+        let changed = book.title() != title
+            || book.meta().author != author
+            || book.meta().arranger != arranger
+            || book.meta().genre != genre
+            || book.meta().instrument_name != instrument
+            || book.meta().description != description;
+        if !changed {
+            return;
+        }
+        book.set_title(title);
+        let meta = book.meta_mut();
+        meta.author = author;
+        meta.arranger = arranger;
+        meta.genre = genre;
+        meta.instrument_name = instrument;
+        meta.description = description;
+        self.host.touch();
+        self.status = crate::i18n::t().brief_saved.into();
+    }
+
+    fn book_facts_ui(&mut self, ui: &mut egui::Ui) {
+        self.sync_brief();
         let text = crate::i18n::t();
         let Some(summary) = self.book_summary() else {
             folding_section(
@@ -2917,38 +3420,37 @@ impl StudioApp {
             return;
         };
         let hearing = self.hearing_line();
-        folding_section(
-            ui,
-            "book-facts",
-            text.this_book,
-            text.this_book_hint,
-            |ui| {
-                fact_line(ui, text.scale_section, &summary.scale);
-                fact_line(ui, text.speed, &summary.speed);
-                fact_line(ui, text.length, &summary.length);
-                fact_line(ui, text.book_holes, &summary.holes);
-                fact_line(ui, text.book_instrument, &summary.instrument);
-                fact_line(ui, text.hearing, &hearing);
-            },
-        );
+        folding_section(ui, "book-facts", text.this_book, text.brief_hint, |ui| {
+            fact_line(ui, text.scale_section, &summary.scale);
+            fact_line(ui, text.speed, &summary.speed);
+            fact_line(ui, text.length, &summary.length);
+            fact_line(ui, text.book_holes, &summary.holes);
+            fact_line(ui, text.hearing, &hearing);
+            ui.add_space(f32::from(crate::theme::SPACE_SM));
+            brief_line(ui, text.field_title, &mut self.brief_title);
+            brief_line(ui, text.field_author, &mut self.brief_author);
+            brief_line(ui, text.field_arranger, &mut self.brief_arranger);
+            brief_line(ui, text.field_genre, &mut self.brief_genre);
+            brief_line(ui, text.book_instrument, &mut self.brief_instrument);
+            ui.label(text.field_description);
+            ui.add(
+                egui::TextEdit::multiline(&mut self.brief_description)
+                    .desired_rows(4)
+                    .desired_width(ui.available_width()),
+            );
+        });
+        self.apply_brief();
     }
 
     fn book_summary(&self) -> Option<BookSummary> {
         let book = self.host.active_book()?;
         let scale = book.scale();
         let metres = scale.time_to_mm(book.length_us()).0 / 1000.0;
-        let named = book.meta().instrument_name.trim();
-        let instrument = if named.is_empty() {
-            crate::i18n::t().state_not_set.to_string()
-        } else {
-            named.to_string()
-        };
         Some(BookSummary {
             scale: scale.name().to_string(),
             speed: format!("{:.1} mm/s", scale.speed_mm_s()),
             length: format!("{metres:.2} m"),
             holes: book.hole_count().to_string(),
-            instrument,
         })
     }
 
@@ -3312,6 +3814,50 @@ impl StudioApp {
         }
     }
 
+    fn book_and_score(&mut self, ui: &mut egui::Ui) {
+        if !self.show_score || self.host.active_book().is_none() {
+            self.canvas(ui);
+            return;
+        }
+        let total = ui.available_height();
+        let toolbar_h = ui.spacing().interact_size.y + f32::from(crate::theme::SPACE_SM);
+        let splitter = 6.0;
+        let score_h = self.score_height.clamp(
+            crate::score_view::MIN_HEIGHT,
+            (total - crate::score_view::MIN_CARTON - toolbar_h - splitter)
+                .max(crate::score_view::MIN_HEIGHT),
+        );
+        let carton_h = (total - score_h - toolbar_h - splitter).max(crate::score_view::MIN_CARTON);
+        ui.allocate_ui(egui::vec2(ui.available_width(), carton_h), |ui| {
+            self.canvas(ui);
+        });
+        let split = ui.allocate_response(
+            egui::vec2(ui.available_width(), splitter),
+            egui::Sense::drag(),
+        );
+        ui.painter()
+            .rect_filled(split.rect, 0.0, crate::theme::STROKE);
+        if split.dragged() {
+            self.score_height = (self.score_height - split.drag_delta().y)
+                .clamp(crate::score_view::MIN_HEIGHT, 480.0);
+        }
+        if split.drag_stopped() {
+            let height = self.score_height;
+            crate::preferences::update(|edit| edit.set_score_height(height));
+        }
+        self.score_toolbar(ui);
+        let score = self.score_canvas(ui);
+        if let Some((mut load, started, rect)) = self.pending_paint.take() {
+            load.holes_drawn = load.holes_drawn.saturating_add(score.holes_drawn);
+            load.shapes = load.shapes.saturating_add(score.shapes);
+            self.finish_display(load.holes_in_book, load.holes_drawn, load.shapes, started);
+            if let Some(painter_rect) = ui.ctx().input(|_| Some(rect)) {
+                let painter = ui.painter().with_clip_rect(painter_rect);
+                self.paint_hud(&painter, painter_rect);
+            }
+        }
+    }
+
     fn canvas(&mut self, ui: &mut egui::Ui) {
         let (response, painter) =
             ui.allocate_painter(ui.available_size(), egui::Sense::click_and_drag());
@@ -3332,6 +3878,7 @@ impl StudioApp {
         }
         let book_origin = rect.min + egui::vec2(0.0, RULER_H);
         let book_size = egui::vec2(rect.width(), (rect.height() - RULER_H).max(1.0));
+        self.view_width_px = book_size.x;
         match self.pending_view {
             PendingView::None => {}
             PendingView::FitHeight => {
@@ -3359,8 +3906,12 @@ impl StudioApp {
         load.shapes =
             load.shapes
                 .saturating_add(self.draw_playhead(&painter, book_origin, book_size));
-        self.finish_display(load.holes_in_book, load.holes_drawn, load.shapes, started);
-        self.paint_hud(&painter, rect);
+        if self.show_score {
+            self.pending_paint = Some((load, started, rect));
+        } else {
+            self.finish_display(load.holes_in_book, load.holes_drawn, load.shapes, started);
+            self.paint_hud(&painter, rect);
+        }
     }
 
     fn finish_display(
@@ -4404,9 +4955,19 @@ impl eframe::App for StudioApp {
         self.frame_us = frame_us_from_cpu(frame.info().cpu_usage);
         let ctx = ui.ctx().clone();
         self.poll_files();
+        #[cfg(not(target_arch = "wasm32"))]
+        self.poll_agent(&ctx);
         self.accept_drops(&ctx);
         self.refresh_title(&ctx);
         egui::Panel::top("menu").show(ui, |ui| self.menus(ui));
+        if let Some(guide) = self.guide.clone() {
+            egui::Panel::top("guide").show(ui, |ui| {
+                ui.label(crate::i18n::fill(
+                    crate::i18n::t().guide_banner,
+                    &[("name", &guide)],
+                ));
+            });
+        }
         egui::Panel::top("tools").show(ui, |ui| self.toolbar(ui));
         egui::Panel::top("transport").show(ui, |ui| self.transport(ui));
         if self.host.document_count() > 0 {
@@ -4460,7 +5021,7 @@ impl eframe::App for StudioApp {
             .min_size(260.0)
             .default_size(320.0)
             .show(ui, |ui| self.side_panel(ui));
-        egui::CentralPanel::default().show(ui, |ui| self.canvas(ui));
+        egui::CentralPanel::default().show(ui, |ui| self.book_and_score(ui));
         self.transpose_window(&ctx);
         #[cfg(not(target_arch = "wasm32"))]
         self.movie_window(&ctx);
@@ -4642,7 +5203,6 @@ struct BookSummary {
     speed: String,
     length: String,
     holes: String,
-    instrument: String,
 }
 
 struct SelectedHole {
@@ -4678,6 +5238,14 @@ fn fact_line(ui: &mut egui::Ui, label: &str, value: &str) {
         ui.spacing_mut().item_spacing.x = f32::from(crate::theme::SPACE_XS);
         ui.label(egui::RichText::new(label).strong());
         ui.label(value);
+    });
+}
+
+fn brief_line(ui: &mut egui::Ui, label: &str, value: &mut String) {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = f32::from(crate::theme::SPACE_XS);
+        ui.label(label);
+        ui.add(egui::TextEdit::singleline(value).desired_width(ui.available_width()));
     });
 }
 
@@ -5267,7 +5835,7 @@ mod tests {
     #[test]
     fn preferred_instrument_name_loads_the_repository_bundle() {
         let root = aprint_repository::repository_data_dir();
-        let mut app = StudioApp::new(Host::new(), Some(root), None);
+        let mut app = StudioApp::new(Host::new(), Some(root), None, None);
         let xml = book_xml("Ariston 24 touches");
         app.open_book_bytes("tune.book", xml.as_bytes(), None);
         assert_eq!(app.instrument_for.as_deref(), Some("Ariston 24 touches"));
@@ -5314,12 +5882,12 @@ mod tests {
         std::fs::create_dir_all(&dir).expect("scratch");
         let path = dir.join("plain.book");
         std::fs::write(&path, book_xml("")).expect("write");
-        let app = StudioApp::new(Host::new(), None, Some(path.clone()));
+        let app = StudioApp::new(Host::new(), None, Some(path.clone()), None);
         assert_eq!(app.host.active_path(), Some(path.as_path()));
         assert!(app.status.starts_with("Opened "), "{}", app.status);
 
         let missing = dir.join("missing.book");
-        let app = StudioApp::new(Host::new(), None, Some(missing.clone()));
+        let app = StudioApp::new(Host::new(), None, Some(missing.clone()), None);
         assert!(app.host.active_book().is_none());
         assert!(
             app.status.contains(&missing.display().to_string()),
@@ -5342,7 +5910,7 @@ mod tests {
 
     #[test]
     fn each_book_tab_keeps_its_view() {
-        let mut app = StudioApp::new(Host::new(), None, None);
+        let mut app = StudioApp::new(Host::new(), None, None, None);
         app.open_book_bytes("one.book", book_xml("").as_bytes(), None);
         app.view.origin_x_mm = 120.0;
         app.view.origin_y_mm = 8.0;
@@ -5379,7 +5947,7 @@ mod tests {
 
     #[test]
     fn rewind_returns_the_playhead_to_the_start() {
-        let mut app = StudioApp::new(Host::new(), None, None);
+        let mut app = StudioApp::new(Host::new(), None, None, None);
         app.open_book_bytes("tune.book", book_xml("").as_bytes(), None);
         app.playhead_us = 250_000;
         app.view.origin_x_mm = 80.0;

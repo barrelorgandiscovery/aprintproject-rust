@@ -57,7 +57,7 @@ Book XML is parsed by hand per namespace (`http://barrelorgandiscovery.org/virtu
 | `tantivy` | Index of books in the work folder. Replaces Lucene |
 | `serde` + `toml` | Preferences (language, MIDI port, last folder) |
 | `directories` | Locates the personal folder under the platform config dir, overridable by the same kind of flag the Java app calls `mainfolder` |
-| `rmcp` | MCP server. Official Rust SDK. Loopback HTTP and stdio |
+| `rmcp` | MCP server. Official Rust SDK. Loopback Streamable HTTP on port 9090, and stdio |
 | `tokio` | Runtime for the MCP crate and, later, the warehouse client. The kernel stays synchronous |
 
 ## Machines (punch crate)
@@ -83,6 +83,10 @@ Camera capture is chosen when the scan crate is started (`nokhwa` or a V4L bindi
 
 Rules are in [Rules](00-rules.md). Short form: Cargo features only, registered from `aprint-app` with `#[cfg(feature = "...")]`. Every feature that exists is in the default set. The first cut has the registry and no extension crate yet. A jar, `dlopen`, or Wasm loader is outside this conception.
 
+## Score
+
+The staff under the carton is painted in Rust on the existing egui and wgpu surface. GUIDOLib is not linked. Score symbols use the GUIDO `guido2.ttf` font, Mozilla Public License 2.0, shipped under `crates/aprint-studio/assets/score/`. The conversion and the click mapping are [Staff score](10-staff-score.md).
+
 ## License note
 
-Prefer MIT or Apache-2.0 crates in the kernel and the studio. LGPL encoders (LAME) and GPL toolkits (Slint, and some native vision stacks) stay out until the phase that needs them and the license is accepted in this file.
+Prefer MIT or Apache-2.0 crates in the kernel and the studio. LGPL encoders (LAME) and GPL toolkits (Slint, and some native vision stacks) stay out until the phase that needs them and the license is accepted in this file. The GUIDO symbol font is MPL-2.0. Shipping that font with the GPL-3.0-or-later studio is accepted. The font file stays under MPL-2.0.

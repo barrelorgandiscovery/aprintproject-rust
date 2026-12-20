@@ -14,7 +14,7 @@ aprint-playback.workspace = true
 aprint-repository.workspace = true
 anyhow.workspace = true
 serde_json = "1"
-image = { version = "0.25", default-features = false, features = ["jpeg"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 web-time = "1.1"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]

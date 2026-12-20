@@ -12,7 +12,7 @@ A function is done when the observable result in its document holds on a file th
 |---|---|---|
 | [Objects and files](objects.md) | Book, scale, instrument bundle, SoundFont, `.gamme`, `.book` | F-01 – F-13 |
 | [Workstation](workstation.md) | Application folder, instrument bundles, open books, options | F-14 – F-19 |
-| [Book window](book.md) | Toolbars, hole editing, playhead, markers. The strip image behind the holes is [Recognition](recognition.md) | F-20 – F-31, F-62 – F-70 |
+| [Book window](book.md) | Toolbars, hole editing, playhead, markers, score under the carton. The strip image behind the holes is [Recognition](recognition.md) | F-20 – F-31, F-62 – F-70, F-79 – F-81 |
 | [Hearing and exchange](hearing.md) | MIDI, play, WAV, and the other exports | F-32 – F-38 |
 | [Scales and instruments](scales.md) | Scale window, printing a scale, instrument editor, sound mapping | F-39 – F-41, F-71 – F-72 |
 | [Instruments and scales](instruments.md) | The format and the capabilities a screen reads from a scale, and where that definition is shown | — |
@@ -20,7 +20,7 @@ A function is done when the observable result in its document holds on a file th
 | [Scripts and search](scripts.md) | Shipped book commands, console, library search, model editor. The book-view console is [Book scripts](../07-book-scripts.md) | F-42 – F-48 |
 | [Punch, scan, recognition](machines.md) | Punch, laser, and scan | F-49 – F-54 |
 | [Recognition](recognition.md) | Strip image on the book, video to a book image, disk and book-edge wizards, hole recognition | F-55, F-56, F-73 – F-78 |
-| [Agent, help, and limits](agent.md) | External control, help, and what this version does not include | F-57 – F-61 |
+| [Agent, help, and limits](agent.md) | External control of the session and the desk, help, and what this version does not include | F-57 – F-61 |
 | [Availability](availability.md) | What this build reaches, and the defects that are not requirements | — |
 
 ## First cut

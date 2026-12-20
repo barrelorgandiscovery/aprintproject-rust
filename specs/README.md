@@ -14,7 +14,7 @@ This folder is the plan for a dry reimplementation in this repository. Dry means
 | Files | Hand-written readers: `.gamme` versions 0–6, book XML 2010 / 2012 / 2014 / 2016 |
 | Extensions | Compile-time Cargo features. Registry in the host. A crate appears when that extension is implemented, and it is on by default. See [Rules](00-rules.md) |
 | Scripts | Lua (`mlua`) over the same book commands the menus call. The model editor already uses that engine. Book-view scripts live in the instrument repository. See [Script engine](05-script-engine.md), [Book scripts](07-book-scripts.md), and the guide in `docs/scripting` |
-| Agent access | `rmcp`, linked with the other extensions once that crate exists. The listener starts only when asked |
+| Agent access | `rmcp`, linked with the other extensions once that crate exists. The listener starts only when asked. Three tools over the session and the desk. See [Agent access](09-agent-access.md) |
 | First cut | Through the studio (play, canvas, edit, instruments), then stop at the feature hook |
 
 ## Documents
@@ -32,6 +32,8 @@ This folder is the plan for a dry reimplementation in this repository. Dry means
 10. [Instruments et gammes](functionnalities/instruments.md) — le format et les capacités lus sur une gamme, et les écrans qui s'y réfèrent.
 11. [Online and local studio](online.md) — what the browser page can do, and what stays on the desktop.
 12. [Repository catalog](08-repository-catalog.md) — in-memory names and scales, and when a full bundle is loaded.
+13. [Agent access](09-agent-access.md) — MCP tools, the studio desk, and the command catalog.
+14. [Staff score](10-staff-score.md) — staff reading of the book, Rust layout, and click mapping. GUIDOLib is not linked.
 
 ## What “done” means for the first studio
 

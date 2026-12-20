@@ -55,7 +55,7 @@ The table follows `spec/description-fonctionnelle.md`. “When” is the phase i
 | Punch / laser / CAD from the book window, and standalone PerfoCommander | `aprint-punch-extension`, `aprint-machine-control-gui` | Punch crate, file export before serial |
 | Scan wizard (camera, folder, video, merge a strip) | `aprint-book-scanner`, lazy native bundle ~888 MB | Later scan crate |
 | Disk recognition and recognition on a book | `aprint-recognition-extension` (Weka, image UI) | Later recognition crate. Behavior and the bake-off that replaces Weka are in [Recognition](functionnalities/recognition.md) |
-| MCP server, off unless enabled | `aprint-mcp`, 33 tools, HTTP SSE on port 9090 | MCP crate over the session, no widget introspection |
+| MCP server, off unless enabled | `aprint-mcp`, 33 tools, HTTP SSE on port 9090 | MCP crate: three tools over the session and the desk. No widget walk. See [Agent access](09-agent-access.md) |
 | Language, theme, MIDI output, bug report, about, translation helper | Options and help menus | Studio options for language and MIDI port. Bug report and the translation helper wait |
 
 Shipped scripts, rewritten as commands the menus call. Groovy source is not executed.
@@ -92,7 +92,7 @@ These are facts about the Java code that the kernel is designed around. They are
 - `Instrument` renders a thumbnail through `ScaleComponent`, which is Swing and lives in `aprint-core`. Pictures are drawn by the studio.
 - `SoundSample` and related types release files from `finalize()`. Rust types release in `Drop`.
 - Extension jars can be constructed twice, and the class loader is not closed. The binary registers each extension once.
-- MCP tools such as `get_component_property` walk Swing fields. The Rust server exposes the session: books, scales, instruments, playback, scripts, search. It does not expose widgets.
+- MCP tools such as `get_component_property` walk Swing fields. The Rust server exposes the session and the desk: books, scales, instruments, playback, scripts, search, named windows, and a highlight on a named control. It does not walk widgets. A picture of a named window confirms the desk.
 - `VirtualBookXmlIO` and `ScaleIO` have no round-trip tests in `src/test`. The formats crate exists to hold those tests.
 
 ## Left for a later decision

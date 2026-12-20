@@ -303,6 +303,31 @@ catalog! {
     reference_mark: { en: "Reference", fr: "Talon", nl: "Referentie", de: "Referenz" }
     view_color_stop: { en: "Color by pipe stop", fr: "Couleur par jeu", nl: "Kleur per register", de: "Farbe nach Register" }
     view_color_pitch: { en: "Color by pitch", fr: "Couleur par hauteur", nl: "Kleur per toonhoogte", de: "Farbe nach Tonhöhe" }
+    view_score: { en: "Score", fr: "Partition", nl: "Partituur", de: "Partitur" }
+    view_score_hover: { en: "Shows the staff score under the carton.", fr: "Montre la partition en portées sous le carton d'orgue.", nl: "Toont de notenbalk-partituur onder het boek.", de: "Zeigt die Notensystem-Partitur unter dem Buch." }
+    score_hint: { en: "Same holes as the carton, drawn on staves. Select a note to select the hole.", fr: "Les mêmes trous que le carton, dessinés en portées. Choisissez une note pour sélectionner le trou.", nl: "Dezelfde gaten als het boek, getekend op notenbalken. Kies een noot om het gat te selecteren.", de: "Dieselben Löcher wie auf dem Buch, auf Notensystemen gezeichnet. Wählen Sie eine Note, um das Loch zu wählen." }
+    score_empty: { en: "No staff to draw. The carton is unchanged.", fr: "Aucune portée à dessiner. Le carton d'orgue est inchangé.", nl: "Geen notenbalk om te tekenen. Het boek blijft ongewijzigd.", de: "Kein Notensystem zu zeichnen. Das Buch bleibt unverändert." }
+    score_note_explain: { en: "{note}, {nuance}, hole {mm} mm.", fr: "{note}, {nuance}, trou {mm} mm.", nl: "{note}, {nuance}, gat {mm} mm.", de: "{note}, {nuance}, Loch {mm} mm." }
+    nuance_picked: { en: "picked note", fr: "note piquée", nl: "korte noot", de: "kurze Note" }
+    nuance_held: { en: "held note", fr: "note tenue", nl: "aangehouden noot", de: "gehaltene Note" }
+    nuance_plain: { en: "ordinary note", fr: "note ordinaire", nl: "gewone noot", de: "gewöhnliche Note" }
+    nuance_octave: { en: "Octave doubling.", fr: "Doublement à l'octave.", nl: "Octaaverdubbeling.", de: "Oktavverdoppelung." }
+    score_select_note: { en: "Select a note to read its nuance.", fr: "Choisissez une note pour lire sa nuance.", nl: "Kies een noot om haar nuance te lezen.", de: "Wählen Sie eine Note, um ihre Nuance zu lesen." }
+    score_register_explain: { en: "Register {name}.", fr: "Registre {name}.", nl: "Register {name}.", de: "Register {name}." }
+    score_octave_up: { en: "Octave up", fr: "Octave aiguë", nl: "Octaaf omhoog", de: "Oktave höher" }
+    score_octave_down: { en: "Octave down", fr: "Octave grave", nl: "Octaaf omlaag", de: "Oktave tiefer" }
+    score_pick: { en: "Pick notes", fr: "Notes piquées", nl: "Korte noten", de: "Kurze Noten" }
+    score_ligature: { en: "Ligature", fr: "Liaisons", nl: "Bindingen", de: "Bindungen" }
+    score_need_book: { en: "Open a book to arrange the score.", fr: "Ouvrez un carton d'orgue pour arranger la partition.", nl: "Open een boek om de partituur te arrangeren.", de: "Öffnen Sie ein Buch, um die Partitur zu arrangieren." }
+    score_octave_done: { en: "Added {n} octave holes.", fr: "{n} trous d'octave ajoutés.", nl: "{n} octaafgaten toegevoegd.", de: "{n} Oktavlöcher hinzugefügt." }
+    score_octave_missing: { en: "Added {n} octave holes. {missing} had no track.", fr: "{n} trous d'octave ajoutés. {missing} n'avaient pas de piste.", nl: "{n} octaafgaten toegevoegd. {missing} hadden geen spoor.", de: "{n} Oktavlöcher hinzugefügt. {missing} hatten keine Spur." }
+    score_pick_done: { en: "Picked {n} notes.", fr: "{n} notes piquées.", nl: "{n} korte noten.", de: "{n} kurze Noten." }
+    score_ligature_done: { en: "Joined {n} notes.", fr: "{n} notes liées.", nl: "{n} noten verbonden.", de: "{n} Noten gebunden." }
+    score_pick_short: { en: "The pick is shorter than the scale minimum. Use at least {min} mm.", fr: "La note piquée est plus courte que le minimum de la gamme. Utilisez au moins {min} mm.", nl: "De korte noot is korter dan het schaalminimum. Gebruik minstens {min} mm.", de: "Die kurze Note ist kürzer als das Skalenminimum. Verwenden Sie mindestens {min} mm." }
+    score_nothing: { en: "No note hole changed.", fr: "Aucun trou de note n'a changé.", nl: "Geen nootgat is gewijzigd.", de: "Kein Notenloch wurde geändert." }
+    brief_hint: { en: "Title, names, and the arrangement brief stored with the book.", fr: "Titre, noms et brief d'arrangement enregistrés avec le carton d'orgue.", nl: "Titel, namen en het arrangementbriefje bij het boek.", de: "Titel, Namen und das Arrangement zum Buch." }
+    field_description: { en: "Description", fr: "Description", nl: "Beschrijving", de: "Beschreibung" }
+    brief_saved: { en: "Book details updated.", fr: "Détails du carton d'orgue mis à jour.", nl: "Boekgegevens bijgewerkt.", de: "Buchangaben aktualisiert." }
 
     play: { en: "Play", fr: "Jouer", nl: "Afspelen", de: "Abspielen" }
     rewind: { en: "Rewind", fr: "Rembobiner", nl: "Terugspoelen", de: "Zurückspulen" }
@@ -311,6 +336,7 @@ catalog! {
     stop: { en: "Stop", fr: "Arrêter", nl: "Stoppen", de: "Stopp" }
     play_at_time: { en: "Play at time", fr: "Jouer à l'instant", nl: "Afspelen op tijdstip", de: "Ab Zeitpunkt abspielen" }
     stopped: { en: "Stopped", fr: "Arrêté", nl: "Gestopt", de: "Gestoppt" }
+    guide_banner: { en: "Guide: {name}", fr: "Guide : {name}", nl: "Gids: {name}", de: "Hinweis: {name}" }
     playing: { en: "playing", fr: "lecture", nl: "afspelen", de: "Wiedergabe" }
     pan: { en: "Pan", fr: "Déplacer", nl: "Schuiven", de: "Verschieben" }
     create: { en: "Create", fr: "Créer", nl: "Maken", de: "Erzeugen" }

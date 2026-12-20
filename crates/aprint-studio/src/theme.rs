@@ -35,6 +35,7 @@ pub fn install(ctx: &egui::Context) {
     ctx.set_visuals(visuals());
     ctx.all_styles_mut(apply);
     crate::icons::install(ctx);
+    crate::score_symbols::install(ctx);
 }
 
 pub fn visuals() -> egui::Visuals {

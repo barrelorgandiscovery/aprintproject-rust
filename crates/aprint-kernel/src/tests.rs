@@ -1,9 +1,10 @@
 use std::collections::BTreeMap;
 
 use crate::{
-    add_merged, check, cut_span, merge_overlaps, midi_code, midi_label, scale_hole_times,
-    shift_holes_from, transpose_semitones, Book, Constraint, Event, Hole, HoleId, IssueKind,
-    MidiCode, Mm, Scale, ScaleBuilder, ScaleError, TimeUs, TrackDef, TrackIndex,
+    add_merged, add_octaves, check, cut_span, ligature_notes, merge_overlaps, midi_code,
+    midi_label, pick_notes, scale_hole_times, score_lanes, shift_holes_from, transpose_semitones,
+    ArrangeError, Book, Constraint, Event, Hole, HoleId, IssueKind, MidiCode, Mm, Scale,
+    ScaleBuilder, ScaleError, ScoreLaneKind, TimeUs, TrackDef, TrackIndex,
 };
 
 fn note(midi: MidiCode) -> TrackDef {
@@ -425,4 +426,67 @@ fn shift_and_scale_move_hole_times() {
 
 fn hole_at(track: u16, start: i64, length: i64) -> Hole {
     hole(track, start, length)
+}
+
+fn grouped(midi: MidiCode, group: &str) -> TrackDef {
+    TrackDef::Note {
+        midi,
+        pipe_stop_group: Some(group.into()),
+    }
+}
+
+#[test]
+fn score_lanes_follow_the_scale() {
+    let scale = scale(
+        60.0,
+        vec![
+            TrackDef::Percussion {
+                midi: 35,
+                delay: None,
+                length: None,
+            },
+            grouped(72, "CHANT"),
+            grouped(60, "CHANT"),
+        ],
+        vec![],
+    );
+    let lanes = score_lanes(&scale);
+    assert_eq!(lanes[0].kind, ScoreLaneKind::Percussion);
+    assert_eq!(lanes[1].midi, Some(72));
+    assert_eq!(lanes[2].midi, Some(60));
+}
+
+#[test]
+fn octave_pick_and_ligature_are_undoable() {
+    let scale = scale(
+        100.0,
+        vec![grouped(60, "CHANT"), grouped(72, "CHANT")],
+        vec![
+            Constraint::MinimumHoleLength(Mm(5.0)),
+            Constraint::MinimumInterHoleLength(Mm(3.0)),
+        ],
+    );
+    let mut book = Book::new(scale, "arrange");
+    let low = book.add_hole(hole(0, 0, 2_000_000)).unwrap();
+    let later = book.add_hole(hole(0, 2_020_000, 1_000_000)).unwrap();
+    let before = book.clone();
+
+    let octaves = add_octaves(&mut book, &[low], 12).unwrap();
+    assert!(octaves.missing.is_empty());
+    assert_eq!(book.hole_count(), 3);
+    octaves.edit.revert(&mut book).unwrap();
+    assert_eq!(book, before);
+
+    let picked = pick_notes(&mut book, &[low], 5.0).unwrap();
+    assert_eq!(book.hole(low).unwrap().length, TimeUs(50_000));
+    picked.revert(&mut book).unwrap();
+    assert_eq!(book, before);
+
+    let too_short = pick_notes(&mut book, &[low], 4.0).unwrap_err();
+    assert!(matches!(too_short, ArrangeError::PickTooShort { .. }));
+
+    let ligature = ligature_notes(&mut book, &[low, later], 3.0).unwrap();
+    assert_eq!(book.hole_count(), 1);
+    ligature.revert(&mut book).unwrap();
+    assert_eq!(book, before);
 }

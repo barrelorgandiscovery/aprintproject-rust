@@ -6,9 +6,16 @@
 //! current stamp != saved stamp. Undo restores the previous stamp after
 //! reverting the edit. Redo applies it again. A new apply clears the redo stack.
 
+mod agent;
+
 use std::path::{Path, PathBuf};
 
 use aprint_kernel::{Book, Edit, Instrument, TimeUs};
+
+pub use agent::{
+    agent_channel, catalog, catalog_json, command_known, AgentCall, AgentClient, AgentInbox,
+    AgentReply, CommandDesc, AGENT_PORT,
+};
 
 /// Failure reported by a [`Player`] backend.
 #[derive(Debug, thiserror::Error)]
@@ -255,6 +262,13 @@ impl Host {
     pub fn mark_saved(&mut self) {
         if let Some(doc) = self.active_document_mut() {
             doc.saved_stamp = doc.current_stamp;
+        }
+    }
+
+    /// Marks the active book dirty after a metadata or title change.
+    pub fn touch(&mut self) {
+        if let Some(doc) = self.active_document_mut() {
+            doc.current_stamp = doc.current_stamp.saturating_add(1);
         }
     }
 

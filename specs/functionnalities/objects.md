@@ -19,7 +19,7 @@ A book is an ordered set of holes plus events.
 
 - A hole belongs to one track and has a start and a length, both in microseconds. The edits are the [book window](book.md) tools: create, cut, delete, paste, space, and scale.
 - An event is a marker (a name), a tempo change (crotchet length in microseconds), or a time signature (numerator, denominator).
-- The book has a title, free notes, and metadata: author, arranger, genre, designed instrument, description. Editing the title in the book window marks the window dirty.
+- The book has a title, free notes, and metadata: author, arranger, genre, designed instrument, description. Editing the title in the book window marks the window dirty. After the book is created, the side panel **This book** edits those fields. The description is the arrangement brief for the wished listening: the target organ, the jeux, the register plan, and techniques such as octaves, picked notes, and ligatures.
 - Two holes on the same track overlap when it is false that one lies strictly after the other. A hole that ends on the same microsecond the next one starts overlaps.
 - A hole is too short when its length in millimetres is strictly below the scale minimum.
 - A gap is too short when another hole on the same track intersects the window that starts one microsecond after the hole and lasts `mm_to_time(minimum − minimum × 0.01)`.

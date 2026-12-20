@@ -101,6 +101,16 @@ pub const HOLE_CHECKS: char = '\u{E606}';
 pub const PIPE_STOPS: char = '\u{E2A0}';
 /// Track list of the scale.
 pub const TRACKS: char = '\u{E5A2}';
+/// Piano-roll score under the carton.
+pub const SCORE: char = '\u{E33C}';
+/// Double a note one octave higher.
+pub const OCTAVE_UP: char = '\u{E08E}';
+/// Double a note one octave lower.
+pub const OCTAVE_DOWN: char = '\u{E03E}';
+/// Shorten notes so the pipe speaks again.
+pub const PICK: char = '\u{EAE0}';
+/// Join notes so the pipe stays open.
+pub const LIGATURE: char = '\u{E2E2}';
 
 /// Every role the chrome uses. A new mark is added here and in the design-system reference.
 #[cfg_attr(not(test), allow(dead_code))]
@@ -153,6 +163,11 @@ pub const ROLES: &[(&str, char)] = &[
     ("hole checks", HOLE_CHECKS),
     ("pipe stops", PIPE_STOPS),
     ("tracks", TRACKS),
+    ("score", SCORE),
+    ("octave up", OCTAVE_UP),
+    ("octave down", OCTAVE_DOWN),
+    ("pick notes", PICK),
+    ("ligature", LIGATURE),
 ];
 
 pub fn install(ctx: &egui::Context) {
