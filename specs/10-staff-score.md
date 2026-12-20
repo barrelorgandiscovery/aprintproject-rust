@@ -29,7 +29,7 @@ Staves, top to bottom:
 2. One percussion staff, when the scale has percussion tracks.
 3. Register holes are not notes. They appear as text marks above the system at their start time: the stop name, or `reset` and the group.
 
-A note hole becomes one note head on the staff of its pipe-stop group. Two holes of the same pitch that overlap in time share a chord stem. A hole whose track has no group goes on a staff named for the scale.
+A note hole becomes one note head on the staff of its pipe-stop group. Heads that share a staff and a start share one chord stem. A hole whose track has no group goes on a staff named for the scale.
 
 Octave: APrint MIDI 60 is the label `C5`. Staff pitch uses that same MIDI number. The staff position follows the clef.
 
@@ -40,12 +40,14 @@ The converter lives outside the kernel. It reads a book and builds a staff model
 Time on the book is microseconds. Staff duration is a fraction of a whole note. The converter needs a tempo map:
 
 - A `Tempo` event gives the crotchet length in microseconds from that instant.
-- Before the first tempo event, and on a book with none, the crotchet is 500 000 µs, the same default as MIDI import.
+- A book with no tempo event takes the crotchet from the bass and kick pulse, when that pulse can be read. Otherwise the crotchet is 500 000 µs, the same default as MIDI import.
 - A `Signature` event sets the meter. A book with no signature uses `4/4`.
 
-Each hole start and length is measured in crotchets from the tempo map, then quantized to the nearest 1/16. A length shorter than half of 1/16 becomes 1/32, so a picked note stays visible. The quantized duration chooses the note head, the stem, and the flags. The hole itself keeps its microseconds.
+The written duration of a chord is the time until the next onset on that staff, when the silence after the holes is at most half a crotchet. Otherwise the written duration is the sounding hole length. That span is quantized on a grid of eighths, sixteenths, thirty-seconds, and triplets. The hole itself keeps its microseconds. Hover still shows the hole length in millimetres.
 
-A gap on a staff becomes a rest of the quantized gap. A gap shorter than 1/32 is omitted, so a ligature reads as one held note when the two holes already touch after quantization.
+Eighths and shorter chords in the same beat share a beam. Three triplet eighths, or six triplet sixteenths, that fill a beat carry a tuplet 3. A sharp or a natural appears when the accidental on that staff step changes in the bar.
+
+A gap on a staff becomes a rest of the quantized gap. A gap shorter than 1/16 of a crotchet is omitted.
 
 The staff model is derived. It is not saved in the `.book`. Saving still writes holes, events, and metadata.
 
@@ -60,6 +62,8 @@ Paint uses the egui painter on the wgpu surface. Count every staff line, clef, n
 The layout is rebuilt when the book changes, when the zoom changes, or when the strip is resized. Pan of the carton moves the same time origin on the score.
 
 Note heads, clefs, rests, accidentals, flags, and staccato dots are glyphs from the GUIDO `guido2.ttf` font. That is the symbol representation GUIDOLib uses. The C++ engine is not linked. The font license is recorded in [Libraries](02-libraries.md).
+
+The staff is drawn in ink. Stop colour stays on the carton. Clefs sit on their staff lines. When an eighth note is narrower than 9 points, the staff draws heads and bar lines only, so a long span stays a readable overview. The playhead and the click stay on the same instant as the carton.
 
 A book with no note holes leaves the strip with one sentence: there is no staff to draw, and the carton is unchanged.
 
@@ -116,4 +120,5 @@ No `aprint-guido` crate. No FFI.
 - Linking or rewriting GUIDOLib.
 - Saving GMN, MusicXML, or the staff model beside the `.book`.
 - Editing a note by dragging it on the staff. Hole edits stay on the carton and on the arranging commands.
-- Full engraving: beams across voices, ossia, lyrics, and printed page layout.
+- Beams across voices, ossia, lyrics, and printed page layout.
+- Linking or rewriting the GUIDOLib C++ engine.

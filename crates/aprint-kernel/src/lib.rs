@@ -36,8 +36,9 @@ pub use profile::{GroupCapability, PercussionVoice, RegisterCommand, ScaleProfil
 pub use scale::{Constraint, PipeStop, PipeStopGroup, Scale, ScaleBuilder, ScaleError, TrackDef};
 pub use score::{score_lanes, ScoreLane, ScoreLaneKind};
 pub use staff::{
-    clef_bottom_step, diatonic_step, note_nuance, staff_of_track, staff_score, Clef, NoteNuance,
-    Staff, StaffMark, StaffNote, StaffRest, StaffScore, DEFAULT_CROCHET_US,
+    clef_bottom_step, diatonic_step, note_nuance, percussion_step, staff_of_track, staff_score,
+    ticks_to_thirty_seconds, Accidental, Clef, NoteNuance, Staff, StaffChord, StaffMark, StaffNote,
+    StaffRest, StaffScore, DEFAULT_CROCHET_US, TICKS_PER_CROCHET,
 };
 pub use units::{Mm, TimeUs, TrackIndex};
 

@@ -15,6 +15,7 @@ pub const CLEF_TREBLE: char = '\u{0026}';
 pub const CLEF_BASS: char = '\u{003F}';
 pub const CLEF_PERC: char = '\u{0072}';
 pub const SHARP: char = '\u{0023}';
+pub const NATURAL: char = '\u{006E}';
 pub const HEAD_FULL: char = '\u{0058}';
 pub const HEAD_HALF: char = '\u{0045}';
 pub const HEAD_WHOLE: char = '\u{0077}';
@@ -63,6 +64,21 @@ pub fn note_head(thirty_seconds: u16, percussion: bool) -> char {
     }
 }
 
+/// Note head for a written tick length. 48 ticks are one crotchet.
+pub fn note_head_ticks(ticks: u16, percussion: bool) -> char {
+    note_head(ticks_to_head_thirty_seconds(ticks), percussion)
+}
+
+fn ticks_to_head_thirty_seconds(ticks: u16) -> u16 {
+    if ticks >= 192 {
+        32
+    } else if ticks >= 96 {
+        16
+    } else {
+        8
+    }
+}
+
 /// Rest glyph for a quantized duration, in thirty-second notes.
 pub fn rest(thirty_seconds: u16) -> char {
     match thirty_seconds {
@@ -88,6 +104,19 @@ pub fn flag(thirty_seconds: u16, stem_up: bool) -> Option<char> {
     }
 }
 
+/// Number of beams or flags for a written tick length.
+pub fn beam_count(ticks: u16) -> u8 {
+    if ticks <= 6 {
+        3
+    } else if ticks <= 12 {
+        2
+    } else if ticks <= 24 {
+        1
+    } else {
+        0
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -97,6 +126,9 @@ mod tests {
         assert_eq!(note_head(8, false), HEAD_FULL);
         assert_eq!(note_head(16, false), HEAD_HALF);
         assert_eq!(note_head(32, false), HEAD_WHOLE);
+        assert_eq!(note_head_ticks(48, false), HEAD_FULL);
+        assert_eq!(note_head_ticks(96, false), HEAD_HALF);
+        assert_eq!(note_head_ticks(192, false), HEAD_WHOLE);
         assert_eq!(note_head(8, true), HEAD_PERC);
         assert_eq!(rest(8), REST_QUARTER);
         assert_eq!(flag(4, true), Some(FLAG_8_UP));
