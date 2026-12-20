@@ -10,7 +10,7 @@ Argumenten zijn positioneel. Een verkeerd type laat het script falen. Het boek b
 repository_scales()
 ```
 
-Geeft een Lua-array van schaalnamen terug, index 1 eerst. De namen zijn de schalen die de host gebruikt: de momentopname van de studio, of de voorraadmap als de modelbewerker er een heeft. Een lege bron geeft een lege array terug, waarin `ipairs` niet binnenkomt.
+Geeft een Lua-array van schaalnamen terug, index 1 eerst. De namen zijn de schalen die de host gebruikt: de momentopname van de studio, of de voorraadmap die aan de zelfstandige modelbewerker is gegeven. Een lege bron geeft een lege array terug, waarin `ipairs` niet binnenkomt.
 
 ## `repository_scale`
 

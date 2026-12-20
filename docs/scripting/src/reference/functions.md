@@ -10,7 +10,7 @@ Arguments are positional. A wrong type fails the script. The book is left unchan
 repository_scales()
 ```
 
-Returns a Lua array of scale names, index 1 first. The names are the scales the host is using: the studio snapshot, or the repository folder when the model editor has one set. An empty source returns an empty array, which `ipairs` does not enter.
+Returns a Lua array of scale names, index 1 first. The names are the scales the host is using: the studio snapshot, or the repository folder given to the standalone model editor. An empty source returns an empty array, which `ipairs` does not enter.
 
 ## `repository_scale`
 

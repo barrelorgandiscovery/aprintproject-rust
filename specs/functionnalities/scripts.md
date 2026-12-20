@@ -63,7 +63,7 @@ The console is a dock at the bottom, titled Execution Console, with a Clear butt
 
 **MIDI file.** Label `Midi File Reading`. The required input is a file. The output, Events, is the events the studio’s MIDI reader returns for that file. The block does not choose an instrument and does not open a window.
 
-The model editor has a repository row above the graph. Type a folder path or browse; that folder’s scales are the ones a concentrator or a distributor can use. Leave the row empty to keep the scales the application already supplies.
+The standalone `aprint-model-editor` takes `--repository`, a folder of scales and instruments. That folder’s scales are the ones a concentrator or a distributor can use. The window does not choose the folder. Opened from the studio, the editor uses the scales the studio already supplies.
 
 **Concentrator.** Label `Concentrator`, or `Concentrator-{scale name}` once a scale is chosen. The scale is picked from the library. One optional input per track, labeled `Track {n} {track name}`, with `n` starting at 1. The output, Virtual Book, is the holes collected from those inputs. Each hole’s track is the input’s place on the scale, starting at 0, and its start and length are the note’s start and length, in the same microseconds as a book. An input with nothing on it adds no holes. The block does not open a window.
 

@@ -10,7 +10,7 @@ Argumente sind positional. Ein falscher Typ lässt das Skript scheitern. Das Buc
 repository_scales()
 ```
 
-Gibt ein Lua-Array von Skalennamen zurück, Index 1 zuerst. Die Namen sind die Skalen, die der Host benutzt: die Momentaufnahme des Studios, oder der Bestandsordner, wenn der Modelleditor einen gesetzt hat. Eine leere Quelle gibt ein leeres Array zurück, in das `ipairs` nicht eintritt.
+Gibt ein Lua-Array von Skalennamen zurück, Index 1 zuerst. Die Namen sind die Skalen, die der Host benutzt: die Momentaufnahme des Studios, oder der Bestandsordner, der dem eigenständigen Modelleditor übergeben wurde. Eine leere Quelle gibt ein leeres Array zurück, in das `ipairs` nicht eintritt.
 
 ## `repository_scale`
 
