@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>APrint Studio</title>
+  <title>APrint Studio — carton et partition d’orgue</title>
+  <meta name="description" content="Voyez un carton d’orgue et sa partition, écoutez l’instrument, arrangez les trous. Essayez APrint Studio dans le navigateur.">
   <link rel="stylesheet" href="site.css">
   <link rel="alternate" hreflang="fr" href="./">
   <link rel="alternate" hreflang="en" href="en/">
@@ -19,12 +20,32 @@
       <a href="nl/" hreflang="nl">Nederlands</a>
     </nav>
     <h1>APrint Studio</h1>
-    <p class="lede">Un studio pour les cartons d'orgue.</p>
+    <p class="lede">Voyez un carton d’orgue comme l’instrument le lit, et comme une partition des mêmes trous.</p>
     <p>
-      Ouvrez un carton, éditez les trous, et écoutez-le avec le SoundFont de
-      l'instrument. Les gammes et les instruments viennent de fichiers
-      <code>.gamme</code> et de dossiers <code>.instrumentbundle</code>. Le
-      même moteur Lua tourne dans l'éditeur de modèle et sur le carton ouvert.
+      <a href="studio/">Ouvrez le studio dans le navigateur</a>. Rien à installer.
+      Appuyez sur Jouer : la ligne rouge est l’instant que l’orgue lit, et les
+      échantillons sont le SoundFont de cet instrument.
+    </p>
+    <p>
+      Un synthétiseur joue des notes. Un séquenceur range du MIDI. APrint garde
+      le <code>.book</code> qu’un orgue de Barbarie, un orgue de rue ou un
+      orgue de foire va jouer : vitesse du papier, jeux, trous de registre, et
+      les écarts dont un poinçonnage a besoin. Importez du MIDI, arrangez
+      octaves, notes piquées et liaisons, puis exportez un WAV ou un film qui
+      défile.
+    </p>
+    <h2>Dans cette version</h2>
+    <ul>
+      <li>Carton et partition, avec la même tête de lecture</li>
+      <li>Écoute de l’orgue à partir du paquet d’instrument</li>
+      <li>Édition des trous, import MIDI, contrôle des trous trop courts et des chevauchements</li>
+      <li>Éditeur d’instrument, scripts Lua et graphe de modèle sur le bureau</li>
+      <li>Reconnaissance à partir d’une photographie de carton</li>
+    </ul>
+    <p>
+      Ensuite : le poinçonnage et le laser depuis le même carton, un entrepôt
+      d’instruments, et un bureau d’arrangement où une personne et un agent
+      travaillent sur les mêmes trous.
     </p>
     <p>Cette page est la version de référence du site.</p>
     <h2>Exporter en ligne de commande</h2>

@@ -1,20 +1,83 @@
 # APrint Studio
 
-A studio for barrel-organ books. Open a carton, see the holes on the scale, edit them, and hear the instrument.
+See a barrel-organ book the way the instrument reads it: holes on the carton, a staff score of those same holes, and the organ’s own sound on the red line.
 
-**Use it in the browser:** [https://barrelorgandiscovery.github.io/aprintproject-rust/studio/](https://barrelorgandiscovery.github.io/aprintproject-rust/studio/). Nothing to install. The page loads the shipped instruments. What the browser can do, and what stays on the desktop, is in [specs/online.md](specs/online.md).
+**Try it in the browser, with nothing to install:** [https://barrelorgandiscovery.github.io/aprintproject-rust/studio/](https://barrelorgandiscovery.github.io/aprintproject-rust/studio/)
 
-**This is a new implementation, and it is in progress.** The studio people already use is [APrint Studio](https://github.com/barrelorgandiscovery/aprintproject), a Java application. Its site is [barrel-organ-discovery.org](https://www.barrel-organ-discovery.org). This repository is that studio rewritten in Rust, and the guide for this rewrite is [published with the project](https://barrelorgandiscovery.github.io/aprintproject-rust/). The steps for leaving the Java studio are in the [changelog](CHANGELOG.md). The book window, the instrument editor, playback, and scripting are far enough along to use on a desktop. A WebAssembly build opens that book window in a browser, with no install. Machine punching and the online instrument warehouse are still ahead. Start the desktop studio with `--mcp` to let an LLM host read the open books and windows; the [MCP tutorial](docs/mcp/README.md) lists the prompts.
+A synthesizer plays notes. A sequencer stores MIDI events. APrint keeps the `.book` a barrel organ, street organ, or fairground organ will play: paper speed in millimetres per second, pipe stops, register holes, and the gaps a punch needs. Import MIDI, arrange the holes, hear the Limonaire samples, then export WAV, a scrolling movie, or a PDF at 1 mm = 1 mm.
 
-The interface is English, French, Dutch, and German. A book is a `.book` XML file (namespaces 2010, 2012, 2014, and 2016). A scale is a `.gamme` file, kept with the instrument’s picture and SoundFont in an `.instrumentbundle`.
+This repository is the next APrint Studio, written in Rust. The Java studio people already use is [APrint Studio](https://github.com/barrelorgandiscovery/aprintproject). The association site is [barrel-organ-discovery.org](https://www.barrel-organ-discovery.org). The same books and instrument bundles open here. Punching machines and the online instrument warehouse are still ahead. Start the desktop studio with `--mcp` to let an LLM host read the open books and windows; the [MCP tutorial](docs/mcp/README.md) lists the prompts.
 
-Copyright (C) 2026 Patrice Freydiere. Licensed under the GNU GPL v3.0 or later. See [License](#license).
+The interface is English, French, Dutch, and German. Open source, GNU GPL v3.0 or later. See [License](#license).
 
-## This version (in progress)
+Copyright (C) 2026 Patrice Freydiere.
+
+## Carton and score, one playhead
 
 ![Carousel of this version: the book on its scale, the organ in its bundle, the keyboard of recordings, and a graph of MIDI, book, and script](docs/images/features.gif)
 
-Four frames from this build, held a few seconds each. The book is *Surprise Fox* on a 52-note Limonaire: the red line is the moment being played, and the bands are the organ’s stops. The bundle keeps the organ’s picture with the scale and the samples. The Sounds page chooses the recording for each note. The model editor places a MIDI file, the book, and a script box on one graph.
+The carton stays the manufacturing view. Under it, **View → Score** draws the same holes as a staff reading: one staff per pipe-stop group, plus percussion. Click a note and the hole is selected on the carton. Octave up, octave down, pick notes, and ligature edit those holes, each as one undo. The `.book` still stores holes. The staff is a reading of them.
+
+The carousel holds four frames from this build. *Surprise Fox* on a 52-note Limonaire: the red line is the moment being played, and the bands are the organ’s stops. The bundle keeps the organ’s picture with the scale and the samples. The Sounds page chooses the recording for each note. The model editor places a MIDI file, the book, and a script box on one graph.
+
+## Why this domain needs its own studio
+
+| | What it is built for | What a barrel-organ book still needs |
+|---|---|---|
+| Synthesizer | Play samples or oscillators from notes | The organ’s scale, pipe stops, and register changes |
+| Sequencer or DAW | Arrange MIDI or audio on a timeline | Millimetres of carton, paper speed, hole length, and the gap before the next hole |
+| Notation editor | Write a page of music | The punchable strip the instrument actually reads |
+| APrint Studio | Keep the book, show the score, hear the organ | Carton, staff, samples, checks, and export in one window |
+
+Search terms that land here: barrel organ, street organ, fairground organ, orgue de Barbarie, orgue Limonaire, draaiorgel, Drehorgel, book music, carton, MIDI to book.
+
+## What you can do in this build
+
+- Open a `.book`, edit the holes, and hear the instrument samples.
+- Read the same holes as a staff score, sharing the playhead with the carton.
+- Arrange with octave doublings, picked notes, and ligatures.
+- Import MIDI, check short holes, short gaps, and overlaps.
+- Edit an instrument bundle: scale, picture, sounds, drums, scripts.
+- Turn MIDI, a book, and Lua into holes in the model editor.
+- Read holes from a carton photograph, including a small network trained in the studio.
+- Export WAV, Ogg, MIDI, a scrolling movie, and a PDF of the printed book.
+- Open the book window in the browser, with the shipped instruments.
+
+## Vision
+
+The book stays the file the organ plays. The score is how a musician reads that book. The next steps keep that pair: punch and laser from the same carton, a warehouse of instruments, library search, and an arranging desk where a person and an agent work on the same holes. The browser page is the public door. The desktop studio is the workshop.
+
+## Video and share copy
+
+Paste this when you publish the repository, a release, or a film of the studio.
+
+**Title.** APrint Studio — carton, score, and the sound of the organ
+
+**One line.** Open a barrel-organ book, see the holes and the staff, hear the Limonaire, in the browser.
+
+**Description.**
+
+```
+APrint Studio is the barrel-organ workshop: carton, staff score, and the instrument’s own samples.
+
+A synthesizer plays notes. A sequencer stores MIDI. This studio keeps the book the organ reads — paper speed, pipe stops, register holes — and draws those holes as a score under the carton.
+
+Try it with nothing to install:
+https://barrelorgandiscovery.github.io/aprintproject-rust/studio/
+
+Source:
+https://github.com/barrelorgandiscovery/aprintproject-rust
+
+Open a book. Press Play. The red line is the moment the organ is reading. Import MIDI. Arrange octaves, picked notes, and ligatures. Export WAV or a scrolling movie.
+
+Barrel organ · street organ · orgue de Barbarie · draaiorgel · Drehorgel · book music
+```
+
+**Suggested chapters for a screen film.** 0:00 Try it in the browser. 0:12 Carton and red line. 0:28 Staff score under the book. 0:45 Hear the organ samples. 1:05 MIDI in, holes out. 1:25 Export the movie.
+
+**GitHub About.** See a barrel-organ book as carton and score, hear the organ, arrange the holes. Try it in the browser.
+
+**GitHub topics.** `barrel-organ` `street-organ` `book-music` `mechanical-organ` `midi` `rust` `webassembly` `soundfont`
 
 ## A book on the scale
 
@@ -23,6 +86,8 @@ Four frames from this build, held a few seconds each. The book is *Surprise Fox*
 ![Bokito on the same 52 Limonaire scale. The reading line sits in the phrase, through chant, accompaniment, bass, and drums.](docs/images/bokito.png)
 
 *Surprise Fox* and *Bokito* are 52-note books. Play is at 0:03, on the red line: that is the moment the instrument is reading. Chant, accompaniment, bass, and drums are the colored bands. The side of the window names the scale and what hearing uses, the 52 Limonaire Fournier bank, which is the synthesizer for that organ.
+
+A book is a `.book` XML file (namespaces 2010, 2012, 2014, and 2016). A scale is a `.gamme` file, kept with the instrument’s picture and SoundFont in an `.instrumentbundle`. What the browser can do, and what stays on the desktop, is in [specs/online.md](specs/online.md). The steps for leaving the Java studio are in the [changelog](CHANGELOG.md).
 
 ## An instrument, and the notes it plays
 
@@ -50,24 +115,25 @@ Because the sound and the window share the process, the carton follows the sampl
 
 Tools → Recognition paints hole and paper on a carton photograph. Train and read fits a small pixel network in this process, by backpropagation, on those labels. A fit uses at most 2,000 samples of each class. The default window is 5 by 5 pixels: the centre, the inner mean, the window mean, and the change across those five pixels. A hole on a carton is wider than one pixel and only slightly lighter than the paper, so that change is the signal. The other windows are a 3 by 3 contrast, a 3 by 3 patch of grey samples, and a 5 by 5 patch. The weights stay in memory as ordinary floating-point values. The network writes one probability image. The column reader already used for a grey threshold turns the bright pixels into holes, and those holes can be saved on the book.
 
-The original studio classified those pixels with Fiji and Trainable Weka. This reader is the network above, in the same binary as the synthesizer and the book window. The terminal `aprint-recognize` still reads by grey threshold. A saved network is not loaded on that command yet. An agent another program can call is still ahead. The learning in this build is the hole reader.
+The original studio classified those pixels with Fiji and Trainable Weka. This reader is the network above, in the same binary as the synthesizer and the book window. The terminal `aprint-recognize` still reads by grey threshold. A saved network is not loaded on that command yet. The learning in this build is the hole reader.
 
 ## Where the rewrite stands
 
 | | In this build | Still ahead |
 |---|---|---|
-| Books | New book, open, save, and save as the 2010 namespace. Several books at once. Undo, copy, paste, delete, merge overlaps, transpose. | |
-| View | Pan, zoom, fit, a time ruler, pipe-stop colors, the playhead. | |
+| Books | New book, open, save, and save as the 2010 namespace. Several books at once. Undo, copy, paste, delete, merge overlaps, transpose. Arrangement brief on **This book**. | |
+| View | Pan, zoom, fit, a time ruler, pipe-stop colors, the playhead. Staff score under the carton, sharing that playhead. | |
 | Hearing | Play from the playhead, stop, and rewind. Import MIDI into a book. `aprint` and the File menu export WAV, Ogg, MIDI, a scrolling movie, and a PDF of the printed book. | |
 | Checks | Short holes, short gaps, and overlaps, listed beside the book. Choosing one shows those holes. | |
 | Instruments | Open a folder of bundles. Edit the scale, the picture, the sounds, the drums, and the scripts stored in the bundle. | The online warehouse that copies bundles down. |
 | Scripts | Lua on the open book, and the same engine in a model-editor script box. The [scripting guide](https://barrelorgandiscovery.github.io/aprintproject-rust/) is the reference. | |
+| Score | Staff reading of the holes. Octave up, octave down, pick notes, ligature. | Printed page layout of that staff. |
 | Model editor | A graph of boxes: MIDI in, a scale’s tracks, an open book, a script. | |
 | Recognition | A window that reads holes from a carton picture, trains on labels you paint, and can save a book. | |
 | Machines | | Punch and laser output, G-code, and the scan wizard that builds a strip from a camera or a film. |
 | Library | The bundles you point the studio at, including the ones shipped in `data/repository`. | Search across that library. |
 | Web | A WebAssembly build of the book window, with the shipped instruments. Open a `.book` from the File menu, or drop one on the page. Hearing uses the browser’s audio and the instrument samples. | |
-| Agent | | A local server another program can call. |
+| Agent | Start with `--mcp`. An LLM host reads the desk and runs the same commands as the menus. | |
 
 ## In the browser
 
@@ -94,7 +160,7 @@ The original is [APrint Studio](https://github.com/barrelorgandiscovery/aprintpr
 | Books | New book, open, save, save as 2010, several books at once | The same |
 | Editing | Create, cut, select, copy, paste, delete, space, scale, undo, redo | The same, and merge overlaps. Transpose is a command on the book; the original does that through MIDI import and a convert script |
 | Markers | Named markers, and a list that moves or copies a span | Ahead |
-| View | Pan, zoom, zoom to a rectangle, fit, time ruler, pipe-stop colors, pitch colors, measure | Pan, zoom, zoom to a rectangle, fit, ruler, pipe-stop colors, pitch colors. Measure is ahead |
+| View | Pan, zoom, zoom to a rectangle, fit, time ruler, pipe-stop colors, pitch colors, measure | Pan, zoom, zoom to a rectangle, fit, ruler, pipe-stop colors, pitch colors. Staff score under the carton. Measure is ahead |
 | Hearing | Play, a speed slider, stop, rewind, and a MIDI port | Play, stop, rewind, and play-at-time. The speed slider and a MIDI port are ahead |
 | Exchange | MIDI and KAR import. Export WAV, MIDI, Ogg, and a movie | MIDI import. `aprint` and the File menu export WAV, MIDI, Ogg, a movie, and a PDF of the printed book |
 | Checks | Short holes and short gaps. Overlaps come out of a MIDI import | Short holes, short gaps, and overlaps on the open book |
@@ -105,7 +171,7 @@ The original is [APrint Studio](https://github.com/barrelorgandiscovery/aprintpr
 | Machines | Punch plan, laser, G-code, CAD, and PerfoCommander | Ahead |
 | Print | Preview and print | PDF of the printed book, one page per slice, at 100% |
 | Search | Search the library and open a result | Ahead |
-| Agent | A local server, only when the process is started with it on | Ahead |
+| Agent | A local server, only when the process is started with it on | The same idea: `--mcp`, three tools, loopback port 9090 |
 | Help | Help, About, a defect report, a label translator | About. Help, reports, and the translator are ahead |
 | Languages | English, French, German, Italian, Spanish | English, French, Dutch, German |
 | Browser | A desktop application | A WebAssembly book window, with the shipped instruments, published on the project site |
