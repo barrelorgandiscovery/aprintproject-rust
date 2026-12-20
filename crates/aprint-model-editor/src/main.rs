@@ -35,6 +35,48 @@ fn main() -> ExitCode {
     ExitCode::SUCCESS
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn repository_flag_sets_the_path() {
+        let args = Args::try_parse_from(["aprint-model-editor", "--repository", "data/repository"])
+            .expect("parse");
+        assert_eq!(
+            args.repository.as_deref(),
+            Some(std::path::Path::new("data/repository"))
+        );
+    }
+
+    #[test]
+    fn repository_flag_is_optional() {
+        let args = Args::try_parse_from(["aprint-model-editor"]).expect("parse");
+        assert!(args.repository.is_none());
+        assert!(args.language.is_none());
+        assert!(args.model.is_none());
+    }
+
+    #[test]
+    fn model_argument_can_follow_repository_and_language() {
+        let args = Args::try_parse_from([
+            "aprint-model-editor",
+            "--repository",
+            "data/repository",
+            "--language",
+            "fr",
+            "graph.model",
+        ])
+        .expect("parse");
+        assert_eq!(
+            args.model.as_deref(),
+            Some(std::path::Path::new("graph.model"))
+        );
+        assert!(args.repository.is_some());
+        assert_eq!(args.language.as_deref(), Some("fr"));
+    }
+}
+
 /// Standalone model editor. It does not open a book window.
 #[derive(Parser)]
 #[command(name = "aprint-model-editor", about = "APrint model editor")]

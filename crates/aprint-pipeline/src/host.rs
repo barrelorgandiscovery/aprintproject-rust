@@ -3,7 +3,10 @@
 //! The trait is the whole binding. [`SessionBinding`] is what the studio fills
 //! from the open repository, the active book, and the list of books to show.
 //! [`FolderHost`] is the same binding with no book window.
+//! [`InMemoryModel`] is the scale and instrument snapshot those hosts keep, so
+//! drawing a concentrator does not open the repository again.
 
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -79,6 +82,66 @@ pub fn read_book_file(path: &Path) -> Result<Book, String> {
     aprint_formats::read_book(&text).map_err(|err| err.to_string())
 }
 
+/// Scales and instruments kept in memory for the graph editor.
+///
+/// A folder is read when the host is pointed at it. Later name and scale
+/// lookups use this snapshot.
+#[derive(Clone, Debug, Default)]
+pub struct InMemoryModel {
+    scales: Vec<Scale>,
+    instruments: Vec<(String, Scale)>,
+}
+
+impl InMemoryModel {
+    /// Reads the folder once: loose scales, then each instrument scale.
+    pub fn from_folder(root: &Path) -> Self {
+        Self {
+            scales: library_scales(root),
+            instruments: library_instruments(root),
+        }
+    }
+
+    /// Snapshot the studio already holds. Instrument scales stay available
+    /// under the scale name, the same way a folder listing does.
+    pub fn from_snapshot(scales: Vec<Scale>, instruments: Vec<(String, Scale)>) -> Self {
+        Self {
+            scales,
+            instruments,
+        }
+    }
+
+    pub fn scales(&self) -> &[Scale] {
+        &self.scales
+    }
+
+    pub fn instruments(&self) -> &[(String, Scale)] {
+        &self.instruments
+    }
+
+    pub fn scale_names(&self) -> Vec<String> {
+        merged_scale_names(&self.scales, &self.instruments)
+    }
+
+    pub fn scale(&self, name: &str) -> Option<Scale> {
+        find_scale(&self.scales, &self.instruments, name).cloned()
+    }
+
+    pub fn instrument_names(&self) -> Vec<String> {
+        self.instruments
+            .iter()
+            .map(|(name, _)| name.clone())
+            .collect()
+    }
+
+    pub fn instrument_scale(&self, name: &str) -> Result<Scale, String> {
+        self.instruments
+            .iter()
+            .find(|(instrument, _)| instrument == name)
+            .map(|(_, scale)| scale.clone())
+            .ok_or_else(|| format!("instrument {name} not found"))
+    }
+}
+
 /// Snapshot the studio refreshes each frame.
 ///
 /// `opened` collects books the graph asked the window to show. The studio
@@ -88,7 +151,7 @@ pub struct SessionBinding {
     pub scales: Vec<Scale>,
     pub instruments: Vec<(String, Scale)>,
     pub active_book: Option<Book>,
-    /// When set, scale and instrument lookups use this folder instead of [`Self::scales`].
+    /// Folder last loaded into [`Self::scales`] and [`Self::instruments`].
     repository: Option<PathBuf>,
     opened: Vec<(Book, String)>,
 }
@@ -114,37 +177,14 @@ impl SessionBinding {
 
 impl PipelineHost for SessionBinding {
     fn scale_names(&self) -> Vec<String> {
-        if let Some(root) = &self.repository {
-            return library_scales(root)
-                .into_iter()
-                .map(|scale| scale.name().to_string())
-                .collect();
-        }
-        self.scales
-            .iter()
-            .map(|scale| scale.name().to_string())
-            .collect()
+        merged_scale_names(&self.scales, &self.instruments)
     }
 
     fn scale(&self, name: &str) -> Option<Scale> {
-        if let Some(root) = &self.repository {
-            return library_scales(root)
-                .into_iter()
-                .find(|scale| scale.name() == name);
-        }
-        self.scales
-            .iter()
-            .find(|scale| scale.name() == name)
-            .cloned()
+        find_scale(&self.scales, &self.instruments, name).cloned()
     }
 
     fn instrument_names(&self) -> Vec<String> {
-        if let Some(root) = &self.repository {
-            return library_instruments(root)
-                .into_iter()
-                .map(|(name, _)| name)
-                .collect();
-        }
         self.instruments
             .iter()
             .map(|(name, _)| name.clone())
@@ -152,13 +192,6 @@ impl PipelineHost for SessionBinding {
     }
 
     fn instrument_scale(&self, name: &str) -> Result<Scale, String> {
-        if let Some(root) = &self.repository {
-            return library_instruments(root)
-                .into_iter()
-                .find(|(instrument, _)| instrument == name)
-                .map(|(_, scale)| scale)
-                .ok_or_else(|| format!("instrument {name} not found"));
-        }
         self.instruments
             .iter()
             .find(|(instrument, _)| instrument == name)
@@ -186,6 +219,9 @@ impl PipelineHost for SessionBinding {
     fn set_repository(&mut self, root: Option<PathBuf>) -> Result<(), String> {
         if let Some(path) = &root {
             accept_repository(path)?;
+            let model = InMemoryModel::from_folder(path);
+            self.scales = model.scales;
+            self.instruments = model.instruments;
         }
         self.repository = root;
         Ok(())
@@ -197,16 +233,25 @@ impl PipelineHost for SessionBinding {
 }
 
 /// Folder of scales and instruments, with nowhere to open a book window.
+///
+/// The folder is read into [`InMemoryModel`] when the host is created or
+/// pointed at another path. Drawing then uses that snapshot.
 #[derive(Clone, Debug, Default)]
 pub struct FolderHost {
     root: Option<PathBuf>,
+    model: InMemoryModel,
     opened: Vec<(Book, String)>,
 }
 
 impl FolderHost {
     pub fn new(root: Option<PathBuf>) -> Self {
+        let model = root
+            .as_ref()
+            .map(|path| InMemoryModel::from_folder(path))
+            .unwrap_or_default();
         Self {
             root,
+            model,
             opened: Vec::new(),
         }
     }
@@ -214,52 +259,30 @@ impl FolderHost {
     pub fn opened(&self) -> &[(Book, String)] {
         &self.opened
     }
+
+    pub fn model(&self) -> &InMemoryModel {
+        &self.model
+    }
 }
 
 impl PipelineHost for FolderHost {
     fn scale_names(&self) -> Vec<String> {
-        self.root
-            .as_ref()
-            .map(|root| {
-                library_scales(root)
-                    .into_iter()
-                    .map(|scale| scale.name().to_string())
-                    .collect()
-            })
-            .unwrap_or_default()
+        self.model.scale_names()
     }
 
     fn scale(&self, name: &str) -> Option<Scale> {
-        self.root.as_ref().and_then(|root| {
-            library_scales(root)
-                .into_iter()
-                .find(|scale| scale.name() == name)
-        })
+        self.model.scale(name)
     }
 
     fn instrument_names(&self) -> Vec<String> {
-        self.root
-            .as_ref()
-            .map(|root| {
-                library_instruments(root)
-                    .into_iter()
-                    .map(|(name, _)| name)
-                    .collect()
-            })
-            .unwrap_or_default()
+        self.model.instrument_names()
     }
 
     fn instrument_scale(&self, name: &str) -> Result<Scale, String> {
-        self.root
-            .as_ref()
-            .ok_or_else(|| format!("instrument {name} not found"))
-            .and_then(|root| {
-                library_instruments(root)
-                    .into_iter()
-                    .find(|(instrument, _)| instrument == name)
-                    .map(|(_, scale)| scale)
-                    .ok_or_else(|| format!("instrument {name} not found"))
-            })
+        if self.root.is_none() {
+            return Err(format!("instrument {name} not found"));
+        }
+        self.model.instrument_scale(name)
     }
 
     fn read_book(&self, path: &Path) -> Result<Book, String> {
@@ -283,6 +306,10 @@ impl PipelineHost for FolderHost {
         if let Some(path) = &root {
             accept_repository(path)?;
         }
+        self.model = root
+            .as_ref()
+            .map(|path| InMemoryModel::from_folder(path))
+            .unwrap_or_default();
         self.root = root;
         Ok(())
     }
@@ -301,11 +328,62 @@ fn accept_repository(root: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Scales a concentrator or a distributor can pick.
+///
+/// Loose `.gamme` files come first. The shipped repository is a folder of
+/// `.instrumentbundle` files and has no `scales/` directory, so the scale
+/// stored on each instrument is listed too. A name that appears twice is kept
+/// once.
 fn library_scales(root: &Path) -> Vec<Scale> {
-    aprint_repository::Library::read(root)
-        .ok()
-        .and_then(|library| library.scales().ok())
-        .unwrap_or_default()
+    let Ok(library) = aprint_repository::Library::read(root) else {
+        return Vec::new();
+    };
+    let mut scales = library.scales().unwrap_or_default();
+    let mut seen: HashSet<String> = scales
+        .iter()
+        .map(|scale| scale.name().to_string())
+        .collect();
+    if let Ok(instruments) = library.instruments() {
+        for installed in instruments {
+            let scale = installed.instrument.scale;
+            if seen.insert(scale.name().to_string()) {
+                scales.push(scale);
+            }
+        }
+    }
+    scales
+}
+
+fn merged_scale_names(scales: &[Scale], instruments: &[(String, Scale)]) -> Vec<String> {
+    let mut names = Vec::new();
+    let mut seen = HashSet::new();
+    for scale in scales {
+        if seen.insert(scale.name().to_string()) {
+            names.push(scale.name().to_string());
+        }
+    }
+    for (_, scale) in instruments {
+        if seen.insert(scale.name().to_string()) {
+            names.push(scale.name().to_string());
+        }
+    }
+    names
+}
+
+fn find_scale<'a>(
+    scales: &'a [Scale],
+    instruments: &'a [(String, Scale)],
+    name: &str,
+) -> Option<&'a Scale> {
+    scales
+        .iter()
+        .find(|scale| scale.name() == name)
+        .or_else(|| {
+            instruments
+                .iter()
+                .find(|(_, scale)| scale.name() == name)
+                .map(|(_, scale)| scale)
+        })
 }
 
 fn library_instruments(root: &Path) -> Vec<(String, Scale)> {

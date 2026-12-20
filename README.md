@@ -140,6 +140,12 @@ cargo run --release -p aprint-studio --bin aprint-studio -- --repository data/re
 
 `--repository` is a folder of `.instrumentbundle` files. The studio lists those instruments at startup. Without the flag, choose the folder from the File menu.
 
+The model editor on its own takes the same flag. That folder supplies the scales and instruments the graph can use. The window does not choose the folder.
+
+```bash
+cargo run --release -p aprint-model-editor -- --repository data/repository
+```
+
 `--language` selects the interface language and overrides the saved one. The codes are `en`, `fr`, `nl`, and `de`. The studio remembers that choice for the next launch.
 
 ```bash

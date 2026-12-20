@@ -119,8 +119,6 @@ pub struct ModelEditor {
     report_rx: Option<Receiver<aprint_pipeline::Report>>,
     cancel: Arc<AtomicBool>,
     status: String,
-    repository_path: String,
-    repository_seeded: bool,
     path: Option<PathBuf>,
     language: Language,
     config: Option<NodeId>,
@@ -152,8 +150,6 @@ impl ModelEditor {
             report_rx: None,
             cancel: Arc::new(AtomicBool::new(false)),
             status: String::new(),
-            repository_path: String::new(),
-            repository_seeded: false,
             path: None,
             language: Language::English,
             config: None,
@@ -213,7 +209,6 @@ impl ModelEditor {
         if !self.status.is_empty() {
             ui.label(&self.status);
         }
-        self.repository_row(ui);
         ui.add_space(f32::from(theme::SPACE_LG));
         let gap = f32::from(theme::SPACE_LG);
         // The console is a dock. The graph must not grow past it, or the
@@ -349,79 +344,6 @@ impl ModelEditor {
             y,
             egui::Stroke::new(1.0, theme::STROKE),
         );
-    }
-
-    fn repository_row(&mut self, ui: &mut egui::Ui) {
-        if !self.repository_seeded {
-            if let Some(path) = self.host.with(|host| host.repository()) {
-                self.repository_path = path.display().to_string();
-            }
-            self.repository_seeded = true;
-        }
-        let text = i18n::text(self.language);
-        let mut apply = false;
-        labeled(ui, text.repository, |ui| {
-            let width = ui.available_width();
-            ui.allocate_ui_with_layout(
-                egui::vec2(width, ui.spacing().interact_size.y),
-                egui::Layout::right_to_left(egui::Align::Center),
-                |ui| {
-                    let browse = crate::icons::labeled(
-                        ui,
-                        crate::icons::OPEN,
-                        text.browse,
-                        egui::Color32::PLACEHOLDER,
-                    );
-                    if ui.button(browse).clicked() {
-                        if let Some(path) = rfd::FileDialog::new().pick_folder() {
-                            self.repository_path = full_path(&path);
-                            apply = true;
-                        }
-                    }
-                    let field = ui.add(
-                        egui::TextEdit::singleline(&mut self.repository_path)
-                            .desired_width(ui.available_width()),
-                    );
-                    if field.lost_focus() {
-                        apply = true;
-                    }
-                },
-            );
-        });
-        if self.repository_path.trim().is_empty() {
-            theme::hint_line(ui, text.repository_hint);
-        }
-        if apply {
-            self.apply_repository();
-        }
-    }
-
-    fn apply_repository(&mut self) {
-        let trimmed = self.repository_path.trim();
-        let next = if trimmed.is_empty() {
-            None
-        } else {
-            Some(PathBuf::from(trimmed))
-        };
-        let current = self.host.with(|host| host.repository());
-        if current.as_deref() == next.as_deref() {
-            return;
-        }
-        match self.host.with(|host| host.set_repository(next.clone())) {
-            Ok(()) => {
-                if let Some(path) = next {
-                    self.repository_path = full_path(&path);
-                    self.status = i18n::fill(
-                        i18n::text(self.language).repository_set,
-                        &[("name", &self.repository_path)],
-                    );
-                } else {
-                    self.repository_path.clear();
-                    self.status.clear();
-                }
-            }
-            Err(err) => self.status = err,
-        }
     }
 
     fn palette(&mut self, ui: &mut egui::Ui) {
@@ -1298,6 +1220,32 @@ impl SnarlViewer<Kind> for Viewer<'_> {
         if let Some(line) = config_line(kind, self.host, self.language) {
             ui.label(egui::RichText::new(line).small().weak());
         }
+        let file_book = match kind {
+            Kind::Terminal {
+                data: DataType::Book,
+                entry: true,
+                ..
+            } => Some(true),
+            Kind::Terminal {
+                data: DataType::File,
+                entry: true,
+                ..
+            } => Some(false),
+            _ => None,
+        };
+        if let Some(book) = file_book {
+            let browse = i18n::text(self.language).browse;
+            let label =
+                crate::icons::labeled(ui, crate::icons::OPEN, browse, egui::Color32::PLACEHOLDER);
+            if ui.button(label).clicked() {
+                if let Some(path) = pick_path(book) {
+                    if let Some(Kind::Terminal { text, .. }) = snarl.get_node_mut(node) {
+                        *text = path;
+                        self.edited = true;
+                    }
+                }
+            }
+        }
     }
 
     fn node_frame(
@@ -1675,17 +1623,27 @@ fn file_path_field(ui: &mut egui::Ui, value: &mut String, browse: &str, book: bo
             let label =
                 crate::icons::labeled(ui, crate::icons::OPEN, browse, egui::Color32::PLACEHOLDER);
             if ui.button(label).clicked() {
-                let mut dialog = rfd::FileDialog::new();
-                if book {
-                    dialog = dialog.add_filter("Book", &["book"]);
-                }
-                if let Some(path) = dialog.pick_file() {
-                    *value = full_path(&path);
+                if let Some(path) = pick_path(book) {
+                    *value = path;
                 }
             }
             ui.add(egui::TextEdit::singleline(value).desired_width(ui.available_width()));
         },
     );
+}
+
+/// Opens a file dialog for a terminal path. Book inputs list `.book` files.
+/// Other file inputs list MIDI and KAR first, then books.
+fn pick_path(book: bool) -> Option<String> {
+    let mut dialog = rfd::FileDialog::new();
+    if book {
+        dialog = dialog.add_filter("Book", &["book"]);
+    } else {
+        dialog = dialog
+            .add_filter("MIDI", &["mid", "midi", "kar"])
+            .add_filter("Book", &["book"]);
+    }
+    dialog.pick_file().map(|path| full_path(&path))
 }
 
 /// The path a file dialog returns, as an absolute path.

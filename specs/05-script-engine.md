@@ -45,7 +45,7 @@ Save and Open write our JSON, schema 1, with a `.model` extension. That file is 
 
 ## How a run reaches the book window
 
-The studio keeps one `SessionBinding` behind a mutex. Each frame, before the editor draws, it copies the repository scales, the instruments, and the active book into that binding. The editor's host is a bridge over the same mutex. A script calls the bridge. The bridge locks, copies what it needs, and releases the lock before Lua continues.
+The studio keeps one `SessionBinding` behind a mutex. Each frame, before the editor draws, it copies the repository scales, the instruments, and the active book into that binding. Those scales and instruments are the in-memory catalog in [Repository catalog](08-repository-catalog.md). The editor's host is a bridge over the same mutex. A script calls the bridge. The bridge locks, copies what it needs, and releases the lock before Lua continues. The standalone editor loads the same catalog once into `InMemoryModel`.
 
 ```mermaid
 sequenceDiagram

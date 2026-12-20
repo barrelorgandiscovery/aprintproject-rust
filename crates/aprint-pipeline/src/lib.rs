@@ -22,7 +22,9 @@ pub use book_run::{
     BookScriptLimit, ParamKind, ParamValue, ScriptParam, ScriptReport,
 };
 pub use document::{read_graph, write_graph};
-pub use host::{share, FolderHost, HostHandle, OpenOutcome, PipelineHost, SessionBinding};
+pub use host::{
+    share, FolderHost, HostHandle, InMemoryModel, OpenOutcome, PipelineHost, SessionBinding,
+};
 pub use midi_events::{read_midi_notes, NoteEvent};
 pub use model::{
     connect, BlockName, DataType, Direction, Graph, Kind, Link, LinkError, Node, Port,

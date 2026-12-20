@@ -856,6 +856,83 @@ fn a_folder_host_uses_the_repository_it_is_given() {
 }
 
 #[test]
+fn a_folder_of_instrument_bundles_lists_their_scales() {
+    let root = aprint_repository::repository_data_dir();
+    let host = share(FolderHost::new(Some(root)));
+    let names = host.with(|host| host.scale_names());
+    assert!(
+        names.iter().any(|name| name == "52 Limonaire"),
+        "scale names were {names:?}"
+    );
+    assert!(
+        host.with(|host| host.scale("52 Limonaire")).is_some(),
+        "52 Limonaire should resolve from the bundle folder"
+    );
+    let instruments = host.with(|host| host.instrument_names());
+    assert!(
+        instruments
+            .iter()
+            .any(|name| name == "52 Limonaire Fournier"),
+        "instrument names were {instruments:?}"
+    );
+}
+
+#[test]
+fn a_folder_host_answers_from_the_in_memory_model() {
+    let root = aprint_repository::repository_data_dir();
+    let host = FolderHost::new(Some(root));
+    let model = host.model();
+    assert!(
+        model
+            .scale_names()
+            .iter()
+            .any(|name| name == "52 Limonaire"),
+        "in-memory scales were {:?}",
+        model.scale_names()
+    );
+    assert!(model.scale("52 Limonaire").is_some());
+    assert!(PipelineHost::scale(&host, "52 Limonaire").is_some());
+}
+
+#[test]
+fn setting_a_repository_loads_the_in_memory_model() {
+    let root = aprint_repository::repository_data_dir();
+    let mut binding = crate::SessionBinding::default();
+    binding
+        .set_repository(Some(root))
+        .expect("shipped repository");
+    assert!(
+        binding
+            .scale_names()
+            .iter()
+            .any(|name| name == "52 Limonaire"),
+        "binding scales were {:?}",
+        binding.scale_names()
+    );
+    assert!(binding.scale("52 Limonaire").is_some());
+}
+
+#[test]
+fn a_studio_snapshot_lists_scales_stored_on_instruments() {
+    let mut binding = crate::SessionBinding::default();
+    binding.sync(
+        Vec::new(),
+        vec![("52 Limonaire Fournier".into(), scale("52 Limonaire", &[60]))],
+        None,
+    );
+    let host = share(binding);
+    assert_eq!(
+        host.with(|host| host.scale_names()),
+        vec!["52 Limonaire".to_string()]
+    );
+    assert_eq!(
+        host.with(|host| host.scale("52 Limonaire"))
+            .map(|scale| scale.name().to_string()),
+        Some("52 Limonaire".into())
+    );
+}
+
+#[test]
 fn a_book_terminal_loads_the_file() {
     let (fake, host) = fake(OpenOutcome::Shown);
     let mut source = Book::new(scale("duo", &[60, 62]), "tune");
@@ -1069,6 +1146,41 @@ fn holes_merge_matches_the_kernel_merge() {
     assert_eq!(holes, kept);
     assert_eq!(holes.len(), 1);
     assert_eq!(holes[0].length, TimeUs(1500));
+}
+
+#[test]
+fn the_52_limonaire_example_builds_a_book_from_midi() {
+    let root = aprint_repository::repository_data_dir();
+    let models = root.join("../models");
+    let model = models.join("midi-to-52-limonaire.model");
+    let midi = models.join("52-limonaire-example.mid");
+    let host = share(FolderHost::new(Some(root)));
+    let text = std::fs::read_to_string(&model).expect("example model");
+    let mut graph = crate::read_graph(&text).expect("read model");
+    let node = graph.node_mut(1).expect("midi file terminal");
+    let Kind::Terminal { text: path, .. } = &mut node.kind else {
+        panic!("node 1 is the midi file terminal");
+    };
+    *path = midi.display().to_string();
+    let issues = check(&graph, &host);
+    assert!(issues.is_empty(), "{issues:?}");
+    let report = run(&graph, &host, &AtomicBool::new(false));
+    assert!(
+        report
+            .lines
+            .iter()
+            .any(|line| matches!(line, Line::StoredBook)),
+        "{:?}",
+        report.lines
+    );
+    assert!(
+        !report
+            .lines
+            .iter()
+            .any(|line| matches!(line, Line::Failed { .. } | Line::ModelHasErrors)),
+        "{:?}",
+        report.lines
+    );
 }
 
 fn note_off(delta: u32, channel: midly::num::u4, key: u8) -> midly::TrackEvent<'static> {

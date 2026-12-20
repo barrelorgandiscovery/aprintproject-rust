@@ -57,7 +57,8 @@ fn reference_headings_match_the_bound_names() {
             let left = headings(english);
             let right = headings(&text);
             assert_eq!(
-                left, right,
+                left,
+                right,
                 "{lang} reference/{page} headings diverged from the English book.\n\
                  in English only: {}\n\
                  in {lang} only: {}",

@@ -20,9 +20,10 @@ use aprint_pipeline::FolderHost;
 
 /// Opens the model editor in its own window.
 ///
-/// `repository` is a folder of scales and instruments. With no folder, blocks
-/// that need a scale or an instrument stay unconfigured. A book the graph
-/// opens is kept by the host, because this window is not the book window.
+/// `repository` is a folder of scales and instruments. The window does not
+/// choose that folder. With no folder, blocks that need a scale or an
+/// instrument stay unconfigured. A book the graph opens is kept by the host,
+/// because this window is not the book window.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn run(
     repository: Option<PathBuf>,

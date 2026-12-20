@@ -10,7 +10,7 @@ Les arguments sont positionnels. Un mauvais type fait échouer le script. Le car
 repository_scales()
 ```
 
-Renvoie un tableau Lua de noms de gammes, l'indice 1 en premier. Les noms sont les gammes que l'hôte utilise : l'instantané du studio, ou le dossier du dépôt quand l'éditeur de modèle en a un. Une source vide renvoie un tableau vide, dans lequel `ipairs` n'entre pas.
+Renvoie un tableau Lua de noms de gammes, l'indice 1 en premier. Les noms sont les gammes que l'hôte utilise : l'instantané du studio, ou le dossier du dépôt donné à l'éditeur de modèle autonome. Une source vide renvoie un tableau vide, dans lequel `ipairs` n'entre pas.
 
 ## `repository_scale`
 
