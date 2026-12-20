@@ -32,6 +32,7 @@ Quatre modules portent le chrome de toutes les fenêtres de ce crate.
 | `i18n.rs` | Tout texte visible, en anglais, français, néerlandais et allemand. `i18n::t()` est lu au moment du dessin. |
 | `preferences.rs` | Un document de préférences. Langue, libellés de barre, commandes d'export sur la barre, talon. |
 | `instrument_pick.rs` | Cartes et définition d'un instrument : format du carton, pistes, notes, jeux, contrôles des trous. |
+| `scale_view.rs` | Dessin de la gamme : le papier à sa taille en millimètres, une bande par piste, le survol, le clic, et le zoom. |
 
 Ces modules servent la fenêtre du carton, l'éditeur d'instrument, l'éditeur de gamme, le dialogue de nouveau carton, la console Lua, la reconnaissance et la capture. `aprint-recognize-gui` ouvre la même fenêtre de reconnaissance, donc le même chrome.
 
@@ -56,6 +57,7 @@ Les contrôles partagés, et leur emploi :
 | `instrument_pick::picker` | Cartes d'instrument pour le nouveau carton. Chaque carte montre le nom, la photo du paquet quand elle existe, le papier, et les faits de la gamme. |
 | `instrument_pick::choice` | Liste de noms, puis la même définition, dans un panneau étroit. |
 | `instrument_pick::facts` / `definition` | Largeur, vitesse, pistes, barres de notes par jeu, tuyaux, percussions, contrôles. Lecture seule. |
+| `scale_view::ScaleView` | Papier à l'échelle, pistes étiquetées, talon, sens de défilement. Le clic choisit une piste. |
 
 `theme::floating` ouvre un dialogue avec une barre de titre plus courte que le corps de la fenêtre.
 

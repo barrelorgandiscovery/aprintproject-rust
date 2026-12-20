@@ -22,6 +22,7 @@ mod preferences;
 #[cfg(not(target_arch = "wasm32"))]
 mod recognition;
 mod scale_editor;
+mod scale_view;
 #[cfg(not(target_arch = "wasm32"))]
 mod script_desk;
 mod studio;

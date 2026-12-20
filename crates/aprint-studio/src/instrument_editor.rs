@@ -41,6 +41,7 @@ struct SoundUi {
     add_loop_start: i64,
     add_loop_end: i64,
     confirm_remove: Option<usize>,
+    view: crate::scale_view::ScaleView,
 }
 
 impl Default for SoundUi {
@@ -58,6 +59,7 @@ impl Default for SoundUi {
             add_loop_start: 0,
             add_loop_end: 1,
             confirm_remove: None,
+            view: crate::scale_view::ScaleView::new(),
         }
     }
 }
@@ -85,6 +87,12 @@ pub struct InstrumentEditor {
     confirm_open: bool,
     /// Decoded picture for the general page. Dropped when the JPEG changes.
     picture_view: Option<PictureView>,
+    #[cfg(not(target_arch = "wasm32"))]
+    scale_pdf_open: bool,
+    #[cfg(not(target_arch = "wasm32"))]
+    scale_pdf_paper: aprint_print::Paper,
+    #[cfg(not(target_arch = "wasm32"))]
+    scale_pdf_orientation: aprint_print::Orientation,
 }
 
 impl InstrumentEditor {
@@ -115,6 +123,12 @@ impl InstrumentEditor {
             status_error: false,
             confirm_open: false,
             picture_view: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            scale_pdf_open: false,
+            #[cfg(not(target_arch = "wasm32"))]
+            scale_pdf_paper: aprint_print::Paper::A4,
+            #[cfg(not(target_arch = "wasm32"))]
+            scale_pdf_orientation: aprint_print::Orientation::Portrait,
         }
     }
 
@@ -184,6 +198,8 @@ impl InstrumentEditor {
             });
         ui.separator();
         editor_ui::status_line(ui, &self.status, self.status_error);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.scale_pdf_window(ui.ctx());
     }
 
     fn menu_bar(&mut self, ui: &mut egui::Ui, window: InstrumentWindow) {
@@ -232,6 +248,17 @@ impl InstrumentEditor {
                             .clicked()
                         {
                             save_as = true;
+                        }
+                        #[cfg(not(target_arch = "wasm32"))]
+                        if editor_ui::command_button(
+                            ui,
+                            icons::MUSICAL_SCALE,
+                            text.export_scale_pdf,
+                        )
+                        .on_hover_text(text.export_scale_pdf_hover)
+                        .clicked()
+                        {
+                            self.scale_pdf_open = true;
                         }
                     });
                 },
@@ -458,7 +485,11 @@ impl InstrumentEditor {
             .ui_with_preface(ui, &mut self.document.scale, |ui| {
                 let text = crate::i18n::t();
                 editor_ui::section(ui, text.scale_file, text.scale_file_hint, |ui| {
-                    ui.horizontal(|ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing = egui::vec2(
+                            f32::from(crate::theme::SPACE_SM),
+                            f32::from(crate::theme::SPACE_SM),
+                        );
                         import = ui
                             .button(text.import_gamme)
                             .on_hover_text(text.import_gamme_hover)
@@ -467,6 +498,14 @@ impl InstrumentEditor {
                             .button(text.save_gamme)
                             .on_hover_text(text.save_gamme_hover)
                             .clicked();
+                        #[cfg(not(target_arch = "wasm32"))]
+                        if ui
+                            .button(text.export_scale_pdf)
+                            .on_hover_text(text.export_scale_pdf_hover)
+                            .clicked()
+                        {
+                            self.scale_pdf_open = true;
+                        }
                     });
                 });
                 ui.add_space(f32::from(crate::theme::SPACE_LG));
@@ -541,7 +580,9 @@ impl InstrumentEditor {
         editor_ui::section(ui, text.keyboard, text.where_it_plays_hint, |ui| {
             self.piano(ui, rows);
             ui.add_space(f32::from(crate::theme::SPACE_SM));
-            ui.strong(text.scale_section);
+            ui.strong(text.scale_drawing);
+            editor_ui::hint_line(ui, text.scale_map_hint);
+            ui.add_space(f32::from(crate::theme::SPACE_SM));
             self.scale_strip(ui);
         });
     }
@@ -870,29 +911,39 @@ impl InstrumentEditor {
     }
 
     fn scale_strip(&mut self, ui: &mut egui::Ui) {
-        let rows: Vec<(String, Option<u8>)> = self
-            .document
+        let selected = self.marked_track();
+        let hit = self.sounds.view.show(
+            ui,
+            &self.document.scale,
+            selected,
+            "instrument-scale-drawing",
+        );
+        if let Some(index) = hit.hovered {
+            self.sounds.marked = self
+                .document
+                .scale
+                .tracks()
+                .get(index)
+                .and_then(crate::scale_view::note_midi);
+        }
+        if let Some(index) = hit.clicked {
+            let midi = self
+                .document
+                .scale
+                .tracks()
+                .get(index)
+                .and_then(crate::scale_view::note_midi);
+            self.apply_strip_click(midi);
+        }
+    }
+
+    fn marked_track(&self) -> Option<usize> {
+        let midi = self.sounds.marked?;
+        self.document
             .scale
             .tracks()
             .iter()
-            .enumerate()
-            .map(|(index, track)| (track_line(index, track), note_midi(track)))
-            .collect();
-        egui::ScrollArea::vertical()
-            .id_salt("instrument-scale-strip")
-            .max_height(160.0)
-            .show(ui, |ui| {
-                for (label, midi) in &rows {
-                    let selected = midi.is_some() && self.sounds.marked == *midi;
-                    let response = ui.selectable_label(selected, label);
-                    if response.hovered() {
-                        self.sounds.marked = *midi;
-                    }
-                    if response.clicked() {
-                        self.apply_strip_click(*midi);
-                    }
-                }
-            });
+            .position(|track| crate::scale_view::note_midi(track) == Some(midi))
     }
 
     fn apply_strip_click(&mut self, midi: Option<u8>) {
@@ -1403,6 +1454,149 @@ impl InstrumentEditor {
         }
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
+    fn scale_pdf_window(&mut self, ctx: &egui::Context) {
+        if !self.scale_pdf_open {
+            return;
+        }
+        let mut open = true;
+        let text = crate::i18n::t();
+        let paper = self.scale_pdf_paper;
+        let orientation = self.scale_pdf_orientation;
+        let notice = match aprint_print::plan_scale(&self.document.scale, paper, orientation) {
+            Ok(_) => ScalePdfNotice::Ready(text.scale_pdf_real.into()),
+            Err(aprint_print::PrintError::ScaleDoesNotFit(fit)) => {
+                ScalePdfNotice::Blocked(scale_pdf_too_big(&fit))
+            }
+            Err(err) => ScalePdfNotice::Blocked(crate::i18n::fill(
+                text.pdf_unusable,
+                &[("err", &err.to_string())],
+            )),
+        };
+        let can_export = matches!(notice, ScalePdfNotice::Ready(_));
+        crate::theme::floating(text.dialog_export_scale_pdf, ctx)
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(false)
+            .default_width(420.0)
+            .show(ctx, |ui| {
+                if let ScalePdfNotice::Blocked(message) = &notice {
+                    editor_ui::error_banner(ui, message);
+                }
+                editor_ui::section(ui, text.pdf_page, text.scale_pdf_hint, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = f32::from(crate::theme::SPACE_XS);
+                        ui.label(text.pdf_paper);
+                        egui::ComboBox::from_id_salt("scale-pdf-paper")
+                            .selected_text(self.scale_pdf_paper.label())
+                            .show_ui(ui, |ui| {
+                                for paper in aprint_print::Paper::ALL {
+                                    ui.selectable_value(
+                                        &mut self.scale_pdf_paper,
+                                        paper,
+                                        paper.label(),
+                                    );
+                                }
+                            });
+                    });
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = f32::from(crate::theme::SPACE_XS);
+                        ui.label(text.pdf_orientation);
+                        let orientation =
+                            if self.scale_pdf_orientation == aprint_print::Orientation::Portrait {
+                                text.pdf_portrait
+                            } else {
+                                text.pdf_landscape
+                            };
+                        egui::ComboBox::from_id_salt("scale-pdf-orientation")
+                            .selected_text(orientation)
+                            .show_ui(ui, |ui| {
+                                ui.selectable_value(
+                                    &mut self.scale_pdf_orientation,
+                                    aprint_print::Orientation::Portrait,
+                                    text.pdf_portrait,
+                                );
+                                ui.selectable_value(
+                                    &mut self.scale_pdf_orientation,
+                                    aprint_print::Orientation::Landscape,
+                                    text.pdf_landscape,
+                                );
+                            });
+                    });
+                    if let ScalePdfNotice::Ready(message) = &notice {
+                        ui.label(message);
+                    }
+                });
+                ui.add_space(f32::from(crate::theme::SPACE_MD));
+                ui.horizontal(|ui| {
+                    let export = editor_ui::primary_button(ui, can_export, text.export_button);
+                    let export = if can_export {
+                        export
+                    } else if let ScalePdfNotice::Blocked(message) = &notice {
+                        export.on_disabled_hover_text(message)
+                    } else {
+                        export
+                    };
+                    if export.clicked() {
+                        self.scale_pdf_open = false;
+                        self.export_scale_pdf();
+                    }
+                    if ui.button(text.cancel).clicked() {
+                        self.scale_pdf_open = false;
+                    }
+                });
+            });
+        if !open {
+            self.scale_pdf_open = false;
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn export_scale_pdf(&mut self) {
+        let text = crate::i18n::t();
+        let Some(path) = save_file(
+            text.dialog_export_scale_pdf,
+            &[(text.filter_pdf, &["pdf"][..])],
+            &format!("{}.pdf", self.document.scale.name()),
+        ) else {
+            return;
+        };
+        let path = ensure_extension(path, "pdf");
+        let options = aprint_print::ScalePrintOptions {
+            paper: self.scale_pdf_paper,
+            orientation: self.scale_pdf_orientation,
+            copy: scale_print_copy(),
+        };
+        match aprint_print::export_scale_pdf(&self.document.scale, &options) {
+            Ok(bytes) => match std::fs::write(&path, bytes) {
+                Ok(()) => {
+                    let shown = path.display().to_string();
+                    self.tell(
+                        false,
+                        crate::i18n::fill(crate::i18n::t().saved_scale_pdf, &[("path", &shown)]),
+                    );
+                }
+                Err(err) => {
+                    let err = err.to_string();
+                    self.tell(
+                        true,
+                        crate::i18n::fill(
+                            crate::i18n::t().could_not_write_scale_pdf,
+                            &[("err", &err)],
+                        ),
+                    );
+                }
+            },
+            Err(err) => {
+                let err = err.to_string();
+                self.tell(
+                    true,
+                    crate::i18n::fill(crate::i18n::t().could_not_write_scale_pdf, &[("err", &err)]),
+                );
+            }
+        }
+    }
+
     fn add_wav(&mut self, drum: bool, midi: Option<u8>) {
         let text = crate::i18n::t();
         let Some(path) = pick_file(text.add_wav, &[(text.filter_wav, &["wav"][..])]) else {
@@ -1520,35 +1714,6 @@ fn percussion_notes(scale: &Scale) -> Vec<u8> {
         }
     }
     notes
-}
-
-fn note_midi(track: &TrackDef) -> Option<u8> {
-    match track {
-        TrackDef::Note { midi, .. } => Some(*midi),
-        _ => None,
-    }
-}
-
-fn track_line(index: usize, track: &TrackDef) -> String {
-    match track {
-        TrackDef::Note {
-            midi,
-            pipe_stop_group,
-        } => match pipe_stop_group {
-            Some(group) if !group.is_empty() => {
-                format!("{index:>3}  {}  {group}", editor_ui::note_text(*midi))
-            }
-            _ => format!("{index:>3}  {}", editor_ui::note_text(*midi)),
-        },
-        TrackDef::Percussion { midi, .. } => {
-            format!("{index:>3}  Percussion  {}", editor_ui::note_text(*midi))
-        }
-        TrackDef::RegisterStart { group, stop, .. } => {
-            format!("{index:>3}  Register on  {group} {stop}")
-        }
-        TrackDef::RegisterReset { group, .. } => format!("{index:>3}  Register off  {group}"),
-        TrackDef::Silent => format!("{index:>3}  Empty"),
-    }
 }
 
 fn open_hover(dirty: bool, text: &crate::i18n::Text) -> &str {
@@ -2002,6 +2167,84 @@ fn bundle_file_name(name: &str) -> String {
         "instrument.instrumentbundle".into()
     } else {
         format!("{out}.instrumentbundle")
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+enum ScalePdfNotice {
+    Ready(String),
+    Blocked(String),
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn scale_print_copy() -> aprint_print::ScalePrintCopy {
+    let text = crate::i18n::t();
+    aprint_print::ScalePrintCopy {
+        width: text.field_width.into(),
+        tracks: text.scale_info_tracks.into(),
+        first_track: text.field_first_track.into(),
+        between: text.field_between.into(),
+        perforation: text.field_perforation.into(),
+        speed: text.speed.into(),
+        stops: text.scale_info_stops.into(),
+        group: text.scale_info_group.into(),
+        group_stops: text.scale_info_group_stops.into(),
+        hole_limit: text.instrument_limit_hole.into(),
+        gap_limit: text.instrument_limit_gap.into(),
+        state: text.state.into(),
+        state_not_set: text.state_not_set.into(),
+        state_in_progress: text.state_in_progress.into(),
+        state_completed: text.state_completed.into(),
+        contact: text.contact.into(),
+        contact_none: text.scale_contact_none.into(),
+        reference: text.scale_reference.into(),
+        kind_empty: text.kind_empty.into(),
+        kind_percussion: text.kind_percussion.into(),
+        kind_register_on: text.kind_register_on.into(),
+        kind_register_off: text.kind_register_off.into(),
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn scale_pdf_too_big(fit: &aprint_print::ScaleDoesNotFit) -> String {
+    let text = crate::i18n::t();
+    let along = format!("{:.1}", fit.along_mm);
+    let width = format!("{:.1}", fit.width_mm);
+    let usable_w = format!("{:.1}", fit.usable_w);
+    let usable_h = format!("{:.1}", fit.usable_h);
+    if fit.fits.is_empty() {
+        crate::i18n::fill(
+            text.scale_pdf_too_big_none,
+            &[
+                ("along", along.as_str()),
+                ("width", width.as_str()),
+                ("usable_w", usable_w.as_str()),
+                ("usable_h", usable_h.as_str()),
+            ],
+        )
+    } else {
+        let formats = fit
+            .fits
+            .iter()
+            .map(|choice| {
+                let turn = match choice.orientation {
+                    aprint_print::Orientation::Portrait => text.pdf_portrait,
+                    aprint_print::Orientation::Landscape => text.pdf_landscape,
+                };
+                format!("{} {turn}", choice.paper.label())
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        crate::i18n::fill(
+            text.scale_pdf_too_big,
+            &[
+                ("along", along.as_str()),
+                ("width", width.as_str()),
+                ("usable_w", usable_w.as_str()),
+                ("usable_h", usable_h.as_str()),
+                ("formats", formats.as_str()),
+            ],
+        )
     }
 }
 

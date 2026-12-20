@@ -166,6 +166,8 @@ The command-line tool is `aprint`. A release archive names that program `aprint`
 
 `export-pdf` writes the printed book. Each page is one slice of the strip at 100%: 1 mm on the page is 1 mm of carton, so the sheet can be punched. A carton wider than the page stops the command, which names a taller page that still fits at 100%. Time runs from right to left when the scale moves the book that way, and the next page continues where the previous page stopped. The default page is A4 portrait. `--paper` is `a4`, `a3`, or `letter`. `--landscape` turns the page. File → Export PDF… asks for the same choices, then a path.
 
+`export-scale-pdf` writes one page of a `.gamme` drawing at 100%: 1 mm on the page is 1 mm of the paper. A drawing larger than the page stops the command, which names a page that still fits. The default page is A4 portrait. The instrument editor File menu and the Scale page offer the same PDF.
+
 `export-movie` writes a film of the book scrolling while it plays, at 25 frames per second, from the start through the book length plus 3 seconds. A `.mp4` is AV1 video and Opus audio. A `.mov` is JPEG frames and 16-bit PCM. The soundtrack is the same as the WAV export. Silence fills the picture when the sound is shorter, and the last frame holds when the sound is longer. The picture defaults to 600 by 400 pixels. `--width` and `--height` set the size, from 16 to 4096 pixels. An MP4 needs an even width and height. Holes and the playhead are always drawn. The time ruler, track lines, and markers start on. `--no-ruler`, `--no-track-lines`, and `--no-markers` leave those out. `--pipe-stops`, `--barlines`, `--tempo`, `--registration`, and `--errors` draw those layers.
 
 ```bash
@@ -177,6 +179,7 @@ cargo run --release -p aprint-cli -- export-movie tune.book tune.mp4 --sf2 instr
 cargo run --release -p aprint-cli -- export-movie tune.book tune.mov --width 1280 --height 720 --pipe-stops --no-ruler
 cargo run --release -p aprint-cli -- export-pdf tune.book tune.pdf
 cargo run --release -p aprint-cli -- export-pdf tune.book tune.pdf --paper a3 --landscape
+cargo run --release -p aprint-cli -- export-scale-pdf crates/aprint-repository/assets/demo.gamme demo.pdf
 ```
 
 ## Documentation

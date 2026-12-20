@@ -30,6 +30,7 @@ pub struct ScaleEditor {
     new_property: String,
     error: String,
     notice: String,
+    view: crate::scale_view::ScaleView,
 }
 
 impl Default for ScaleEditor {
@@ -51,6 +52,7 @@ impl Default for ScaleEditor {
             new_property: String::new(),
             error: String::new(),
             notice: String::new(),
+            view: crate::scale_view::ScaleView::new(),
         }
     }
 }
@@ -110,8 +112,6 @@ impl ScaleEditor {
                     cols[0].add_space(gap);
                     changed |= self.details_block(&mut cols[0], scale);
                     changed |= self.paper_block(&mut cols[1], scale);
-                    cols[1].add_space(gap);
-                    changed |= self.checks_block(&mut cols[1], scale);
                 });
                 ui.spacing_mut().item_spacing.x = inner.x;
             } else {
@@ -119,9 +119,11 @@ impl ScaleEditor {
                 changed |= self.scale_block(ui, scale);
                 ui.add_space(f32::from(crate::theme::SPACE_LG));
                 changed |= self.paper_block(ui, scale);
-                ui.add_space(f32::from(crate::theme::SPACE_LG));
-                changed |= self.checks_block(ui, scale);
             }
+            ui.add_space(f32::from(crate::theme::SPACE_LG));
+            self.drawing_block(ui, scale);
+            ui.add_space(f32::from(crate::theme::SPACE_LG));
+            changed |= self.checks_block(ui, scale);
             ui.add_space(f32::from(crate::theme::SPACE_LG));
             changed |= self.stops_block(ui, scale);
             ui.add_space(f32::from(crate::theme::SPACE_LG));
@@ -180,6 +182,18 @@ impl ScaleEditor {
             }
         });
         changed
+    }
+
+    fn drawing_block(&mut self, ui: &mut egui::Ui, scale: &Scale) {
+        let text = crate::i18n::t();
+        editor_ui::section(ui, text.scale_drawing, text.scale_drawing_hint, |ui| {
+            let hit = self
+                .view
+                .show(ui, scale, self.selected, "scale-editor-drawing");
+            if let Some(index) = hit.clicked {
+                self.selected = Some(index);
+            }
+        });
     }
 
     fn tracks_block(&mut self, ui: &mut egui::Ui, scale: &mut Scale) -> bool {

@@ -1,6 +1,6 @@
-//! A PDF of the printed book, one page per slice of the strip.
+//! A PDF of the printed book, one page per slice of the strip, and a PDF of a scale.
 //!
-//! This is the Java `CartonVirtuelPrintDocument`. Each page holds one length
+//! The book print is the Java `CartonVirtuelPrintDocument`. Each page holds one length
 //! of the book at 100%: 1 mm on the page is 1 mm of carton, so the sheet can
 //! be punched. A carton wider than the page stops the export, which names a
 //! taller page that still fits at 100%. Time runs from
@@ -8,10 +8,19 @@
 //! usual organ book and the direction the Java print always used. The next
 //! page continues where this page stopped. The reference edge is the top of
 //! the sheet, scale distance 0, with the word beside an arrow, on every page.
+//!
+//! The scale print is the Java `ScalePrintDocument`: one page, the paper at
+//! its millimetre size, tracks labelled, at 100%.
 
 #![forbid(unsafe_code)]
 
 mod measures;
+mod scale;
+
+pub use scale::{
+    export_scale_pdf, plan_scale, ScaleDoesNotFit, ScalePlan, ScalePrintCopy, ScalePrintOptions,
+    SCALE_ALONG_MM,
+};
 
 use aprint_kernel::{Book, Event, Hole, Mm, TimeUs, TrackDef, TrackIndex};
 use std::fmt;
@@ -156,6 +165,7 @@ pub struct TooWide {
 pub enum PrintError {
     Message(String),
     TooWide(TooWide),
+    ScaleDoesNotFit(ScaleDoesNotFit),
 }
 
 impl fmt::Display for PrintError {
@@ -163,6 +173,7 @@ impl fmt::Display for PrintError {
         match self {
             Self::Message(message) => f.write_str(message),
             Self::TooWide(wide) => f.write_str(&wide.english()),
+            Self::ScaleDoesNotFit(fit) => f.write_str(&fit.english()),
         }
     }
 }
@@ -648,7 +659,7 @@ fn fill_n(template: &str, page: usize) -> String {
     template.replace("{n}", &page.to_string())
 }
 
-fn text(ops: &mut Vec<Op>, x_mm: f64, y_mm: f64, size_pt: f64, value: &str) {
+pub(crate) fn text(ops: &mut Vec<Op>, x_mm: f64, y_mm: f64, size_pt: f64, value: &str) {
     if value.is_empty() {
         return;
     }
@@ -666,11 +677,11 @@ fn text(ops: &mut Vec<Op>, x_mm: f64, y_mm: f64, size_pt: f64, value: &str) {
     ops.push(Op::EndTextSection);
 }
 
-fn text_width_mm(value: &str, size_pt: f64) -> f64 {
+pub(crate) fn text_width_mm(value: &str, size_pt: f64) -> f64 {
     value.chars().count() as f64 * size_pt * 0.5 * (25.4 / 72.0)
 }
 
-fn stroke_line(ops: &mut Vec<Op>, x0: f64, y0: f64, x1: f64, y1: f64) {
+pub(crate) fn stroke_line(ops: &mut Vec<Op>, x0: f64, y0: f64, x1: f64, y1: f64) {
     ops.push(Op::DrawLine {
         line: Line {
             points: vec![
@@ -688,7 +699,7 @@ fn stroke_line(ops: &mut Vec<Op>, x0: f64, y0: f64, x1: f64, y1: f64) {
     });
 }
 
-fn stroke_rect(ops: &mut Vec<Op>, x0: f64, y0: f64, x1: f64, y1: f64) {
+pub(crate) fn stroke_rect(ops: &mut Vec<Op>, x0: f64, y0: f64, x1: f64, y1: f64) {
     ops.push(Op::DrawLine {
         line: Line {
             points: vec![
@@ -714,8 +725,50 @@ fn stroke_rect(ops: &mut Vec<Op>, x0: f64, y0: f64, x1: f64, y1: f64) {
     });
 }
 
-fn pdf_mm(value: f64) -> printpdf::Mm {
+pub(crate) fn pdf_mm(value: f64) -> printpdf::Mm {
     printpdf::Mm(value as f32)
+}
+
+pub(crate) fn fill_rect(ops: &mut Vec<Op>, x0: f64, y0: f64, x1: f64, y1: f64) {
+    ops.push(Op::DrawPolygon {
+        polygon: printpdf::Polygon {
+            rings: vec![printpdf::PolygonRing {
+                points: vec![
+                    LinePoint {
+                        p: Point::new(pdf_mm(x0), pdf_mm(y0)),
+                        bezier: false,
+                    },
+                    LinePoint {
+                        p: Point::new(pdf_mm(x1), pdf_mm(y0)),
+                        bezier: false,
+                    },
+                    LinePoint {
+                        p: Point::new(pdf_mm(x1), pdf_mm(y1)),
+                        bezier: false,
+                    },
+                    LinePoint {
+                        p: Point::new(pdf_mm(x0), pdf_mm(y1)),
+                        bezier: false,
+                    },
+                ],
+            }],
+            mode: printpdf::PaintMode::Fill,
+            winding_order: printpdf::WindingOrder::NonZero,
+        },
+    });
+}
+
+pub(crate) fn set_fill(ops: &mut Vec<Op>, r: f32, g: f32, b: f32) {
+    ops.push(Op::SetFillColor {
+        col: Color::Rgb(Rgb::new(r, g, b, None)),
+    });
+}
+
+pub(crate) fn set_stroke(ops: &mut Vec<Op>, r: f32, g: f32, b: f32, thickness: f32) {
+    ops.push(Op::SetOutlineColor {
+        col: Color::Rgb(Rgb::new(r, g, b, None)),
+    });
+    ops.push(Op::SetOutlineThickness { pt: Pt(thickness) });
 }
 
 #[cfg(test)]
