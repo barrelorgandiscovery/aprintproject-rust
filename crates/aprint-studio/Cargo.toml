@@ -19,8 +19,6 @@ web-time = "1.1"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 clap = { version = "4.6.10", features = ["derive"] }
-eframe = { version = "0.38", default-features = false, features = ["default_fonts", "wgpu", "x11"] }
-rfd = { version = "0.18", default-features = false, features = ["xdg-portal"] }
 aprint-model-editor = { path = "../aprint-model-editor" }
 aprint-pipeline.workspace = true
 aprint-recognize = { path = "../aprint-recognize" }
@@ -29,6 +27,17 @@ aprint-frames = { path = "../aprint-frames" }
 aprint-video = { path = "../aprint-video" }
 aprint-print.workspace = true
 aprint-app.workspace = true
+
+# Linux needs both window backends. Wayland is the session on many desktops;
+# X11 still covers XWayland and older sessions. macOS and Windows use wgpu's
+# Metal and DirectX backends through eframe's wgpu feature.
+[target.'cfg(all(not(target_arch = "wasm32"), target_os = "linux"))'.dependencies]
+eframe = { version = "0.38", default-features = false, features = ["default_fonts", "wgpu", "x11", "wayland"] }
+rfd = { version = "0.18", default-features = false, features = ["xdg-portal", "wayland"] }
+
+[target.'cfg(all(not(target_arch = "wasm32"), not(target_os = "linux")))'.dependencies]
+eframe = { version = "0.38", default-features = false, features = ["default_fonts", "wgpu"] }
+rfd = { version = "0.18", default-features = false }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 aprint-app = { path = "../aprint-app", default-features = false }

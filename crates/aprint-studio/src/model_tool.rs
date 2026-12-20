@@ -65,12 +65,15 @@ impl ModelTools {
             let mut open = true;
             let title = editor.title();
             let id = editor.window_id();
-            crate::theme::floating(title, ctx)
-                .id(egui::Id::unique(("aprint-model-editor", id)))
-                .open(&mut open)
-                .default_size([1100.0, 720.0])
-                .resizable(true)
-                .show(ctx, |ui| editor.ui(ui));
+            crate::tool_window::show(
+                ctx,
+                ("aprint-model-editor", id),
+                title,
+                [1100.0, 720.0],
+                &mut open,
+                true,
+                |ui| editor.ui(ui),
+            );
             if !open {
                 closed.push(index);
             }

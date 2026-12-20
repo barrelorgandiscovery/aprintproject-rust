@@ -27,6 +27,7 @@ mod scale_view;
 mod script_desk;
 mod studio;
 mod theme;
+mod tool_window;
 mod view;
 #[cfg(target_arch = "wasm32")]
 mod web;
