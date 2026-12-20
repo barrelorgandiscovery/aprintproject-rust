@@ -484,7 +484,7 @@ mod tests {
     }
 
     #[test]
-    fn a_percussion_code_missing_from_the_bank_is_noise() {
+    fn a_percussion_code_missing_from_the_bank_is_a_general_midi_drum() {
         let tone = tone_wav(44_100, 4_000, 440.0);
         let drum = tone_wav(44_100, 2_000, 120.0);
         let bank = soundbank(
@@ -523,7 +523,7 @@ mod tests {
             .fold(0.0_f32, |peak, sample| peak.max(sample.abs()));
         assert!(
             missing_peak > 0.01,
-            "unmapped percussion should be the default noise, peak {missing_peak}"
+            "unmapped percussion should be the General MIDI drum, peak {missing_peak}"
         );
 
         let mapped = percussion_book(36, 200_000);
@@ -546,7 +546,7 @@ mod tests {
         engine.render(chord, &mut heard);
         assert!(
             heard.iter().any(|sample| sample.abs() > 0.01),
-            "live play uses the default noise when that drum code has no sample"
+            "live play uses the General MIDI drum when that drum code has no sample"
         );
     }
 

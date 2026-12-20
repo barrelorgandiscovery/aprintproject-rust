@@ -8,7 +8,7 @@ The demonstration book is *Surprise Fox*, arranged by Tom Meijer, the Dutch orig
 
 **Try it in the browser, with nothing to install:** [https://barrelorgandiscovery.github.io/aprintproject-rust/studio/](https://barrelorgandiscovery.github.io/aprintproject-rust/studio/)
 
-<video controls src="docs/images/surprise-fox.mp4"></video>
+<video controls poster="docs/images/surprise-fox.jpg" src="docs/images/surprise-fox.mp4"></video>
 
 *Surprise Fox* on a 52-note Limonaire, scrolling while the organ plays. Tom Meijer arranged the book. The studio is the view: carton, score, and the red line.
 
@@ -253,7 +253,7 @@ cargo run --release -p aprint-studio -- --repository data/repository data/52-sur
 
 The command-line tool is `aprint`. A release archive names that program `aprint`. From this directory the same arguments follow `cargo run --release -p aprint-cli --`. `aprint help export-movie` lists every movie flag.
 
-`export-wav` and `export-ogg` write the performance the studio plays: 44,100 Hz, stereo, until the last hole. The WAV file is 16-bit. The Ogg file is that sound as Vorbis, about 128 kbps. `--sf2` is a SoundFont 2 file. Without it, notes are tones and percussion is a short noise burst.
+`export-wav` and `export-ogg` write the performance the studio plays: 44,100 Hz, stereo, until the last hole. The WAV file is 16-bit. The Ogg file is that sound as Vorbis, about 128 kbps. `--sf2` is a SoundFont 2 file. Without it, notes are tones and percussion is the embedded General MIDI drum kit.
 
 `export-midi` writes a standard MIDI file of the holes. It does not use a SoundFont.
 

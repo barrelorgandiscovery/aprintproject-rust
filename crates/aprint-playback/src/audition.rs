@@ -8,6 +8,7 @@
 use aprint_kernel::{Book, TimeUs, TrackDef, TrackIndex};
 use fluidsynth_rs::Synth;
 
+use crate::drums::{gm_drum_key, open_drum_synth};
 use crate::error::PlayError;
 use crate::registration::Registration;
 use crate::synth::open_synth;
@@ -131,6 +132,7 @@ pub(crate) fn midi_hz(midi: u8) -> f32 {
 
 pub(crate) struct AuditionEngine {
     kind: EngineKind,
+    scratch: Vec<f32>,
 }
 
 enum EngineKind {
@@ -140,23 +142,19 @@ enum EngineKind {
 
 struct FontEngine {
     synth: Synth,
+    drums: Synth,
     held: Chord,
-    /// Frames left in the default noise burst, one slot per MIDI code.
-    /// Used when the drum preset has no sample for that code.
-    noise_left: [u32; 128],
-    noise_state: [u32; 128],
-    burst: u32,
+    /// True when that code is sounding on the embedded General MIDI kit.
+    gm: [bool; 128],
 }
 
 struct Fallback {
     rate: f64,
     attack: f64,
     decay: f64,
-    burst: u32,
     phase: [f64; 128],
     env: [f64; 128],
-    noise_left: [u32; 128],
-    noise_state: [u32; 128],
+    drums: Synth,
     drum_down: [bool; 128],
 }
 
@@ -170,60 +168,67 @@ impl AuditionEngine {
         let kind = if let Some(bytes) = soundfont {
             EngineKind::Font(Box::new(FontEngine {
                 synth: open_synth(bytes, rate as f32, 0.4)?,
+                drums: open_drum_synth(rate as f32)?,
                 held: Chord::default(),
-                noise_left: [0; 128],
-                noise_state: [0; 128],
-                burst: (0.05 * f64::from(rate)) as u32,
+                gm: [false; 128],
             }))
         } else {
-            EngineKind::Fallback(Box::new(Fallback::new(rate)))
+            EngineKind::Fallback(Box::new(Fallback::new(rate)?))
         };
-        Ok(Self { kind })
+        Ok(Self {
+            kind,
+            scratch: Vec::new(),
+        })
     }
 
     pub(crate) fn render(&mut self, chord: Chord, stereo: &mut [f32]) {
         match &mut self.kind {
-            EngineKind::Fallback(fallback) => fallback.render(chord, stereo),
+            EngineKind::Fallback(fallback) => fallback.render(chord, stereo, &mut self.scratch),
             EngineKind::Font(font) => {
                 sync_font(
                     &mut font.synth,
+                    &mut font.drums,
                     &mut font.held,
                     chord,
-                    &mut font.noise_left,
-                    &mut font.noise_state,
-                    font.burst,
+                    &mut font.gm,
                 );
                 font.synth.render(stereo);
-                add_drum_noise(
-                    stereo,
-                    &mut font.noise_left,
-                    &mut font.noise_state,
-                    font.burst,
-                );
+                mix_drum_synth(&mut font.drums, stereo, &mut self.scratch);
             }
         }
     }
 }
 
 impl Fallback {
-    fn new(rate: u32) -> Self {
-        let rate = f64::from(rate.max(1));
-        let attack_frames = (0.005 * rate).max(1.0);
-        let decay_frames = (0.04 * rate).max(1.0);
-        Self {
-            rate,
+    fn new(rate: u32) -> Result<Self, PlayError> {
+        let rate_f = f64::from(rate.max(1));
+        let attack_frames = (0.005 * rate_f).max(1.0);
+        let decay_frames = (0.04 * rate_f).max(1.0);
+        Ok(Self {
+            rate: rate_f,
             attack: 1.0 / attack_frames,
             decay: (-1.0 / decay_frames).exp(),
-            burst: (0.05 * rate) as u32,
             phase: [0.0; 128],
             env: [0.0; 128],
-            noise_left: [0; 128],
-            noise_state: [0; 128],
+            drums: open_drum_synth(rate.max(1) as f32)?,
             drum_down: [false; 128],
-        }
+        })
     }
 
-    fn render(&mut self, chord: Chord, stereo: &mut [f32]) {
+    fn render(&mut self, chord: Chord, stereo: &mut [f32], scratch: &mut Vec<f32>) {
+        for midi in 0..128 {
+            let want = Chord::contains(chord.drums, midi);
+            if want == self.drum_down[midi] {
+                continue;
+            }
+            let key = gm_drum_key(midi as u8);
+            if want {
+                let _ = self.drums.note_on(PERCUSSION_CHANNEL, key, VELOCITY);
+            } else {
+                let _ = self.drums.note_off(PERCUSSION_CHANNEL, key);
+            }
+            self.drum_down[midi] = want;
+        }
         let frames = stereo.len() / 2;
         for frame in 0..frames {
             let mut sample = 0.0_f64;
@@ -247,35 +252,20 @@ impl Fallback {
                 let amp = 0.8 * (f64::from(VELOCITY) / 127.0);
                 sample += (*phase * std::f64::consts::TAU).sin() * amp * *env;
             }
-            for midi in 0..128 {
-                let want = Chord::contains(chord.drums, midi);
-                if want && !self.drum_down[midi] {
-                    self.noise_left[midi] = self.burst.max(1);
-                    self.noise_state[midi] = (midi as u32).wrapping_mul(1_000_003).wrapping_add(1);
-                }
-                self.drum_down[midi] = want;
-                if self.noise_left[midi] == 0 {
-                    continue;
-                }
-                self.noise_left[midi] -= 1;
-                self.noise_state[midi] = noise_step(self.noise_state[midi]);
-                let env = self.noise_left[midi] as f64 / f64::from(self.burst.max(1));
-                sample += f64::from(noise_value(self.noise_state[midi])) * env * 0.7;
-            }
             let sample = sample.clamp(-1.0, 1.0) as f32;
             stereo[frame * 2] = sample;
             stereo[frame * 2 + 1] = sample;
         }
+        mix_drum_synth(&mut self.drums, stereo, scratch);
     }
 }
 
 fn sync_font(
     synth: &mut Synth,
+    drums: &mut Synth,
     held: &mut Chord,
     want: Chord,
-    noise_left: &mut [u32; 128],
-    noise_state: &mut [u32; 128],
-    burst: u32,
+    gm: &mut [bool; 128],
 ) {
     for channel in 0..MELODIC_CHANNELS {
         if channel == usize::from(PERCUSSION_CHANNEL) {
@@ -288,7 +278,7 @@ fn sync_font(
             channel as u8,
         );
     }
-    for midi in 0..128 {
+    for (midi, on_gm) in gm.iter_mut().enumerate() {
         let have = Chord::contains(held.drums, midi);
         let need = Chord::contains(want.drums, midi);
         if have == need {
@@ -299,9 +289,14 @@ fn sync_font(
                 .note_on(PERCUSSION_CHANNEL, midi as u8, VELOCITY)
                 .unwrap_or(0);
             if started == 0 {
-                noise_left[midi] = burst.max(1);
-                noise_state[midi] = (midi as u32).wrapping_mul(1_000_003).wrapping_add(1);
+                let key = gm_drum_key(midi as u8);
+                let _ = drums.note_on(PERCUSSION_CHANNEL, key, VELOCITY);
+                *on_gm = true;
             }
+        } else if *on_gm {
+            let key = gm_drum_key(midi as u8);
+            let _ = drums.note_off(PERCUSSION_CHANNEL, key);
+            *on_gm = false;
         } else {
             let _ = synth.note_off(PERCUSSION_CHANNEL, midi as u8);
         }
@@ -309,35 +304,15 @@ fn sync_font(
     *held = want;
 }
 
-/// Adds the default drum noise for codes the soundfont did not voice.
-fn add_drum_noise(
-    stereo: &mut [f32],
-    noise_left: &mut [u32; 128],
-    noise_state: &mut [u32; 128],
-    burst: u32,
-) {
-    if noise_left.iter().all(|left| *left == 0) {
-        return;
+fn mix_drum_synth(drums: &mut Synth, stereo: &mut [f32], scratch: &mut Vec<f32>) {
+    if scratch.len() < stereo.len() {
+        scratch.resize(stereo.len(), 0.0);
     }
-    let frames = stereo.len() / 2;
-    let span = f64::from(burst.max(1));
-    for frame in 0..frames {
-        let mut extra = 0.0_f64;
-        for midi in 0..128 {
-            if noise_left[midi] == 0 {
-                continue;
-            }
-            noise_left[midi] -= 1;
-            noise_state[midi] = noise_step(noise_state[midi]);
-            let env = noise_left[midi] as f64 / span;
-            extra += f64::from(noise_value(noise_state[midi])) * env * 0.7;
-        }
-        if extra == 0.0 {
-            continue;
-        }
-        let left = frame * 2;
-        stereo[left] = (f64::from(stereo[left]) + extra).clamp(-1.0, 1.0) as f32;
-        stereo[left + 1] = (f64::from(stereo[left + 1]) + extra).clamp(-1.0, 1.0) as f32;
+    let extra = &mut scratch[..stereo.len()];
+    extra.fill(0.0);
+    drums.render(extra);
+    for (sample, add) in stereo.iter_mut().zip(extra.iter()) {
+        *sample = (*sample + *add).clamp(-1.0, 1.0);
     }
 }
 
@@ -355,21 +330,6 @@ fn sync_channel(synth: &mut Synth, held: &mut [u64; 2], want: [u64; 2], channel:
         }
     }
     *held = want;
-}
-
-fn noise_step(mut state: u32) -> u32 {
-    state ^= state << 13;
-    state ^= state >> 17;
-    state ^= state << 5;
-    if state == 0 {
-        0xA5A5_A5A5
-    } else {
-        state
-    }
-}
-
-fn noise_value(state: u32) -> f32 {
-    (state as f32 / u32::MAX as f32) * 2.0 - 1.0
 }
 
 #[cfg(test)]

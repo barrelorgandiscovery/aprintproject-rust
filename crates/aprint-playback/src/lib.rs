@@ -8,6 +8,7 @@
 
 mod audition;
 mod bank;
+mod drums;
 mod error;
 mod ogg;
 #[cfg(not(target_arch = "wasm32"))]
@@ -111,8 +112,8 @@ mod tests {
     }
 
     #[test]
-    fn percussion_without_a_font_is_a_noise_burst() {
-        let book = book_with_hole(
+    fn percussion_without_a_font_is_a_general_midi_drum() {
+        let kick = book_with_hole(
             vec![TrackDef::Percussion {
                 midi: 36,
                 delay: None,
@@ -120,8 +121,19 @@ mod tests {
             }],
             200_000,
         );
-        let (_duration, peak) = wav_stats(&render_wav(&book, None).expect("wav"));
+        let triangle = book_with_hole(
+            vec![TrackDef::Percussion {
+                midi: 81,
+                delay: None,
+                length: None,
+            }],
+            200_000,
+        );
+        let kick_wav = render_wav(&kick, None).expect("kick");
+        let triangle_wav = render_wav(&triangle, None).expect("triangle");
+        let (_duration, peak) = wav_stats(&kick_wav);
         assert!(peak > 0);
+        assert_ne!(kick_wav, triangle_wav);
     }
 
     #[test]
