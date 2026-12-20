@@ -829,9 +829,9 @@ catalog! {
     recog_wait: { en: "Wait until the current job finishes.", fr: "Attendez la fin du travail en cours.", nl: "Wacht tot de huidige taak klaar is.", de: "Warten Sie, bis die laufende Arbeit fertig ist." }
     recog_picture: { en: "Picture", fr: "Image", nl: "Beeld", de: "Bild" }
     recog_picture_hint: { en: "Open a .bookimage, then choose the scale and paint labels.", fr: "Ouvrez un .bookimage, puis choisissez la gamme et peignez les étiquettes.", nl: "Open een .bookimage, kies daarna de schaal en schilder labels.", de: "Öffnen Sie eine .bookimage, wählen Sie dann die Skala und malen Sie Markierungen." }
-    recog_open_image: { en: "Open book image…", fr: "Ouvrir une image de livre…", nl: "Boekbeeld openen…", de: "Buchbild öffnen…" }
+    recog_open_image: { en: "Open book image…", fr: "Ouvrir une image de carton…", nl: "Boekbeeld openen…", de: "Buchbild öffnen…" }
     recog_open_image_hover: { en: "Open a .bookimage, or a PNG or JPEG of the carton.", fr: "Ouvrir un .bookimage, ou un PNG ou JPEG du carton.", nl: "Een .bookimage openen, of een PNG of JPEG van het karton.", de: "Eine .bookimage öffnen, oder ein PNG oder JPEG des Kartons." }
-    recog_open_first: { en: "Open a book image first.", fr: "Ouvrez d'abord une image de livre.", nl: "Open eerst een boekbeeld.", de: "Öffnen Sie zuerst ein Buchbild." }
+    recog_open_first: { en: "Open a book image first.", fr: "Ouvrez d'abord une image de carton.", nl: "Open eerst een boekbeeld.", de: "Öffnen Sie zuerst ein Buchbild." }
     recog_carton: { en: "Carton", fr: "Carton", nl: "Karton", de: "Karton" }
     recog_joined: { en: "{tiles} tiles joined, {width}×{height} px", fr: "{tiles} tuiles jointes, {width}×{height} px", nl: "{tiles} tegels samengevoegd, {width}×{height} px", de: "{tiles} Kacheln verbunden, {width}×{height} px" }
     recog_end_to_start: { en: "Scanned from the end", fr: "Numérisé depuis la fin", nl: "Vanaf het einde gescand", de: "Vom Ende numerisiert" }
@@ -951,8 +951,8 @@ catalog! {
     recog_of: { en: "{matched} of {truth}", fr: "{matched} sur {truth}", nl: "{matched} van {truth}", de: "{matched} von {truth}" }
     recog_score_line: { en: "{f1}   {matched} of {truth}", fr: "{f1}   {matched} sur {truth}", nl: "{f1}   {matched} van {truth}", de: "{f1}   {matched} von {truth}" }
     recog_set_f1: { en: "Set F1  {value}", fr: "F1 de l'ensemble  {value}", nl: "Set-F1  {value}", de: "Satz-F1  {value}" }
-    capture_menu: { en: "Book image", fr: "Image de livre", nl: "Boekafbeelding", de: "Buchbild" }
-    capture_title: { en: "Video to book image", fr: "Vidéo vers image de livre", nl: "Video naar boekafbeelding", de: "Video zum Buchbild" }
+    capture_menu: { en: "Book image", fr: "Image de carton", nl: "Boekafbeelding", de: "Buchbild" }
+    capture_title: { en: "Video to book image", fr: "Vidéo vers image de carton", nl: "Video naar boekafbeelding", de: "Video zum Buchbild" }
     capture_open: { en: "Open video", fr: "Ouvrir une vidéo", nl: "Video openen", de: "Video öffnen" }
     capture_open_mapping: { en: "Open mapping", fr: "Ouvrir un calage", nl: "Uitsnede openen", de: "Ausschnitt öffnen" }
     capture_save_mapping: { en: "Save mapping", fr: "Enregistrer le calage", nl: "Uitsnede opslaan", de: "Ausschnitt speichern" }
@@ -1015,7 +1015,7 @@ catalog! {
     capture_advance_spread: { en: "Pairs ranged from {min} to {max} px ({n} measured).", fr: "Les paires allaient de {min} à {max} px ({n} mesurées).", nl: "De paren liepen van {min} tot {max} px ({n} gemeten).", de: "Die Paare lagen zwischen {min} und {max} px ({n} gemessen)." }
     capture_speed: { en: "Carton speed {speed} px per sample", fr: "Vitesse du carton {speed} px par échantillon", nl: "Boeksnelheid {speed} px per monster", de: "Buchgeschwindigkeit {speed} px je Probe" }
     capture_detect_failed: { en: "The advance could not be measured. {err}", fr: "L'avancement n'a pas pu être mesuré. {err}", nl: "De verschuiving kon niet worden gemeten. {err}", de: "Der Vorschub konnte nicht gemessen werden. {err}" }
-    capture_write: { en: "Write book image", fr: "Écrire l'image de livre", nl: "Boekafbeelding schrijven", de: "Buchbild schreiben" }
+    capture_write: { en: "Write book image", fr: "Écrire l'image de carton", nl: "Boekafbeelding schrijven", de: "Buchbild schreiben" }
     capture_no_video: { en: "Open a video first.", fr: "Ouvrez d'abord une vidéo.", nl: "Open eerst een video.", de: "Öffnen Sie zuerst ein Video." }
     capture_waiting: { en: "Waiting for the first frame.", fr: "En attente de la première image.", nl: "Wachten op het eerste beeld.", de: "Warten auf das erste Bild." }
     capture_no_instrument: { en: "Choose an instrument.", fr: "Choisissez un instrument.", nl: "Kies een instrument.", de: "Wählen Sie ein Instrument." }
@@ -1030,11 +1030,11 @@ catalog! {
     capture_frame: { en: "Frame {n} of {total}", fr: "Image {n} sur {total}", nl: "Beeld {n} van {total}", de: "Bild {n} von {total}" }
     capture_status: { en: "Tile side {px} px · {mm} mm/px · {length} mm", fr: "Côté de tuile {px} px · {mm} mm/px · {length} mm", nl: "Tegelzijde {px} px · {mm} mm/px · {length} mm", de: "Kachelseite {px} px · {mm} mm/px · {length} mm" }
     capture_writing: { en: "Writing frame {n} of {total}.", fr: "Écriture de l'image {n} sur {total}.", nl: "Beeld {n} van {total} wordt geschreven.", de: "Bild {n} von {total} wird geschrieben." }
-    capture_wrote: { en: "Wrote {name} and opened an empty book.", fr: "{name} écrit, et un livre vide est ouvert.", nl: "{name} geschreven en een leeg boek geopend.", de: "{name} geschrieben und ein leeres Buch geöffnet." }
+    capture_wrote: { en: "Wrote {name} and opened an empty book.", fr: "{name} écrit, et un carton vide est ouvert.", nl: "{name} geschreven en een leeg boek geopend.", de: "{name} geschrieben und ein leeres Buch geöffnet." }
     capture_codec: { en: "This video is {codec}. Open an H.264 file.", fr: "Cette vidéo est {codec}. Ouvrez un fichier H.264.", nl: "Deze video is {codec}. Open een H.264-bestand.", de: "Dieses Video ist {codec}. Öffnen Sie eine H.264-Datei." }
     capture_video_failed: { en: "The video could not be read. {err}", fr: "La vidéo n'a pas pu être lue. {err}", nl: "De video kon niet worden gelezen. {err}", de: "Das Video konnte nicht gelesen werden. {err}" }
     capture_saved: { en: "Saved the window next to {name}.", fr: "Fenêtre enregistrée à côté de {name}.", nl: "Venster opgeslagen naast {name}.", de: "Fenster neben {name} gespeichert." }
-    capture_write_failed: { en: "The book image could not be written. {err}", fr: "L'image de livre n'a pas pu être écrite. {err}", nl: "De boekafbeelding kon niet worden geschreven. {err}", de: "Das Buchbild konnte nicht geschrieben werden. {err}" }
+    capture_write_failed: { en: "The book image could not be written. {err}", fr: "L'image de carton n'a pas pu être écrite. {err}", nl: "De boekafbeelding kon niet worden geschreven. {err}", de: "Das Buchbild konnte nicht geschrieben werden. {err}" }
     capture_mapping_failed: { en: "The mapping could not be read. {err}", fr: "Le calage n'a pas pu être lu. {err}", nl: "De uitsnede kon niet worden gelezen. {err}", de: "Der Ausschnitt konnte nicht gelesen werden. {err}" }
 }
 
