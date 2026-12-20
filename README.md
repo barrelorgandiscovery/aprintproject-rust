@@ -2,7 +2,13 @@
 
 See a barrel-organ book the way the instrument reads it: holes on the carton, a staff score of those same holes, and the organ’s own sound on the red line.
 
+This Pierre Louis version is a new generation of APrint Studio. Features are implemented and tested with AI.
+
 **Try it in the browser, with nothing to install:** [https://barrelorgandiscovery.github.io/aprintproject-rust/studio/](https://barrelorgandiscovery.github.io/aprintproject-rust/studio/)
+
+![Surprise Fox on a 52 Limonaire: the carton of holes above, the staff score of those same holes below, and the red playhead through both.](docs/images/score.png)
+
+*Surprise Fox* on a 52-note Limonaire. The carton is the strip the organ reads. The staff under it is the same holes, one staff per pipe stop, plus percussion. The red line is the moment being played.
 
 A synthesizer plays notes. A sequencer stores MIDI events. APrint keeps the `.book` a barrel organ, street organ, or fairground organ will play: paper speed in millimetres per second, pipe stops, register holes, and the gaps a punch needs. Import MIDI, arrange the holes, hear the Limonaire samples, then export WAV, a scrolling movie, or a PDF at 1 mm = 1 mm.
 
@@ -12,13 +18,27 @@ The interface is English, French, Dutch, and German. Open source, GNU GPL v3.0 o
 
 Copyright (C) 2026 Patrice Freydiere.
 
-## Carton and score, one playhead
+## See the studio
 
-![Carousel of this version: the book on its scale, the organ in its bundle, the keyboard of recordings, and a graph of MIDI, book, and script](docs/images/features.gif)
+![Carousel of this version: carton and score, the organ in its bundle, the keyboard of recordings, and a graph of MIDI, book, and script](docs/images/features.gif)
 
-The carton stays the manufacturing view. Under it, **View → Score** draws the same holes as a staff reading: one staff per pipe-stop group, plus percussion. Click a note and the hole is selected on the carton. Octave up, octave down, pick notes, and ligature edit those holes, each as one undo. The `.book` still stores holes. The staff is a reading of them.
+Four frames from this build. Carton and score share the playhead. The bundle keeps the organ’s picture with the scale and the samples. The Sounds page chooses the recording for each note. The model editor places a MIDI file, the book, and a script box on one graph.
 
-The carousel holds four frames from this build. *Surprise Fox* on a 52-note Limonaire: the red line is the moment being played, and the bands are the organ’s stops. The bundle keeps the organ’s picture with the scale and the samples. The Sounds page chooses the recording for each note. The model editor places a MIDI file, the book, and a script box on one graph.
+| Carton and score | The organ in its bundle |
+|---|---|
+| ![Carton above, staff score below, red playhead through both](docs/images/score.png) | ![52 Limonaire Fournier bundle: street organ photograph, paper width, pipe-stop bars](docs/images/instrument.png) |
+| Click a note and the hole is selected. Octave, pick, and ligature edit those holes. | Picture, scale, samples, drums, and scripts travel with the instrument. |
+
+| Recordings on the keyboard | MIDI, book, and script on one graph |
+|---|---|
+| ![Sounds page: piano keyboard mapping samples onto scale notes](docs/images/sounds.png) | ![Model editor: MIDI File Reading, Script Box, and Distributor on the graph](docs/images/model-graph.png) |
+| A sample covers a span of keys. Each note names its pipe stop. | Drag a box, link the pins, and turn MIDI into holes. |
+
+![Surprise Fox on the 52 Limonaire carton, pipe-stop bands, red playhead at 0:03](docs/images/book.png)
+
+![Bokito on the same 52 Limonaire scale, reading line in the phrase](docs/images/bokito.png)
+
+The carton view alone: *Surprise Fox* and *Bokito*, chant, accompaniment, bass, and drums as colored bands.
 
 ## Why this domain needs its own studio
 
@@ -33,15 +53,14 @@ Search terms that land here: barrel organ, street organ, fairground organ, orgue
 
 ## What you can do in this build
 
-- Open a `.book`, edit the holes, and hear the instrument samples.
-- Read the same holes as a staff score, sharing the playhead with the carton.
-- Arrange with octave doublings, picked notes, and ligatures.
-- Import MIDI, check short holes, short gaps, and overlaps.
-- Edit an instrument bundle: scale, picture, sounds, drums, scripts.
-- Turn MIDI, a book, and Lua into holes in the model editor.
-- Read holes from a carton photograph, including a small network trained in the studio.
-- Export WAV, Ogg, MIDI, a scrolling movie, and a PDF of the printed book.
-- Open the book window in the browser, with the shipped instruments.
+| See | Do |
+|---|---|
+| ![Carton and score](docs/images/score.png) | Open a `.book`, edit holes, read the staff, hear the samples |
+| ![Instrument bundle](docs/images/instrument.png) | Edit scale, picture, sounds, drums, and scripts |
+| ![Model graph](docs/images/model-graph.png) | Turn MIDI, a book, and Lua into holes |
+| ![Sounds keyboard](docs/images/sounds.png) | Map each recording onto the organ’s notes |
+
+Also in this build: MIDI import, checks for short holes, short gaps, and overlaps; recognition from a carton photograph; WAV, Ogg, MIDI, movie, and PDF export; the book window in the browser.
 
 ## Vision
 
@@ -53,12 +72,12 @@ Paste this when you publish the repository, a release, or a film of the studio.
 
 **Title.** APrint Studio — carton, score, and the sound of the organ
 
-**One line.** Open a barrel-organ book, see the holes and the staff, hear the Limonaire, in the browser.
+**One line.** A new generation of APrint Studio, tested and built with AI. Open a barrel-organ book, see the holes and the staff, hear the Limonaire, in the browser.
 
 **Description.**
 
 ```
-APrint Studio is the barrel-organ workshop: carton, staff score, and the instrument’s own samples.
+APrint Studio is the barrel-organ workshop: carton, staff score, and the instrument’s own samples. This Pierre Louis version is a new generation, tested and built with AI.
 
 A synthesizer plays notes. A sequencer stores MIDI. This studio keeps the book the organ reads — paper speed, pipe stops, register holes — and draws those holes as a score under the carton.
 
@@ -75,7 +94,7 @@ Barrel organ · street organ · orgue de Barbarie · draaiorgel · Drehorgel · 
 
 **Suggested chapters for a screen film.** 0:00 Try it in the browser. 0:12 Carton and red line. 0:28 Staff score under the book. 0:45 Hear the organ samples. 1:05 MIDI in, holes out. 1:25 Export the movie.
 
-**GitHub About.** See a barrel-organ book as carton and score, hear the organ, arrange the holes. Try it in the browser.
+**GitHub About.** A new generation of APrint Studio, tested and built with AI. See a barrel-organ book as carton and score, hear the organ, arrange the holes. Try it in the browser.
 
 **GitHub topics.** `barrel-organ` `street-organ` `book-music` `mechanical-organ` `midi` `rust` `webassembly` `soundfont`
 
@@ -91,9 +110,9 @@ A book is a `.book` XML file (namespaces 2010, 2012, 2014, and 2016). A scale is
 
 ## An instrument, and the notes it plays
 
-![Instrument editor for 49 Limonaire, with a photograph of the organ](docs/images/instrument.png)
+![Instrument editor for 52 Limonaire Fournier, with a photograph of the street organ, paper width, and pipe-stop bars](docs/images/instrument.png)
 
-An instrument bundle holds the name, a picture, the scale, the samples, and the Lua scripts that travel with it. The figures beside the picture are that bundle: 49 tracks, five pipe-stop groups, 60 mm/s.
+An instrument bundle holds the name, a picture, the scale, the samples, and the Lua scripts that travel with it. This bundle is the 52 Limonaire Fournier: 200 mm paper, 52 tracks, 60 mm/s, with bass, accompaniment, and chant as colored bars.
 
 ![Sounds page: a keyboard used to map recordings onto the scale notes](docs/images/sounds.png)
 
@@ -137,7 +156,7 @@ The original studio classified those pixels with Fiji and Trainable Weka. This r
 
 ## In the browser
 
-Open [APrint Studio online](https://barrelorgandiscovery.github.io/aprintproject-rust/studio/). The same studio compiles to WebAssembly and starts on a page canvas (`WebHandle` in `crates/aprint-studio/src/web.rs`). GitHub Pages publishes that build. The page loads the instrument bundles in `data/repository`, so a visitor can open a book, choose its instrument, and hear the samples with nothing to install.
+Open [APrint Studio online](https://barrelorgandiscovery.github.io/aprintproject-rust/studio/). The same studio compiles to WebAssembly and starts on a page canvas (`WebHandle` in `crates/aprint-studio/src/web.rs`). GitHub Pages publishes that build. The page loads the instrument bundles in `data/repository`, so a visitor can open a book, see the carton and the staff score, choose its instrument, and hear the samples with nothing to install.
 
 The working address is that Pages URL. GitHub lists the source files of this repository.
 

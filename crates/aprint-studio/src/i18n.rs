@@ -180,6 +180,7 @@ catalog! {
     menu_language: { en: "Language", fr: "Langue", nl: "Taal", de: "Sprache" }
     menu_about: { en: "About", fr: "À propos", nl: "Over", de: "Über" }
     about_help: { en: "Help", fr: "Aide", nl: "Hulp", de: "Hilfe" }
+    splash_generation: { en: "A new generation, tested and built with AI.", fr: "Une nouvelle génération, testée et réalisée avec l'IA.", nl: "Een nieuwe generatie, getest en gebouwd met AI.", de: "Eine neue Generation, mit KI getestet und gebaut." }
 
     file_new_book: { en: "New book…", fr: "Nouveau carton d'orgue…", nl: "Nieuw boek…", de: "Neues Buch…" }
     file_import_midi: { en: "Import MIDI…", fr: "Importer un MIDI…", nl: "MIDI importeren…", de: "MIDI importieren…" }

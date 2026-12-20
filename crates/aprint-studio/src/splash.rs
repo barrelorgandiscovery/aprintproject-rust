@@ -1,8 +1,9 @@
 //! Startup splash for APrint Studio, Pierre Louis edition.
 //!
 //! The picture puts Pierre Louis on the front of the card, with APrint Studio
-//! as the product line. It covers the book window on the first frames of a
-//! launch, then leaves. A click or Escape closes it sooner.
+//! as the product line. The footer names this generation: tested and built
+//! with AI. It covers the book window on the first frames of a launch, then
+//! leaves. A click or Escape closes it sooner.
 
 use std::time::Duration;
 
@@ -64,6 +65,7 @@ impl Splash {
                         egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
                         egui::Color32::WHITE,
                     );
+                    paint_generation(ui, image);
                 }
                 if response.clicked() {
                     self.done = true;
@@ -104,6 +106,22 @@ fn decode(bytes: &[u8]) -> Option<egui::ColorImage> {
         size,
         image.as_raw(),
     ))
+}
+
+/// Footer line on the white band of the 1280×720 card.
+fn paint_generation(ui: &egui::Ui, image: egui::Rect) {
+    let scale = (image.width() / 1280.0).max(0.55);
+    let pos = egui::pos2(
+        image.right() - 28.0 * scale,
+        image.top() + image.height() * (678.0 / 720.0),
+    );
+    ui.painter().text(
+        pos,
+        egui::Align2::RIGHT_CENTER,
+        crate::i18n::t().splash_generation,
+        egui::FontId::proportional(16.0 * scale),
+        crate::theme::TEXT,
+    );
 }
 
 fn fit_image(screen: egui::Rect, image: egui::Vec2) -> egui::Rect {

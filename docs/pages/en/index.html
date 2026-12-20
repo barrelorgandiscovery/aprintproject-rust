@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>APrint Studio — barrel-organ carton and score</title>
-  <meta name="description" content="See a barrel-organ book as carton and staff score, hear the organ, arrange the holes. Try APrint Studio in the browser.">
+  <meta name="description" content="A new generation of APrint Studio, tested and built with AI. See a barrel-organ book as carton and staff score, hear the organ, arrange the holes.">
   <link rel="stylesheet" href="../site.css">
   <link rel="alternate" hreflang="fr" href="../">
   <link rel="alternate" hreflang="en" href="./">
@@ -21,17 +21,41 @@
     </nav>
     <h1>APrint Studio</h1>
     <p class="lede">See a barrel-organ book as the carton the instrument reads, and as a staff score of those same holes.</p>
+    <p>This Pierre Louis version is a new generation of APrint Studio. Features are implemented and tested with AI.</p>
     <p>
       <a href="../studio/">Open the studio in the browser</a>. Nothing to install.
       Press Play: the red line is the moment the organ is reading, and the
       samples are that instrument’s SoundFont.
     </p>
+    <figure>
+      <img src="../images/score.png" alt="Surprise Fox: carton of holes above, staff score below, red playhead through both">
+      <figcaption>Surprise Fox on a 52 Limonaire. Carton above, score below, one playhead.</figcaption>
+    </figure>
+    <div class="gallery">
+      <figure>
+        <img src="../images/instrument.png" alt="52 Limonaire Fournier bundle with a photograph of the street organ">
+        <figcaption>The organ stays with the book.</figcaption>
+      </figure>
+      <figure>
+        <img src="../images/sounds.png" alt="Keyboard used to map recordings onto scale notes">
+        <figcaption>Pick the recording for each note.</figcaption>
+      </figure>
+      <figure>
+        <img src="../images/model-graph.png" alt="Model editor graph of MIDI file, script box, and book distributor">
+        <figcaption>Turn a MIDI file into holes.</figcaption>
+      </figure>
+      <figure>
+        <img src="../images/book.png" alt="Surprise Fox carton with pipe-stop colors and the red playhead">
+        <figcaption>The carton the instrument reads.</figcaption>
+      </figure>
+    </div>
     <p>
       A synthesizer plays notes. A sequencer stores MIDI. APrint keeps the
       <code>.book</code> a barrel organ, street organ, or fairground organ will
       play: paper speed, pipe stops, register holes, and the gaps a punch needs.
-      Import MIDI, arrange octaves, picked notes, and ligatures, then export WAV
-      or a scrolling movie.
+      In the browser you open a book, see the carton and the score, and hear
+      the organ. On the desktop you also arrange octaves, picked notes, and
+      ligatures, then export WAV or a scrolling movie.
     </p>
     <h2>In this build</h2>
     <ul>

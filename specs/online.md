@@ -13,8 +13,8 @@ The page starts the book window on a canvas. It then loads the instrument bundle
 | Area | Online |
 |---|---|
 | Books | New book from a shipped instrument. Open a `.book` from the File menu, or drop one on the page. Save and save as 2010 download a file. Several books at once |
-| Edit | Create, cut, select, copy, paste, delete, space, scale, undo, redo, merge overlaps, transpose |
-| View | Pan, zoom, zoom to a rectangle, fit, time ruler, pipe-stop colors, pitch colors, playhead |
+| Edit | Create, cut, select, copy, paste, delete, space, scale, undo, redo, merge overlaps, transpose. Octave up, octave down, pick notes, and ligature on the score |
+| View | Pan, zoom, zoom to a rectangle, fit, time ruler, pipe-stop colors, pitch colors, playhead, staff score under the carton |
 | Hearing | Play, stop, rewind, play at a time. The page audio context plays the rendered book. When the book names a shipped instrument, hearing uses that bundle’s samples |
 | MIDI | Import a `.mid` or `.kar` file chosen in the browser |
 | Checks | Short holes, short gaps, and overlaps on the open book |
@@ -40,7 +40,6 @@ These commands need a folder, a native library, or a window the browser build do
 | Command line | `aprint` check, play, and export |
 | Agent | A local server another program can call |
 | Machines | Punch, laser, G-code. Still ahead on the desktop as well |
-| Score | The Rust staff under the carton, on the same egui and wgpu surface as the desktop |
 
 Help, a defect report, and the label translator are ahead on both.
 
