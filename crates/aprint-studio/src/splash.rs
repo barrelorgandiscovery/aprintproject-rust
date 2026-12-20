@@ -1,9 +1,10 @@
 //! Startup splash for APrint Studio, Pierre Louis edition.
 //!
-//! The picture puts Pierre Louis on the front of the card, with APrint Studio
-//! as the product line. The footer names this generation: tested and built
-//! with AI. It covers the book window on the first frames of a launch, then
-//! leaves. A click or Escape closes it sooner.
+//! The picture puts Pierre Louis on the front of the card as the brand and
+//! version name, with APrint Studio as the product line. The footer names
+//! Patrice Freydiere as the original creator, and this generation: tested
+//! and built with AI. It covers the book window on the first frames of a
+//! launch, then leaves. A click or Escape closes it sooner.
 
 use std::time::Duration;
 
@@ -65,7 +66,7 @@ impl Splash {
                         egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
                         egui::Color32::WHITE,
                     );
-                    paint_generation(ui, image);
+                    paint_credits(ui, image);
                 }
                 if response.clicked() {
                     self.done = true;
@@ -108,20 +109,25 @@ fn decode(bytes: &[u8]) -> Option<egui::ColorImage> {
     ))
 }
 
-/// Footer line on the white band of the 1280×720 card.
-fn paint_generation(ui: &egui::Ui, image: egui::Rect) {
+/// Footer lines on the white band of the 1280×720 card.
+fn paint_credits(ui: &egui::Ui, image: egui::Rect) {
     let scale = (image.width() / 1280.0).max(0.55);
-    let pos = egui::pos2(
-        image.right() - 28.0 * scale,
-        image.top() + image.height() * (678.0 / 720.0),
-    );
-    ui.painter().text(
-        pos,
-        egui::Align2::RIGHT_CENTER,
-        crate::i18n::t().splash_generation,
-        egui::FontId::proportional(16.0 * scale),
-        crate::theme::TEXT,
-    );
+    let text = crate::i18n::t();
+    let right = image.right() - 28.0 * scale;
+    let font = egui::FontId::proportional(15.0 * scale);
+    for (label, y) in [
+        (text.splash_brand_version, 652.0),
+        (text.splash_creator, 674.0),
+        (text.splash_generation, 696.0),
+    ] {
+        ui.painter().text(
+            egui::pos2(right, image.top() + image.height() * (y / 720.0)),
+            egui::Align2::RIGHT_CENTER,
+            label,
+            font.clone(),
+            crate::theme::TEXT,
+        );
+    }
 }
 
 fn fit_image(screen: egui::Rect, image: egui::Vec2) -> egui::Rect {

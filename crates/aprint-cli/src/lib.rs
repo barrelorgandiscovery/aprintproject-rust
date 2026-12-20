@@ -68,13 +68,13 @@ enum Command {
     /// Render a book to a WAV file.
     ///
     /// Stereo, 16-bit, 44,100 Hz, until the last hole. `--sf2` is a SoundFont 2
-    /// file. Without it, notes are tones and percussion is a short noise burst.
+    /// file. Without it, notes are tones and percussion is the General MIDI drum kit.
     ExportWav {
         /// Book to read.
         file: PathBuf,
         /// WAV file to write.
         out: PathBuf,
-        /// SoundFont 2 file. Without it, notes are tones and percussion is noise.
+        /// SoundFont 2 file. Without it, notes are tones and percussion is the General MIDI drum kit.
         #[arg(long, value_name = "PATH")]
         sf2: Option<PathBuf>,
     },
@@ -82,13 +82,13 @@ enum Command {
     ///
     /// The same performance as `export-wav`, encoded as Vorbis at about 128 kbps.
     /// `--sf2` is a SoundFont 2 file. Without it, notes are tones and percussion
-    /// is a short noise burst.
+    /// is the General MIDI drum kit.
     ExportOgg {
         /// Book to read.
         file: PathBuf,
         /// Ogg file to write.
         out: PathBuf,
-        /// SoundFont 2 file. Without it, notes are tones and percussion is noise.
+        /// SoundFont 2 file. Without it, notes are tones and percussion is the General MIDI drum kit.
         #[arg(long, value_name = "PATH")]
         sf2: Option<PathBuf>,
     },
@@ -106,7 +106,7 @@ enum Command {
         file: PathBuf,
         /// Movie file to write.
         out: PathBuf,
-        /// SoundFont 2 file. Without it, notes are tones and percussion is noise.
+        /// SoundFont 2 file. Without it, notes are tones and percussion is the General MIDI drum kit.
         #[arg(long, value_name = "PATH")]
         sf2: Option<PathBuf>,
         /// Picture width in pixels, from 16 to 4096.

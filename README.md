@@ -245,7 +245,7 @@ cargo run --release -p aprint-studio -- --repository data/repository piece.book
 
 The command-line tool is `aprint`. A release archive names that program `aprint`. From this directory the same arguments follow `cargo run --release -p aprint-cli --`. `aprint help export-movie` lists every movie flag.
 
-`export-wav` and `export-ogg` write the performance the studio plays: 44,100 Hz, stereo, until the last hole. The WAV file is 16-bit. The Ogg file is that sound as Vorbis, about 128 kbps. `--sf2` is a SoundFont 2 file. Without it, notes are tones and percussion is a short noise burst.
+`export-wav` and `export-ogg` write the performance the studio plays: 44,100 Hz, stereo, until the last hole. The WAV file is 16-bit. The Ogg file is that sound as Vorbis, about 128 kbps. `--sf2` is a SoundFont 2 file. Without it, notes are tones and percussion is the embedded General MIDI drum kit.
 
 `export-midi` writes a standard MIDI file of the holes. It does not use a SoundFont.
 

@@ -4,6 +4,7 @@
 //! `AudioBuffer`, and starts one source node. There is no audio thread.
 
 use crate::audition::{midi_hz, AuditionNote};
+use crate::drums::render_drum_stroke;
 use crate::error::PlayError;
 use crate::render::{render_interleaved, SAMPLE_RATE};
 use aprint_kernel::{Book, TimeUs};
@@ -18,7 +19,7 @@ pub struct AudioPlayer {
     playing: Option<Playing>,
     tones: Vec<HeldTone>,
     drums: Vec<HeldDrum>,
-    noise: Option<web_sys::AudioBuffer>,
+    strokes: Vec<Option<web_sys::AudioBuffer>>,
     audition_notes: Vec<AuditionNote>,
 }
 
@@ -53,7 +54,7 @@ impl AudioPlayer {
             playing: None,
             tones: Vec::new(),
             drums: Vec::new(),
-            noise: None,
+            strokes: vec![None; 128],
             audition_notes: Vec::new(),
         }
     }
@@ -107,8 +108,8 @@ impl AudioPlayer {
 
     /// Hold `notes` until the set changes or [`AudioPlayer::stop`] runs.
     ///
-    /// The browser path uses oscillators for pitches and a short noise burst
-    /// for percussion. The same set leaves those voices running.
+    /// The browser path uses oscillators for pitches and the embedded General
+    /// MIDI drum kit for percussion. The same set leaves those voices running.
     pub fn audition(
         &mut self,
         notes: &[AuditionNote],
@@ -223,13 +224,13 @@ impl AudioPlayer {
                 false
             }
         });
-        let noise = self.noise_buffer(context)?;
         for note in notes.iter().filter(|note| note.percussion) {
             if self.drums.iter().any(|held| held.midi == note.midi) {
                 continue;
             }
+            let stroke = self.stroke_buffer(context, note.midi)?;
             let source = context.create_buffer_source().map_err(js_device)?;
-            source.set_buffer(Some(&noise));
+            source.set_buffer(Some(&stroke));
             source
                 .connect_with_audio_node(&context.destination())
                 .map_err(js_device)?;
@@ -242,31 +243,31 @@ impl AudioPlayer {
         Ok(())
     }
 
-    fn noise_buffer(
+    fn stroke_buffer(
         &mut self,
         context: &web_sys::AudioContext,
+        midi: u8,
     ) -> Result<web_sys::AudioBuffer, PlayError> {
-        if let Some(buffer) = &self.noise {
+        let index = usize::from(midi);
+        if let Some(buffer) = self.strokes.get(index).and_then(Option::as_ref) {
             return Ok(buffer.clone());
         }
-        let frames = SAMPLE_RATE / 20;
+        let pcm = render_drum_stroke(midi, SAMPLE_RATE)?;
+        let frames = (pcm.len() / 2) as u32;
         let buffer = context
-            .create_buffer(1, frames, SAMPLE_RATE as f32)
+            .create_buffer(2, frames.max(1), SAMPLE_RATE as f32)
             .map_err(js_device)?;
-        let mut data = vec![0.0; frames as usize];
-        let mut state = 0xA5A5_A5A5_u32;
-        for (index, sample) in data.iter_mut().enumerate() {
-            state ^= state << 13;
-            state ^= state >> 17;
-            state ^= state << 5;
-            if state == 0 {
-                state = 0xA5A5_A5A5;
-            }
-            let env = 1.0 - index as f32 / frames.max(1) as f32;
-            *sample = ((state as f32 / u32::MAX as f32) * 2.0 - 1.0) * env * 0.7;
+        let mut left = vec![0.0; frames.max(1) as usize];
+        let mut right = vec![0.0; frames.max(1) as usize];
+        for (frame, chunk) in pcm.chunks_exact(2).enumerate() {
+            left[frame] = chunk[0];
+            right[frame] = chunk[1];
         }
-        buffer.copy_to_channel(&mut data, 0).map_err(js_device)?;
-        self.noise = Some(buffer.clone());
+        buffer.copy_to_channel(&mut left, 0).map_err(js_device)?;
+        buffer.copy_to_channel(&mut right, 1).map_err(js_device)?;
+        if let Some(slot) = self.strokes.get_mut(index) {
+            *slot = Some(buffer.clone());
+        }
         Ok(buffer)
     }
 }

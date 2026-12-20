@@ -1,7 +1,9 @@
+use crate::drums::{gm_drum_key, open_drum_synth};
 use crate::error::PlayError;
 use crate::registration::Registration;
 use crate::synth::open_synth;
 use aprint_kernel::{Book, TimeUs, TrackDef};
+use fluidsynth_rs::Synth;
 
 pub(crate) const SAMPLE_RATE: u32 = 44_100;
 /// One render block. WAV length is the hole end rounded up to this many frames.
@@ -11,15 +13,15 @@ const VELOCITY: i32 = 100;
 const PERCUSSION_CHANNEL: i32 = 9;
 const ATTACK_SECONDS: f64 = 0.005;
 const DECAY_SECONDS: f64 = 0.04;
-const NOISE_SECONDS: f64 = 0.05;
 
+#[derive(Clone, Copy)]
 enum Voice {
     Tone {
         midi: u8,
         start_us: i64,
         end_us: i64,
     },
-    Noise {
+    Drum {
         midi: u8,
         start_us: i64,
         end_us: i64,
@@ -135,7 +137,7 @@ fn voices(book: &Book) -> Vec<Voice> {
                 start_us,
                 end_us,
             }),
-            TrackDef::Percussion { midi, .. } => voices.push(Voice::Noise {
+            TrackDef::Percussion { midi, .. } => voices.push(Voice::Drum {
                 midi: *midi,
                 start_us,
                 end_us,
@@ -154,27 +156,45 @@ fn render_fallback(
 ) -> Result<Vec<f32>, PlayError> {
     let mut out = vec![0.0_f32; frames * 2];
     let voice_list = voices(book);
-    let count = voice_list.len();
+    let tones: Vec<_> = voice_list
+        .iter()
+        .filter(|voice| matches!(voice, Voice::Tone { .. }))
+        .cloned()
+        .collect();
+    let drums: Vec<_> = voice_list
+        .into_iter()
+        .filter(|voice| matches!(voice, Voice::Drum { .. }))
+        .collect();
+    let tone_count = tones.len();
+    let count = tone_count + usize::from(!drums.is_empty());
     if count == 0 {
         proceed(progress, 1.0)?;
         return Ok(out);
     }
-    for (index, voice) in voice_list.into_iter().enumerate() {
+    for (index, voice) in tones.into_iter().enumerate() {
         let start = index as f32 / count as f32;
         let end = (index + 1) as f32 / count as f32;
         let mut step = |local: f32| progress(start + (end - start) * local.clamp(0.0, 1.0));
-        match voice {
-            Voice::Tone {
-                midi,
-                start_us,
-                end_us,
-            } => mix_tone(&mut out, origin_us, midi, start_us, end_us, &mut step)?,
-            Voice::Noise {
-                midi,
-                start_us,
-                end_us,
-            } => mix_noise(&mut out, origin_us, midi, start_us, end_us, &mut step)?,
+        if let Voice::Tone {
+            midi,
+            start_us,
+            end_us,
+        } = voice
+        {
+            mix_tone(&mut out, origin_us, midi, start_us, end_us, &mut step)?;
         }
+    }
+    if !drums.is_empty() {
+        let mut events = drum_events(&drums, origin_us, frames);
+        events.sort_by(|left, right| {
+            left.frame()
+                .cmp(&right.frame())
+                .then_with(|| left.is_on().cmp(&right.is_on()))
+        });
+        let mut synth = open_drum_synth(SAMPLE_RATE as f32)?;
+        let start = tone_count as f32 / count as f32;
+        let mut step = |local: f32| progress(start + (1.0 - start) * local.clamp(0.0, 1.0));
+        mix_synth(&mut out, &mut synth, &events, frames, &mut step)?;
     }
     for sample in &mut out {
         *sample = sample.clamp(-1.0, 1.0);
@@ -231,64 +251,93 @@ fn mix_tone(
     Ok(())
 }
 
-fn mix_noise(
-    out: &mut [f32],
-    origin_us: i64,
+fn drum_events(voices: &[Voice], origin_us: i64, frames: usize) -> Vec<MidiEvent> {
+    let mut events = Vec::new();
+    for voice in voices {
+        let Voice::Drum {
+            midi,
+            start_us,
+            end_us,
+        } = *voice
+        else {
+            continue;
+        };
+        push_drum_event(&mut events, midi, start_us, end_us, origin_us, frames);
+    }
+    events
+}
+
+fn push_drum_event(
+    events: &mut Vec<MidiEvent>,
     midi: u8,
     start_us: i64,
     end_us: i64,
+    origin_us: i64,
+    frames: usize,
+) {
+    let start = us_to_frame(start_us, origin_us);
+    let mut end = us_to_frame(end_us, origin_us);
+    if end <= start {
+        end = start + 1;
+    }
+    if end <= 0 || start >= frames as i64 {
+        return;
+    }
+    let start = start.max(0) as usize;
+    let end = (end.max(0) as usize).min(frames);
+    if end <= start {
+        return;
+    }
+    let key = i32::from(gm_drum_key(midi));
+    events.push(MidiEvent::On {
+        frame: start,
+        channel: PERCUSSION_CHANNEL,
+        key,
+    });
+    events.push(MidiEvent::Off {
+        frame: end,
+        channel: PERCUSSION_CHANNEL,
+        key,
+    });
+}
+
+fn mix_synth(
+    out: &mut [f32],
+    synth: &mut Synth,
+    events: &[MidiEvent],
+    frames: usize,
     progress: &mut dyn FnMut(f32) -> bool,
 ) -> Result<(), PlayError> {
-    let frames = out.len() / 2;
-    let start = us_to_frame(start_us, origin_us).max(0) as usize;
-    if start >= frames {
-        proceed(progress, 1.0)?;
-        return Ok(());
-    }
-    let hole_frames = us_to_frame(end_us, origin_us).max(0) as usize;
-    let burst = (NOISE_SECONDS * f64::from(SAMPLE_RATE)) as usize;
-    let end = start
-        .saturating_add(burst.max(1))
-        .min(hole_frames.max(start + 1))
-        .min(frames);
-    if end <= start {
-        proceed(progress, 1.0)?;
-        return Ok(());
-    }
-    let mut state = u32::from(midi)
-        .wrapping_mul(1_000_003)
-        .wrapping_add(start as u32)
-        .wrapping_add(1);
-    let span = (end - start) as f32;
-    let steps = (end - start) as u64;
-    for (offset, frame) in (start..end).enumerate() {
-        state = noise_step(state);
-        let env = 1.0 - offset as f32 / span;
-        let sample = noise_value(state) * env * 0.7;
-        let index = frame * 2;
-        out[index] += sample;
-        out[index + 1] += sample;
-        if offset % 4_096 == 0 {
-            proceed(progress, fraction(offset as u64 + 1, steps))?;
+    let mut event_index = 0;
+    let mut frame = 0;
+    let total = frames.max(1) as u64;
+    let mut extra = vec![0.0_f32; RENDER_BLOCK * 2];
+    while frame < frames {
+        let block_end = frame + RENDER_BLOCK;
+        while event_index < events.len() && events[event_index].frame() < block_end {
+            match events[event_index] {
+                MidiEvent::On { channel, key, .. } => {
+                    let _ = synth.note_on(channel as u8, key as u8, VELOCITY as u8);
+                }
+                MidiEvent::Off { channel, key, .. } => {
+                    let _ = synth.note_off(channel as u8, key as u8);
+                }
+            }
+            event_index += 1;
         }
+        let count = RENDER_BLOCK.min(frames - frame);
+        extra[..count * 2].fill(0.0);
+        synth.render(&mut extra[..count * 2]);
+        for (dest, add) in out[frame * 2..frame * 2 + count * 2]
+            .iter_mut()
+            .zip(extra.iter())
+        {
+            *dest += *add;
+        }
+        frame += RENDER_BLOCK;
+        proceed(progress, fraction(frame.min(frames) as u64, total))?;
     }
-    proceed(progress, 1.0)?;
     Ok(())
-}
-
-fn noise_step(mut state: u32) -> u32 {
-    state ^= state << 13;
-    state ^= state >> 17;
-    state ^= state << 5;
-    if state == 0 {
-        0xA5A5_A5A5
-    } else {
-        state
-    }
-}
-
-fn noise_value(state: u32) -> f32 {
-    (state as f32 / u32::MAX as f32) * 2.0 - 1.0
 }
 
 fn render_soundfont(
@@ -326,8 +375,7 @@ fn render_soundfont(
                         .note_on(channel as u8, key as u8, VELOCITY as u8)
                         .unwrap_or(0);
                     // A percussion code with no sample in the bank starts no
-                    // voice. That code uses the same noise burst as a book
-                    // played with no soundfont.
+                    // voice. That code plays the embedded General MIDI drum.
                     if channel == PERCUSSION_CHANNEL && started == 0 {
                         let off_frame = events[event_index + 1..]
                             .iter()
@@ -355,16 +403,26 @@ fn render_soundfont(
         proceed(progress, fraction(frame.min(frames) as u64, total) * 0.99)?;
     }
     if !uncovered.is_empty() {
+        let mut events = Vec::new();
         for (midi, start_frame, end_frame) in uncovered {
-            mix_noise(
-                &mut out,
-                origin_us,
+            push_drum_event(
+                &mut events,
                 midi,
                 frame_to_us(start_frame, origin_us),
                 frame_to_us(end_frame, origin_us),
-                &mut |_| progress(0.99),
-            )?;
+                origin_us,
+                frames,
+            );
         }
+        events.sort_by(|left, right| {
+            left.frame()
+                .cmp(&right.frame())
+                .then_with(|| left.is_on().cmp(&right.is_on()))
+        });
+        let mut synth = open_drum_synth(SAMPLE_RATE as f32)?;
+        mix_synth(&mut out, &mut synth, &events, frames, &mut |_| {
+            progress(0.99)
+        })?;
         for sample in &mut out {
             *sample = sample.clamp(-1.0, 1.0);
         }
