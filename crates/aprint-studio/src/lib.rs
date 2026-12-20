@@ -65,7 +65,7 @@ pub fn run_recognition(
     recognition::run(launch)
 }
 
-/// What the recognition window opens. The studio menu uses [`recognition::Launch::numerisations`].
+/// What the recognition window opens. The studio menu opens an empty window.
 #[cfg(not(target_arch = "wasm32"))]
 pub use recognition::Launch as RecognitionLaunch;
 

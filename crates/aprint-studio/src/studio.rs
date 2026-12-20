@@ -2558,7 +2558,8 @@ impl StudioApp {
         if self.recognition.is_some() {
             return;
         }
-        match crate::recognition::TrainerApp::open(crate::recognition::Launch::numerisations()) {
+        let opened = crate::recognition::TrainerApp::open(crate::recognition::Launch::default());
+        match opened {
             Ok(mut app) => {
                 app.host_in_studio();
                 self.recognition = Some(app);
