@@ -22,7 +22,7 @@ The new studio is one archive. Unpack it and start the program.
    | `aprint-recognize-gui` | The recognition window |
 
 3. Start `aprint-studio`. On Linux the program uses ALSA (`libasound.so.2`), which a desktop already has.
-4. The first screen asks you to create a book from the File menu, or to open a book or an instrument folder.
+4. The first screen asks you to create a book from the File menu, or to open a book or an instrument folder. The demonstration book is `data/52-surprise-fox.book`, *Surprise Fox*, arranged by Tom Meijer. The studio shows a view of that creation.
 5. **File → Open instrument folder…** points at the folder that already holds your bundles. The unpacked `data/repository` is there when you want the scales shipped with the program.
 6. **Language**, on the right of the menu bar, chooses English, French, Dutch, or German. The studio remembers that choice.
 

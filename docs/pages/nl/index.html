@@ -23,13 +23,22 @@
     <p class="lede">Zie een draaiorgelboek zoals het instrument het leest, en als partituur van dezelfde gaten.</p>
     <p>Deze versie Pierre Louis is een nieuwe generatie van APrint Studio. Functies worden met AI gebouwd en getest.</p>
     <p>
+      De demonstratie is <cite>Surprise Fox</cite>, gearrangeerd door Tom Meijer,
+      de Nederlandse maker van dit boek. APrint Studio toont een beeld van
+      zijn creatie. De gaten en de muziek zijn van hem.
+    </p>
+    <p>
       <a href="../studio/">Open de studio in de browser</a>. Niets te installeren.
       Druk op Afspelen: de rode lijn is het moment dat het orgel leest, en de
       samples zijn de SoundFont van dat instrument.
     </p>
     <figure>
+      <video controls src="../images/surprise-fox.mp4"></video>
+      <figcaption>Surprise Fox, het boek van Tom Meijer, dat schuift terwijl de 52 Limonaire speelt. De studio is een beeld van die creatie.</figcaption>
+    </figure>
+    <figure>
       <img src="../images/score.png" alt="Surprise Fox: gatenkarton boven, partituur onder, rode afspeellijn door beide">
-      <figcaption>Surprise Fox op een 52 Limonaire. Karton boven, partituur onder, één afspeellijn.</figcaption>
+      <figcaption>Surprise Fox op een 52 Limonaire. Karton boven, partituur onder, één afspeellijn. Arrangement van Tom Meijer.</figcaption>
     </figure>
     <div class="gallery">
       <figure>
@@ -78,11 +87,11 @@
       eenvoudige tonen. <code>aprint help export-movie</code> toont elke
       filmoptie.
     </p>
-    <pre><code>aprint export-wav tune.book tune.wav --sf2 instrument.sf2
-aprint export-ogg tune.book tune.ogg --sf2 instrument.sf2
-aprint export-midi tune.book tune.mid
-aprint export-movie tune.book tune.mp4 --sf2 instrument.sf2
-aprint export-movie tune.book tune.mov --sf2 instrument.sf2</code></pre>
+    <pre><code>aprint export-wav 52-surprise-fox.book surprise-fox.wav --sf2 instrument.sf2
+aprint export-ogg 52-surprise-fox.book surprise-fox.ogg --sf2 instrument.sf2
+aprint export-midi 52-surprise-fox.book surprise-fox.mid
+aprint export-movie 52-surprise-fox.book surprise-fox.mp4 --sf2 instrument.sf2
+aprint export-movie 52-surprise-fox.book surprise-fox.mov --sf2 instrument.sf2</code></pre>
     <p>
       WAV is 16-bits stereo op 44&nbsp;100 Hz, tot het laatste gat. Ogg is dat
       geluid als Vorbis, ongeveer 128 kbps. MIDI is een standaardbestand van
