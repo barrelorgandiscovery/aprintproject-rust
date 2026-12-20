@@ -31,6 +31,17 @@ pub struct ScaleEditor {
     error: String,
     notice: String,
     view: crate::scale_view::ScaleView,
+    tab: ScaleTab,
+}
+
+/// One aspect of the scale. The strip keeps the page short.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ScaleTab {
+    Scale,
+    Paper,
+    Checks,
+    Stops,
+    Tracks,
 }
 
 impl Default for ScaleEditor {
@@ -53,6 +64,7 @@ impl Default for ScaleEditor {
             error: String::new(),
             notice: String::new(),
             view: crate::scale_view::ScaleView::new(),
+            tab: ScaleTab::Scale,
         }
     }
 }
@@ -75,7 +87,7 @@ impl ScaleEditor {
         self.layout(ui, scale, |_| {})
     }
 
-    /// Draws the editor. `preface` is the top of the left column (the scale file actions).
+    /// Draws the editor. `preface` is the top of the Scale tab (the scale file actions).
     pub fn ui_with_preface(
         &mut self,
         ui: &mut egui::Ui,
@@ -99,41 +111,57 @@ impl ScaleEditor {
                 ui.label(&self.notice);
                 ui.add_space(f32::from(crate::theme::SPACE_SM));
             }
-            let wide = ui.available_width() >= crate::theme::WIDE;
-            if wide {
-                let gap = f32::from(crate::theme::SPACE_LG);
-                let inner = ui.spacing().item_spacing;
-                ui.spacing_mut().item_spacing.x = gap;
-                ui.columns(2, |cols| {
-                    cols[0].spacing_mut().item_spacing = inner;
-                    cols[1].spacing_mut().item_spacing = inner;
-                    preface(&mut cols[0]);
-                    changed |= self.scale_block(&mut cols[0], scale);
-                    cols[0].add_space(gap);
-                    changed |= self.details_block(&mut cols[0], scale);
-                    changed |= self.paper_block(&mut cols[1], scale);
-                });
-                ui.spacing_mut().item_spacing.x = inner.x;
-            } else {
-                preface(ui);
-                changed |= self.scale_block(ui, scale);
-                ui.add_space(f32::from(crate::theme::SPACE_LG));
-                changed |= self.paper_block(ui, scale);
-            }
+            self.tab_bar(ui);
             ui.add_space(f32::from(crate::theme::SPACE_LG));
-            self.drawing_block(ui, scale);
-            ui.add_space(f32::from(crate::theme::SPACE_LG));
-            changed |= self.checks_block(ui, scale);
-            ui.add_space(f32::from(crate::theme::SPACE_LG));
-            changed |= self.stops_block(ui, scale);
-            ui.add_space(f32::from(crate::theme::SPACE_LG));
-            changed |= self.tracks_block(ui, scale);
-            if !wide {
-                ui.add_space(f32::from(crate::theme::SPACE_LG));
-                changed |= self.details_block(ui, scale);
+            match self.tab {
+                ScaleTab::Scale => {
+                    preface(ui);
+                    changed |= self.scale_block(ui, scale);
+                    ui.add_space(f32::from(crate::theme::SPACE_LG));
+                    changed |= self.details_block(ui, scale);
+                }
+                ScaleTab::Paper => {
+                    changed |= self.paper_block(ui, scale);
+                }
+                ScaleTab::Checks => {
+                    changed |= self.checks_block(ui, scale);
+                }
+                ScaleTab::Stops => {
+                    changed |= self.stops_block(ui, scale);
+                }
+                ScaleTab::Tracks => {
+                    self.drawing_block(ui, scale);
+                    ui.add_space(f32::from(crate::theme::SPACE_LG));
+                    changed |= self.tracks_block(ui, scale);
+                }
             }
         });
         changed
+    }
+
+    fn tab_bar(&mut self, ui: &mut egui::Ui) {
+        let text = crate::i18n::t();
+        editor_ui::tab_bar(ui, |tabs| {
+            for (tab, icon, label) in [
+                (
+                    ScaleTab::Scale,
+                    crate::icons::MUSICAL_SCALE,
+                    text.scale_section,
+                ),
+                (ScaleTab::Paper, crate::icons::PAPER, text.paper),
+                (
+                    ScaleTab::Checks,
+                    crate::icons::HOLE_CHECKS,
+                    text.scale_tab_checks,
+                ),
+                (ScaleTab::Stops, crate::icons::PIPE_STOPS, text.pipe_stops),
+                (ScaleTab::Tracks, crate::icons::TRACKS, text.tracks),
+            ] {
+                if tabs.tab(self.tab == tab, icon, label).clicked() {
+                    self.tab = tab;
+                }
+            }
+        });
     }
 
     fn scale_block(&mut self, ui: &mut egui::Ui, scale: &mut Scale) -> bool {
@@ -192,6 +220,7 @@ impl ScaleEditor {
                 .show(ui, scale, self.selected, "scale-editor-drawing");
             if let Some(index) = hit.clicked {
                 self.selected = Some(index);
+                self.tab = ScaleTab::Tracks;
             }
         });
     }
@@ -262,7 +291,7 @@ impl ScaleEditor {
             .default_open(false)
             .show(ui, |ui| {
                 editor_ui::hint_line(ui, text.more_about_hint);
-                ui.add_space(4.0);
+                ui.add_space(f32::from(crate::theme::SPACE_XS));
                 ui.horizontal(|ui| {
                     ui.label(text.contact).on_hover_text(text.contact_hover);
                     if synced_line(
@@ -582,11 +611,11 @@ impl ScaleEditor {
             self.track_list(ui, scale);
             changed |= self.track_editor(ui, scale);
         }
-        ui.add_space(8.0);
+        ui.add_space(f32::from(crate::theme::SPACE_LG));
         editor_ui::fill_frame(ui, |ui| {
             ui.strong(text.add_several);
             editor_ui::hint_line(ui, text.add_several_hint);
-            ui.add_space(4.0);
+            ui.add_space(f32::from(crate::theme::SPACE_XS));
             ui.horizontal(|ui| {
                 ui.label(text.from_note);
                 ui.add(egui::DragValue::new(&mut self.run_from).range(0..=127));

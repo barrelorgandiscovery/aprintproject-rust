@@ -171,6 +171,10 @@ Phosphor Regular, TrueType, MIT (`crates/aprint-studio/assets/icons/Phosphor.ttf
 | Language | `LANGUAGE` | translate | U+E4A2 |
 | Video to a book image | `FILM` | film-strip | U+E792 |
 | Autodetect capture handles | `AUTODETECT` | magic-wand | U+E5B6 |
+| Scale paper tab | `PAPER` | ruler | U+E6A6 |
+| Hole checks tab | `HOLE_CHECKS` | seal-check | U+E606 |
+| Pipe stops tab | `PIPE_STOPS` | faders | U+E2A0 |
+| Tracks tab | `TRACKS` | rows | U+E5A2 |
 
 `DRUMS` is four pads. Phosphor Regular has no drum. The tab word is "Drums".
 
