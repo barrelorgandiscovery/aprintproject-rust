@@ -37,6 +37,7 @@ fn native() -> ExitCode {
             }
         },
     };
+    let test_cartons = args.test_cartons || args.preset.is_some();
     let launch = aprint_studio::RecognitionLaunch {
         picture: args.picture,
         image: args.image,
@@ -50,6 +51,7 @@ fn native() -> ExitCode {
         truth: args.truth,
         preset: args.preset,
         repository: args.repository,
+        test_cartons,
     };
     if let Err(err) = aprint_studio::run_recognition(launch, language) {
         eprintln!("aprint-recognize-gui: {err}");
@@ -64,6 +66,8 @@ fn native() -> ExitCode {
     name = "aprint-recognize-gui",
     about = "Paint hole and paper labels, train a pixel model, and score the holes",
     after_help = "Examples:\n  \
+aprint-recognize-gui\n  \
+aprint-recognize-gui carton.bookimage --gamme organ.gamme\n  \
 aprint-recognize-gui --preset numerisations\n  \
 aprint-recognize-gui --preset numerisations --tiles 4"
 )]
@@ -103,6 +107,9 @@ struct Args {
     /// Folder of `.instrumentbundle` and `.gamme` files. The scale list is filled from it.
     #[arg(long)]
     repository: Option<PathBuf>,
+    /// Show the 2021-04 carton list and Score all cartons. Off unless a test asks for it.
+    #[arg(long)]
+    test_cartons: bool,
     /// Interface language: en, fr, nl, or de. Saved for the next launch.
     #[arg(long)]
     language: Option<String>,

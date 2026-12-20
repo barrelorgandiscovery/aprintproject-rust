@@ -81,6 +81,8 @@ pub struct Launch {
     pub truth: Option<PathBuf>,
     pub preset: Option<String>,
     pub repository: Option<PathBuf>,
+    /// The 2021-04 carton list and **Score all cartons**. Off unless a test asks for it.
+    pub test_cartons: bool,
 }
 
 impl Default for Launch {
@@ -98,6 +100,7 @@ impl Default for Launch {
             truth: None,
             preset: None,
             repository: None,
+            test_cartons: false,
         }
     }
 }
@@ -107,6 +110,7 @@ impl Launch {
     pub fn numerisations() -> Self {
         Self {
             preset: Some("numerisations".to_string()),
+            test_cartons: true,
             ..Self::default()
         }
     }
@@ -155,6 +159,8 @@ struct Session {
     /// The person chose a gamme. Switching carton keeps this scale.
     scale_pinned: bool,
     repository: Vec<StoredScale>,
+    has_picture: bool,
+    test_cartons: bool,
 }
 
 fn open_session(args: &Launch) -> Result<Session> {
@@ -177,19 +183,50 @@ fn open_session(args: &Launch) -> Result<Session> {
             truth = Some(preset.truth);
         }
     }
-    let image =
-        image.ok_or_else(|| anyhow!("pass a picture path, --image, or --preset numerisations"))?;
-    let image_path = resolve_under(contributions.as_deref(), &image);
+    let repository = repository_scales(args.repository.as_deref());
+    let contributions = contributions.unwrap_or_else(contributions_root);
+    let Some(image) = image else {
+        let scale = if args.gamme.is_some() || args.tracks.is_some() {
+            open_scale(args, Some(&contributions), None)?
+        } else {
+            repository
+                .first()
+                .map(|item| item.scale.clone())
+                .unwrap_or_default()
+        };
+        return Ok(Session {
+            carton: None,
+            strip: empty_strip(),
+            scale,
+            truth: Vec::new(),
+            image_name: String::new(),
+            contributions,
+            tiles: args.tiles,
+            invert: args.invert,
+            scale_pinned: args.gamme.is_some() || args.tracks.is_some(),
+            repository,
+            has_picture: false,
+            test_cartons: args.test_cartons,
+        });
+    };
+    let image_path = resolve_under(Some(&contributions), &image);
     let strip = load_strip(&image_path, args.tiles)
         .with_context(|| format!("loading {}", image_path.display()))?;
     let truth_book = match &truth {
         Some(path) => {
-            let path = resolve_under(contributions.as_deref(), path);
+            let path = resolve_under(Some(&contributions), path);
             Some(load_book_file(&path).with_context(|| format!("loading {}", path.display()))?)
         }
-        None => None,
+        None => sibling_book(&image_path),
     };
-    let scale = open_scale(args, contributions.as_deref(), truth_book.as_ref())?;
+    let scale = if args.gamme.is_some() || args.tracks.is_some() || truth_book.is_some() {
+        open_scale(args, Some(&contributions), truth_book.as_ref())?
+    } else {
+        repository
+            .first()
+            .map(|item| item.scale.clone())
+            .unwrap_or_default()
+    };
     let truth = truth_book
         .map(|book| book.holes().into_iter().map(|(_, hole)| hole).collect())
         .unwrap_or_default();
@@ -198,7 +235,6 @@ fn open_session(args: &Launch) -> Result<Session> {
         .and_then(|stem| stem.to_str())
         .unwrap_or("carton")
         .to_string();
-    let contributions = contributions.unwrap_or_else(contributions_root);
     Ok(Session {
         carton: carton_index(&image_path),
         strip,
@@ -209,8 +245,25 @@ fn open_session(args: &Launch) -> Result<Session> {
         tiles: args.tiles,
         invert: args.invert,
         scale_pinned: args.gamme.is_some(),
-        repository: repository_scales(args.repository.as_deref()),
+        repository,
+        has_picture: true,
+        test_cartons: args.test_cartons,
     })
+}
+
+fn empty_strip() -> StripImage {
+    StripImage {
+        width: 1,
+        height: 1,
+        gray: vec![255],
+        tiles: 0,
+        tile_widths: Vec::new(),
+    }
+}
+
+fn sibling_book(image: &Path) -> Option<Book> {
+    let book = image.with_extension("book");
+    book.is_file().then(|| load_book_file(&book).ok()).flatten()
 }
 
 fn repository_scales(path: Option<&Path>) -> Vec<StoredScale> {
@@ -388,6 +441,19 @@ pub struct TrainerApp {
     /// Grey levels mapped to black and white for the view. The fit uses the raw scan.
     display_lo: f32,
     display_hi: f32,
+    has_picture: bool,
+    step: Step,
+    /// Carton combo and score-all. Off in the normal window.
+    test_cartons: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Step {
+    Picture,
+    Scale,
+    Labels,
+    Train,
+    Book,
 }
 
 impl TrainerApp {
@@ -399,7 +465,11 @@ impl TrainerApp {
     }
 
     pub fn title(&self) -> String {
-        i18n::fill(i18n::t().recog_title, &[("name", &self.image_name)])
+        if self.image_name.is_empty() {
+            i18n::t().tools_recognition.into()
+        } else {
+            i18n::fill(i18n::t().recog_title, &[("name", &self.image_name)])
+        }
     }
 
     /// The studio window offers a handoff into the main book view. The standalone trainer does not.
@@ -485,12 +555,19 @@ impl TrainerApp {
             fit: None,
             stale: false,
             error: None,
-            status: i18n::fill(i18n::t().recog_loaded, &[("tiles", &tiles.to_string())]),
+            status: if session.has_picture {
+                i18n::fill(i18n::t().recog_loaded, &[("tiles", &tiles.to_string())])
+            } else {
+                i18n::t().recog_open_first.into()
+            },
             texture: None,
             dirty: true,
             last_paint: None,
             display_lo,
             display_hi,
+            has_picture: session.has_picture,
+            step: Step::Picture,
+            test_cartons: session.test_cartons,
         }
     }
 
@@ -725,6 +802,94 @@ impl TrainerApp {
         Ok(())
     }
 
+    fn open_bookimage(&mut self) {
+        let Some(path) = rfd::FileDialog::new()
+            .set_title(i18n::t().recog_open_image)
+            .add_filter("Book image", &["bookimage"])
+            .add_filter("Picture", &["png", "jpg", "jpeg"])
+            .pick_file()
+        else {
+            return;
+        };
+        self.load_picture(&path);
+    }
+
+    fn load_picture(&mut self, path: &Path) {
+        let name = path
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .unwrap_or("carton")
+            .to_string();
+        match load_strip(path, self.tiles) {
+            Ok(mut strip) => {
+                if self.end_to_start {
+                    reverse_along_time(&mut strip);
+                }
+                let truth_book = sibling_book(path);
+                let scale = if self.scale_pinned {
+                    self.scale.clone()
+                } else if let Some(book) = &truth_book {
+                    apply_invert(book.scale().clone(), self.invert)
+                        .unwrap_or_else(|_| self.scale.clone())
+                } else {
+                    self.scale.clone()
+                };
+                let truth = truth_book
+                    .map(|book| book.holes().into_iter().map(|(_, hole)| hole).collect())
+                    .unwrap_or_default();
+                self.adopt_strip(strip, scale, truth, name, carton_index(path));
+            }
+            Err(err) => {
+                self.error = Some(format!("{err}"));
+                self.status = i18n::fill(i18n::t().recog_could_not_open, &[("name", &name)]);
+            }
+        }
+    }
+
+    fn adopt_strip(
+        &mut self,
+        strip: StripImage,
+        scale: Scale,
+        truth: Vec<Hole>,
+        name: String,
+        carton: Option<usize>,
+    ) {
+        let (display_lo, display_hi) = display_range(&strip.gray);
+        let truth_here = holes_on_strip(&truth, us_per_px(&strip, &scale), strip.width).len();
+        self.labels = vec![LABEL_NONE; strip.gray.len()];
+        self.recount();
+        self.strip = strip;
+        self.scale = scale;
+        self.fresh_book();
+        self.truth = truth;
+        self.truth_here = truth_here;
+        self.image_name = name.clone();
+        self.carton = carton;
+        self.has_picture = true;
+        self.view.origin_x_mm = 0.0;
+        self.view.origin_y_mm = 0.0;
+        self.fit_view = true;
+        self.display_lo = display_lo;
+        self.display_hi = display_hi;
+        self.prediction = None;
+        self.clear_steps();
+        self.recognition = None;
+        self.score = None;
+        self.stale = false;
+        self.error = None;
+        self.dirty = true;
+        self.texture = None;
+        self.last_paint = None;
+        if self.model.is_some() {
+            if let Err(err) = self.infer_current() {
+                self.error = Some(format!("{err} Choose the carton again."));
+                self.status = i18n::fill(i18n::t().recog_opened_fail, &[("name", &name)]);
+            }
+        } else {
+            self.status = i18n::fill(i18n::t().recog_opened, &[("name", &name)]);
+        }
+    }
+
     fn open_carton(&mut self, index: usize) {
         let Some(carton) = test_cartons().get(index) else {
             return;
@@ -741,40 +906,7 @@ impl TrainerApp {
                 if self.end_to_start {
                     reverse_along_time(&mut strip);
                 }
-                let (display_lo, display_hi) = display_range(&strip.gray);
-                let truth_here =
-                    holes_on_strip(&truth, us_per_px(&strip, &scale), strip.width).len();
-                self.labels = vec![LABEL_NONE; strip.gray.len()];
-                self.recount();
-                self.strip = strip;
-                self.scale = scale;
-                self.fresh_book();
-                self.truth = truth;
-                self.truth_here = truth_here;
-                self.image_name = name.to_string();
-                self.carton = Some(index);
-                self.view.origin_x_mm = 0.0;
-                self.view.origin_y_mm = 0.0;
-                self.fit_view = true;
-                self.display_lo = display_lo;
-                self.display_hi = display_hi;
-                self.prediction = None;
-                self.clear_steps();
-                self.recognition = None;
-                self.score = None;
-                self.stale = false;
-                self.error = None;
-                self.dirty = true;
-                self.texture = None;
-                self.last_paint = None;
-                if self.model.is_some() {
-                    if let Err(err) = self.infer_current() {
-                        self.error = Some(format!("{err} Choose the carton again."));
-                        self.status = i18n::fill(i18n::t().recog_opened_fail, &[("name", name)]);
-                    }
-                } else {
-                    self.status = i18n::fill(i18n::t().recog_opened, &[("name", name)]);
-                }
+                self.adopt_strip(strip, scale, truth, name.to_string(), Some(index));
             }
             Err(err) => {
                 self.error = Some(format!("{err}"));
@@ -1261,17 +1393,32 @@ impl TrainerApp {
     }
 
     fn side(&mut self, ui: &mut egui::Ui) {
-        self.picture_section(ui);
+        let text = i18n::t();
+        editor_ui::tab_bar(ui, |tabs| {
+            for (step, icon, label) in [
+                (Step::Picture, crate::icons::FILM, text.recog_picture),
+                (Step::Scale, crate::icons::MUSICAL_SCALE, text.recog_scale),
+                (Step::Labels, crate::icons::CREATE, text.recog_labels),
+                (Step::Train, crate::icons::MODEL, text.recog_train),
+                (Step::Book, crate::icons::BOOK, text.recog_book),
+            ] {
+                if tabs.tab(self.step == step, icon, label).clicked() {
+                    self.step = step;
+                }
+            }
+        });
         ui.add_space(f32::from(theme::SPACE_LG));
-        self.scale_section(ui);
-        ui.add_space(f32::from(theme::SPACE_LG));
-        self.label_section(ui);
-        ui.add_space(f32::from(theme::SPACE_LG));
-        self.train_section(ui);
-        ui.add_space(f32::from(theme::SPACE_SM));
-        self.result_section(ui);
-        ui.add_space(f32::from(theme::SPACE_LG));
-        self.book_section(ui);
+        match self.step {
+            Step::Picture => self.picture_section(ui),
+            Step::Scale => self.scale_section(ui),
+            Step::Labels => self.label_section(ui),
+            Step::Train => {
+                self.train_section(ui);
+                ui.add_space(f32::from(theme::SPACE_LG));
+                self.result_section(ui);
+            }
+            Step::Book => self.book_section(ui),
+        }
     }
 
     fn picture_section(&mut self, ui: &mut egui::Ui) {
@@ -1290,31 +1437,44 @@ impl TrainerApp {
             i18n::t().recog_picture,
             i18n::t().recog_picture_hint,
             |ui| {
-                ui.label(i18n::t().recog_carton);
-                if idle {
-                    egui::ComboBox::from_id_salt("carton")
-                        .selected_text(
-                            self.carton
-                                .and_then(|index| {
-                                    test_cartons().get(index).map(|carton| carton.name)
-                                })
-                                .unwrap_or(name.as_str()),
-                        )
-                        .width(ui.available_width())
-                        .show_ui(ui, |ui| {
-                            for (index, carton) in test_cartons().iter().enumerate() {
-                                if ui
-                                    .selectable_value(&mut choice, index, carton.name)
-                                    .clicked()
-                                    && Some(index) != self.carton
-                                {
-                                    self.pending_carton = Some(index);
+                let open = ui
+                    .add_enabled(idle, egui::Button::new(i18n::t().recog_open_image))
+                    .on_hover_text(i18n::t().recog_open_image_hover)
+                    .on_disabled_hover_text(i18n::t().recog_wait);
+                if open.clicked() {
+                    self.open_bookimage();
+                }
+                if !self.has_picture {
+                    ui.label(i18n::t().recog_open_first);
+                    return;
+                }
+                if self.test_cartons {
+                    ui.label(i18n::t().recog_carton);
+                    if idle {
+                        egui::ComboBox::from_id_salt("carton")
+                            .selected_text(
+                                self.carton
+                                    .and_then(|index| {
+                                        test_cartons().get(index).map(|carton| carton.name)
+                                    })
+                                    .unwrap_or(name.as_str()),
+                            )
+                            .width(ui.available_width())
+                            .show_ui(ui, |ui| {
+                                for (index, carton) in test_cartons().iter().enumerate() {
+                                    if ui
+                                        .selectable_value(&mut choice, index, carton.name)
+                                        .clicked()
+                                        && Some(index) != self.carton
+                                    {
+                                        self.pending_carton = Some(index);
+                                    }
                                 }
-                            }
-                        });
-                } else {
-                    ui.add_enabled(false, egui::Button::new(name.as_str()))
-                        .on_disabled_hover_text(i18n::t().recog_wait);
+                            });
+                    } else {
+                        ui.add_enabled(false, egui::Button::new(name.as_str()))
+                            .on_disabled_hover_text(i18n::t().recog_wait);
+                    }
                 }
                 ui.label(i18n::fill(
                     i18n::t().recog_carton_line,
@@ -1359,6 +1519,17 @@ impl TrainerApp {
     }
 
     fn label_section(&mut self, ui: &mut egui::Ui) {
+        if !self.has_picture {
+            section(
+                ui,
+                i18n::t().recog_labels,
+                i18n::t().recog_labels_hint,
+                |ui| {
+                    ui.label(i18n::t().recog_open_first);
+                },
+            );
+            return;
+        }
         let idle = self.idle();
         let brush = self.brush;
         let hole_px = self.hole_px;
@@ -1594,9 +1765,11 @@ impl TrainerApp {
 
     fn train_section(&mut self, ui: &mut egui::Ui) {
         let idle = self.idle();
-        let can_train = idle && self.hole_px > 0 && self.paper_px > 0;
+        let can_train = idle && self.has_picture && self.hole_px > 0 && self.paper_px > 0;
         let why = if !idle {
             i18n::t().recog_wait
+        } else if !self.has_picture {
+            i18n::t().recog_open_first
         } else {
             i18n::t().recog_need_labels
         };
@@ -1807,35 +1980,37 @@ impl TrainerApp {
                         }
                     });
                 }
-                ui.add_space(f32::from(theme::SPACE_MD));
-                let can_score = self.model.is_some() && self.idle();
-                let score_all = ui
-                    .add_enabled(can_score, egui::Button::new(i18n::t().recog_score_all))
-                    .on_disabled_hover_text(if self.idle() {
-                        i18n::t().recog_train_prompt
-                    } else {
-                        i18n::t().recog_wait
-                    });
-                if score_all.clicked() {
-                    self.set_scores.clear();
-                    self.phase = Phase::Scoring { next: 0 };
-                }
-                if !self.set_scores.is_empty() {
-                    let values: Vec<f64> =
-                        self.set_scores.iter().filter_map(|row| row.f1).collect();
-                    if !values.is_empty() {
-                        let mean = values.iter().sum::<f64>() / values.len() as f64;
-                        ui.label(
-                            egui::RichText::new(i18n::fill(
-                                i18n::t().recog_set_f1,
-                                &[("value", &format!("{mean:.2}"))],
-                            ))
-                            .strong(),
-                        );
+                if self.test_cartons {
+                    ui.add_space(f32::from(theme::SPACE_MD));
+                    let can_score = self.model.is_some() && self.idle();
+                    let score_all = ui
+                        .add_enabled(can_score, egui::Button::new(i18n::t().recog_score_all))
+                        .on_disabled_hover_text(if self.idle() {
+                            i18n::t().recog_train_prompt
+                        } else {
+                            i18n::t().recog_wait
+                        });
+                    if score_all.clicked() {
+                        self.set_scores.clear();
+                        self.phase = Phase::Scoring { next: 0 };
                     }
-                    ui.label(i18n::t().recog_set_name);
-                    for row in &self.set_scores {
-                        ui.label(format!("{}   {}", row.detail, row.name));
+                    if !self.set_scores.is_empty() {
+                        let values: Vec<f64> =
+                            self.set_scores.iter().filter_map(|row| row.f1).collect();
+                        if !values.is_empty() {
+                            let mean = values.iter().sum::<f64>() / values.len() as f64;
+                            ui.label(
+                                egui::RichText::new(i18n::fill(
+                                    i18n::t().recog_set_f1,
+                                    &[("value", &format!("{mean:.2}"))],
+                                ))
+                                .strong(),
+                            );
+                        }
+                        ui.label(i18n::t().recog_set_name);
+                        for row in &self.set_scores {
+                            ui.label(format!("{}   {}", row.detail, row.name));
+                        }
                     }
                 }
             },
@@ -1851,6 +2026,16 @@ impl TrainerApp {
         let response = ui.allocate_rect(rect, egui::Sense::click_and_drag());
         self.shown_w = rect.width().max(1.0);
         self.shown_h = rect.height().max(1.0);
+        if !self.has_picture {
+            ui.painter().text(
+                rect.center(),
+                egui::Align2::CENTER_CENTER,
+                i18n::t().recog_open_first,
+                egui::FontId::proportional(16.0),
+                theme::TEXT,
+            );
+            return;
+        }
         if self.fit_view {
             self.view.px_per_mm =
                 fit_height_px_per_mm(f64::from(self.shown_h), f64::from(self.strip.height), 0.0);
@@ -2421,7 +2606,7 @@ impl TrainerApp {
         };
         ui.horizontal(|ui| {
             ui.vertical(|ui| {
-                ui.set_width(480.0);
+                ui.set_width(560.0);
                 ui.set_height(height);
                 egui::ScrollArea::vertical()
                     .id_salt("recog-side")
@@ -2657,6 +2842,61 @@ mod tests {
     use super::{strip_image_rect, visible_crop};
     use crate::view::ViewTransform;
     use eframe::egui;
+
+    #[test]
+    fn an_empty_launch_opens_without_a_picture() {
+        let app = super::TrainerApp::open(super::Launch::default()).expect("empty");
+        assert!(!app.has_picture);
+        assert!(app.image_name.is_empty());
+        assert!(!app.test_cartons);
+    }
+
+    #[test]
+    fn test_cartons_stay_off_unless_asked() {
+        let launch = super::Launch {
+            test_cartons: true,
+            ..super::Launch::default()
+        };
+        let app = super::TrainerApp::open(launch).expect("test set");
+        assert!(app.test_cartons);
+    }
+
+    #[test]
+    fn a_bookimage_opens_and_joins_its_tiles() {
+        let dir = std::env::temp_dir().join(format!("aprint-recog-gui-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("dir");
+        let path = dir.join("strip.bookimage");
+        write_bookimage(&path);
+        let launch = super::Launch {
+            image: Some(path.clone()),
+            tracks: Some(1),
+            ..super::Launch::default()
+        };
+        let app = super::TrainerApp::open(launch).expect("bookimage");
+        assert!(app.has_picture);
+        assert_eq!(app.strip.tiles, 2);
+        assert_eq!(app.strip.width, 4);
+        assert_eq!(app.image_name, "strip");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn write_bookimage(path: &std::path::Path) {
+        let tiles = [tile(20), tile(200)];
+        aprint_formats::write_bookimage(path, &tiles).expect("bookimage");
+    }
+
+    fn tile(luma: u8) -> aprint_formats::BookTile {
+        let mut rgba = Vec::with_capacity(2 * 2 * 4);
+        for _ in 0..4 {
+            rgba.extend_from_slice(&[luma, luma, luma, 255]);
+        }
+        aprint_formats::BookTile {
+            width: 2,
+            height: 2,
+            rgba,
+        }
+    }
 
     #[test]
     fn a_wider_window_shows_more_of_the_strip_at_the_same_scale() {

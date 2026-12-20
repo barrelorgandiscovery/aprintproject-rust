@@ -828,7 +828,10 @@ catalog! {
     recog_title: { en: "Recognition — {name}", fr: "Reconnaissance — {name}", nl: "Herkenning — {name}", de: "Erkennung — {name}" }
     recog_wait: { en: "Wait until the current job finishes.", fr: "Attendez la fin du travail en cours.", nl: "Wacht tot de huidige taak klaar is.", de: "Warten Sie, bis die laufende Arbeit fertig ist." }
     recog_picture: { en: "Picture", fr: "Image", nl: "Beeld", de: "Bild" }
-    recog_picture_hint: { en: "The tiles are one strip. Pan and zoom from the toolbar, then drag to paint.", fr: "Les tuiles forment une bande. Déplacez et zoomez depuis la barre, puis glissez pour peindre.", nl: "De tegels vormen één strook. Schuif en zoom via de werkbalk, en sleep dan om te schilderen.", de: "Die Kacheln sind ein Streifen. Verschieben und zoomen Sie über die Leiste, dann ziehen Sie zum Malen." }
+    recog_picture_hint: { en: "Open a .bookimage, then choose the scale and paint labels.", fr: "Ouvrez un .bookimage, puis choisissez la gamme et peignez les étiquettes.", nl: "Open een .bookimage, kies daarna de schaal en schilder labels.", de: "Öffnen Sie eine .bookimage, wählen Sie dann die Skala und malen Sie Markierungen." }
+    recog_open_image: { en: "Open book image…", fr: "Ouvrir une image de livre…", nl: "Boekbeeld openen…", de: "Buchbild öffnen…" }
+    recog_open_image_hover: { en: "Open a .bookimage, or a PNG or JPEG of the carton.", fr: "Ouvrir un .bookimage, ou un PNG ou JPEG du carton.", nl: "Een .bookimage openen, of een PNG of JPEG van het karton.", de: "Eine .bookimage öffnen, oder ein PNG oder JPEG des Kartons." }
+    recog_open_first: { en: "Open a book image first.", fr: "Ouvrez d'abord une image de livre.", nl: "Open eerst een boekbeeld.", de: "Öffnen Sie zuerst ein Buchbild." }
     recog_carton: { en: "Carton", fr: "Carton", nl: "Karton", de: "Karton" }
     recog_joined: { en: "{tiles} tiles joined, {width}×{height} px", fr: "{tiles} tuiles jointes, {width}×{height} px", nl: "{tiles} tegels samengevoegd, {width}×{height} px", de: "{tiles} Kacheln verbunden, {width}×{height} px" }
     recog_end_to_start: { en: "Scanned from the end", fr: "Numérisé depuis la fin", nl: "Vanaf het einde gescand", de: "Vom Ende numerisiert" }
