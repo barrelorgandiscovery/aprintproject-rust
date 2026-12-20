@@ -618,7 +618,8 @@ catalog! {
     scale_section: { en: "Scale", fr: "Gamme", nl: "Schaal", de: "Skala" }
     scale_hint: { en: "The name is written into the gamme file.", fr: "Le nom est écrit dans le fichier gamme.", nl: "De naam wordt in het gamme-bestand geschreven.", de: "Der Name wird in die Gamme-Datei geschrieben." }
     notes: { en: "Notes", fr: "Notes", nl: "Notities", de: "Notizen" }
-    track_count_hint: { en: "{n} tracks. Insert and remove them in Tracks below.", fr: "{n} pistes. Insérez-les et retirez-les dans Pistes, plus bas.", nl: "{n} sporen. Voeg ze toe of verwijder ze bij Sporen hieronder.", de: "{n} Spuren. Einfügen und Entfernen steht unten bei Spuren." }
+    track_count_hint: { en: "{n} tracks. Insert and remove them on the Tracks tab.", fr: "{n} pistes. Insérez-les et retirez-les dans l'onglet Pistes.", nl: "{n} sporen. Voeg ze toe of verwijder ze op het tabblad Sporen.", de: "{n} Spuren. Einfügen und Entfernen steht im Tab Spuren." }
+    scale_tab_checks: { en: "Checks", fr: "Contrôles", nl: "Controles", de: "Prüfungen" }
     paper: { en: "Paper", fr: "Papier", nl: "Papier", de: "Papier" }
     paper_hint: { en: "Positions are millimetres. Speed is millimetres per second.", fr: "Les positions sont en millimètres. La vitesse est en millimètres par seconde.", nl: "Posities zijn millimeters. Snelheid is millimeters per seconde.", de: "Positionen sind Millimeter. Die Geschwindigkeit ist Millimeter pro Sekunde." }
     field_width: { en: "Width", fr: "Largeur", nl: "Breedte", de: "Breite" }

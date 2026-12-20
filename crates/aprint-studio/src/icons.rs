@@ -93,6 +93,14 @@ pub const LANGUAGE: char = '\u{E4A2}';
 pub const FILM: char = '\u{E792}';
 /// Suggest the capture handles from the carton motion.
 pub const AUTODETECT: char = '\u{E5B6}';
+/// Paper measures of the scale.
+pub const PAPER: char = '\u{E6A6}';
+/// Hole-length and gap checks.
+pub const HOLE_CHECKS: char = '\u{E606}';
+/// Pipe-stop groups.
+pub const PIPE_STOPS: char = '\u{E2A0}';
+/// Track list of the scale.
+pub const TRACKS: char = '\u{E5A2}';
 
 /// Every role the chrome uses. A new mark is added here and in the design-system reference.
 #[cfg_attr(not(test), allow(dead_code))]
@@ -141,6 +149,10 @@ pub const ROLES: &[(&str, char)] = &[
     ("language", LANGUAGE),
     ("film", FILM),
     ("autodetect", AUTODETECT),
+    ("paper", PAPER),
+    ("hole checks", HOLE_CHECKS),
+    ("pipe stops", PIPE_STOPS),
+    ("tracks", TRACKS),
 ];
 
 pub fn install(ctx: &egui::Context) {

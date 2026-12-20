@@ -13,6 +13,8 @@ pub const SPACE_LG: i8 = 16;
 pub const SPACE_XL: i8 = 24;
 
 /// Two form columns when the page is at least this wide.
+/// The scale page now uses tabs; the token stays for the next two-column form.
+#[allow(dead_code)]
 pub const WIDE: f32 = 880.0;
 
 pub const PANEL: egui::Color32 = egui::Color32::from_rgb(245, 243, 238);
