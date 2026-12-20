@@ -1,4 +1,7 @@
-//! One eframe window: menu, transport, book canvas, and the book panel.
+//! Book studio: menu, transport, canvas, and the book panel.
+//!
+//! Desktop tools open as their own OS windows. The browser keeps those tools
+//! as floating windows inside this canvas.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -39,7 +42,7 @@ const RULER_H: f32 = 24.0;
 const HELP_URL: &str = "https://www.barrel-organ-discovery.org";
 
 /// Opens the platform help page. The web build uses a new browser tab.
-/// The desktop build hands the address to `xdg-open`.
+/// The desktop build hands the address to the platform opener.
 fn open_help_page(ctx: &egui::Context) -> Result<(), String> {
     #[cfg(target_arch = "wasm32")]
     {
@@ -49,15 +52,37 @@ fn open_help_page(ctx: &egui::Context) -> Result<(), String> {
     #[cfg(not(target_arch = "wasm32"))]
     {
         let _ = ctx;
-        let mut child = std::process::Command::new("xdg-open")
-            .arg(HELP_URL)
-            .spawn()
-            .map_err(|err| err.to_string())?;
+        let mut child = help_command().spawn().map_err(|err| err.to_string())?;
         std::thread::spawn(move || {
             let _ = child.wait();
         });
         Ok(())
     }
+}
+
+#[cfg(all(not(target_arch = "wasm32"), target_os = "macos"))]
+fn help_command() -> std::process::Command {
+    let mut command = std::process::Command::new("open");
+    command.arg(HELP_URL);
+    command
+}
+
+#[cfg(all(not(target_arch = "wasm32"), target_os = "windows"))]
+fn help_command() -> std::process::Command {
+    let mut command = std::process::Command::new("cmd");
+    command.args(["/C", "start", "", HELP_URL]);
+    command
+}
+
+#[cfg(all(
+    not(target_arch = "wasm32"),
+    not(target_os = "macos"),
+    not(target_os = "windows")
+))]
+fn help_command() -> std::process::Command {
+    let mut command = std::process::Command::new("xdg-open");
+    command.arg(HELP_URL);
+    command
 }
 
 fn playback_zones<'a>(scale: &Scale, samples: &'a [InstrumentSample]) -> Vec<WavZone<'a>> {
@@ -2404,6 +2429,31 @@ impl StudioApp {
     }
 
     #[cfg(not(target_arch = "wasm32"))]
+    fn script_window(&mut self, ctx: &egui::Context) {
+        if !self.script_desk.is_open() {
+            return;
+        }
+        let mut open = true;
+        let size = if self.script_desk.shows_source() {
+            [760.0, 680.0]
+        } else {
+            [680.0, 400.0]
+        };
+        crate::tool_window::show(
+            ctx,
+            "aprint-book-scripts",
+            crate::i18n::t().tools_scripts,
+            size,
+            &mut open,
+            true,
+            |ui| self.script_dock(ui),
+        );
+        if !open {
+            self.script_desk.close();
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
     fn script_dock(&mut self, ui: &mut egui::Ui) {
         let book = self.host.active_book().cloned();
         let mut selected: Vec<(HoleId, Hole)> = book
@@ -2579,14 +2629,19 @@ impl StudioApp {
             .as_ref()
             .map(|app| app.title())
             .unwrap_or_default();
-        crate::theme::floating(title, ctx)
-            .default_size([1520.0, 980.0])
-            .open(&mut open)
-            .show(ctx, |ui| {
+        crate::tool_window::show(
+            ctx,
+            "aprint-recognition",
+            title,
+            [1520.0, 980.0],
+            &mut open,
+            true,
+            |ui| {
                 if let Some(app) = &mut self.recognition {
                     app.show(ui);
                 }
-            });
+            },
+        );
         let handed = self.recognition.as_mut().and_then(|app| app.take_handoff());
         if !open {
             self.recognition = None;
@@ -2635,16 +2690,19 @@ impl StudioApp {
             (screen.x - 24.0).clamp(960.0, 1680.0),
             (screen.y - 48.0).clamp(720.0, 1200.0),
         ];
-        crate::theme::floating(title, ctx)
-            .id(egui::Id::unique("aprint-book-image"))
-            .default_size(size)
-            .min_height(640.0)
-            .open(&mut open)
-            .show(ctx, |ui| {
+        crate::tool_window::show(
+            ctx,
+            "aprint-book-image",
+            title,
+            size,
+            &mut open,
+            true,
+            |ui| {
                 if let Some(app) = &mut self.capture {
                     app.show(ui);
                 }
-            });
+            },
+        );
         let written = self.capture.as_mut().and_then(|app| app.take_result());
         if !open {
             self.capture = None;
@@ -2755,19 +2813,33 @@ impl StudioApp {
     }
 
     fn instrument_editor_window(&mut self, ctx: &egui::Context) {
-        let Some(editor) = self.instrument_window.as_mut() else {
+        if self.instrument_window.is_none() {
             return;
-        };
+        }
+        let dirty = self
+            .instrument_window
+            .as_ref()
+            .is_some_and(|editor| editor.is_dirty());
+        let close_allowed = !dirty || self.discard_instrument_edits;
         let mut open = true;
-        let title = editor.title();
-        crate::theme::floating(title, ctx)
-            .id(egui::Id::unique("aprint-instrument-editor"))
-            .open(&mut open)
-            .default_size([980.0, 680.0])
-            .resizable(true)
-            .show(ctx, |ui| {
-                editor.ui(ui, crate::instrument_editor::InstrumentWindow::Included);
-            });
+        let title = self
+            .instrument_window
+            .as_ref()
+            .map(|editor| editor.title())
+            .unwrap_or_default();
+        let close_cancelled = crate::tool_window::show(
+            ctx,
+            "aprint-instrument-editor",
+            title,
+            [980.0, 680.0],
+            &mut open,
+            close_allowed,
+            |ui| {
+                if let Some(editor) = self.instrument_window.as_mut() {
+                    editor.ui(ui, crate::instrument_editor::InstrumentWindow::Included);
+                }
+            },
+        );
         let saved = self
             .instrument_window
             .as_mut()
@@ -2777,7 +2849,7 @@ impl StudioApp {
             self.reload_library();
             self.status = format!("Saved {}", path.display());
         }
-        if !open {
+        if close_cancelled || !open {
             let dirty = self
                 .instrument_window
                 .as_ref()
@@ -2787,7 +2859,7 @@ impl StudioApp {
                 self.status =
                     "The instrument has unsaved edits. Close the window again to discard them."
                         .into();
-            } else {
+            } else if !open {
                 self.instrument_window = None;
                 self.discard_instrument_edits = false;
             }
@@ -4382,15 +4454,7 @@ impl eframe::App for StudioApp {
             });
         });
         #[cfg(not(target_arch = "wasm32"))]
-        if self.script_desk.is_open() {
-            let tall = self.script_desk.shows_source();
-            egui::Panel::bottom("book-scripts")
-                .resizable(true)
-                .default_size(if tall { 560.0 } else { 280.0 })
-                .min_size(if tall { 520.0 } else { 220.0 })
-                .max_size(960.0)
-                .show(ui, |ui| self.script_dock(ui));
-        }
+        self.script_window(&ctx);
         egui::Panel::right("side")
             .resizable(true)
             .min_size(260.0)

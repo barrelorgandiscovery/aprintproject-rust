@@ -141,7 +141,7 @@ impl ScriptDesk {
         }
     }
 
-    fn close(&mut self) {
+    pub fn close(&mut self) {
         self.open = false;
         if let Some(job) = self.job.take() {
             job.cancel.store(true, Ordering::Relaxed);
