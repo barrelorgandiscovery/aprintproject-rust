@@ -173,6 +173,33 @@ impl Host {
             .collect()
     }
 
+    /// True when that open book has edits that are not saved.
+    pub fn document_dirty(&self, index: usize) -> bool {
+        self.documents
+            .get(index)
+            .is_some_and(|doc| doc.current_stamp != doc.saved_stamp)
+    }
+
+    /// Closes one open book. The neighbour becomes active when the closed book was showing.
+    pub fn close_book(&mut self, index: usize) -> bool {
+        if index >= self.documents.len() {
+            return false;
+        }
+        self.documents.remove(index);
+        self.active = match self.active {
+            Some(active) if active == index => {
+                if self.documents.is_empty() {
+                    None
+                } else {
+                    Some(index.min(self.documents.len() - 1))
+                }
+            }
+            Some(active) if active > index => Some(active - 1),
+            other => other,
+        };
+        true
+    }
+
     pub fn set_active(&mut self, index: usize) -> bool {
         if index < self.documents.len() {
             self.active = Some(index);
@@ -378,5 +405,22 @@ mod tests {
 
         host.undo().unwrap();
         assert!(!host.is_dirty());
+    }
+
+    #[test]
+    fn closing_a_book_keeps_the_neighbour_active() {
+        let mut host = host_with_book();
+        host.open_book(host.active_book().unwrap().clone(), None);
+        host.open_book(host.active_book().unwrap().clone(), None);
+        assert_eq!(host.document_count(), 3);
+        assert_eq!(host.active_index(), Some(2));
+        assert!(host.close_book(2));
+        assert_eq!(host.document_count(), 2);
+        assert_eq!(host.active_index(), Some(1));
+        assert!(host.close_book(0));
+        assert_eq!(host.active_index(), Some(0));
+        assert!(host.close_book(0));
+        assert_eq!(host.document_count(), 0);
+        assert_eq!(host.active_index(), None);
     }
 }

@@ -128,6 +128,7 @@ Phosphor Regular, TrueType, MIT (`crates/aprint-studio/assets/icons/Phosphor.ttf
 | Role | Constant | Phosphor | Code |
 |---|---|---|---|
 | Open book, book tab | `BOOK` | book-open | U+E0E6 |
+| Close book tab | `CLOSE` | x | U+E4F6 |
 | New book | `NEW_BOOK` | book | U+E0E2 |
 | Open instrument folder | `FOLDER` | folder-open | U+E256 |
 | Open instrument bundle | `BUNDLE` | package | U+E390 |

@@ -185,6 +185,10 @@ catalog! {
     file_import_midi: { en: "Import MIDI…", fr: "Importer un MIDI…", nl: "MIDI importeren…", de: "MIDI importieren…" }
     file_open_book: { en: "Open book…", fr: "Ouvrir un carton d'orgue…", nl: "Boek openen…", de: "Buch öffnen…" }
     file_save: { en: "Save", fr: "Enregistrer", nl: "Opslaan", de: "Speichern" }
+    file_close: { en: "Close", fr: "Fermer", nl: "Sluiten", de: "Schließen" }
+    close_book: { en: "Close this book", fr: "Fermer ce carton d'orgue", nl: "Dit boek sluiten", de: "Dieses Buch schließen" }
+    close_book_unsaved: { en: "{name} has unsaved edits.", fr: "{name} a des modifications non enregistrées.", nl: "{name} heeft niet-opgeslagen wijzigingen.", de: "{name} hat ungespeicherte Änderungen." }
+    close_discard: { en: "Discard", fr: "Abandonner", nl: "Verwerpen", de: "Verwerfen" }
     file_save_2010: { en: "Save as 2010…", fr: "Enregistrer au format 2010…", nl: "Opslaan als 2010…", de: "Als 2010 speichern…" }
     file_open_folder: { en: "Open instrument folder…", fr: "Ouvrir un dossier d'instruments…", nl: "Instrumentmap openen…", de: "Instrumentordner öffnen…" }
     file_restore_scales: { en: "Restore shipped scales", fr: "Restaurer les gammes fournies", nl: "Meegeleverde schalen herstellen", de: "Mitgelieferte Skalen wiederherstellen" }

@@ -14,6 +14,7 @@ const COMMAND_SHIFT: Modifiers = Modifiers::COMMAND.plus(Modifiers::SHIFT);
 pub const NEW: KeyboardShortcut = KeyboardShortcut::new(COMMAND, Key::N);
 pub const OPEN: KeyboardShortcut = KeyboardShortcut::new(COMMAND, Key::O);
 pub const SAVE: KeyboardShortcut = KeyboardShortcut::new(COMMAND, Key::S);
+pub const CLOSE: KeyboardShortcut = KeyboardShortcut::new(COMMAND, Key::W);
 pub const UNDO: KeyboardShortcut = KeyboardShortcut::new(COMMAND, Key::Z);
 /// Shown on the Redo command. Ctrl+Y is the other chord, below.
 pub const REDO: KeyboardShortcut = KeyboardShortcut::new(COMMAND_SHIFT, Key::Z);
@@ -33,6 +34,7 @@ pub enum BookCommand {
     New,
     Open,
     Save,
+    Close,
     Undo,
     Redo,
     SelectAll,
@@ -60,6 +62,8 @@ pub fn take_book_command(input: &mut egui::InputState) -> Option<BookCommand> {
         Some(BookCommand::Open)
     } else if input.consume_shortcut(&SAVE) {
         Some(BookCommand::Save)
+    } else if input.consume_shortcut(&CLOSE) {
+        Some(BookCommand::Close)
     } else if input.consume_shortcut(&COPY) {
         Some(BookCommand::Copy)
     } else if input.consume_shortcut(&PASTE) {

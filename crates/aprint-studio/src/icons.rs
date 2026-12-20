@@ -20,6 +20,8 @@ const ICON_OVER_TEXT: f32 = 2.0;
 
 /// An open book. Open book, and each book tab.
 pub const BOOK: char = '\u{E0E6}';
+/// Close the book on this tab.
+pub const CLOSE: char = '\u{E4F6}';
 /// A closed book. New book. Not [`BOOK`].
 pub const NEW_BOOK: char = '\u{E0E2}';
 /// A folder. Open the instrument folder.
@@ -96,6 +98,7 @@ pub const AUTODETECT: char = '\u{E5B6}';
 #[cfg_attr(not(test), allow(dead_code))]
 pub const ROLES: &[(&str, char)] = &[
     ("book", BOOK),
+    ("close", CLOSE),
     ("new book", NEW_BOOK),
     ("folder", FOLDER),
     ("bundle", BUNDLE),

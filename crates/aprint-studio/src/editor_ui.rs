@@ -205,6 +205,14 @@ impl Tabs<'_> {
         }
         response
     }
+
+    /// Close mark beside a book tab. Shown when several books are open.
+    pub fn close(&mut self, hover: &str) -> egui::Response {
+        let text = crate::icons::labeled(self.ui, crate::icons::CLOSE, "");
+        self.ui
+            .add(egui::Button::new(text).frame(false))
+            .on_hover_text(hover)
+    }
 }
 
 pub fn tab_bar(ui: &mut egui::Ui, body: impl FnOnce(&mut Tabs<'_>)) {
