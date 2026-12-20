@@ -19,6 +19,7 @@ pub const PASTE: char = '\u{E198}';
 pub const ZOOM_IN: char = '\u{E310}';
 pub const ZOOM_OUT: char = '\u{E30E}';
 pub const ACTUAL: char = '\u{E626}';
+pub const LAYOUT: char = '\u{E67C}';
 pub const RUN: char = '\u{E3D0}';
 pub const STOP: char = '\u{E46C}';
 

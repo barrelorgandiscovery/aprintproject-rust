@@ -1,0 +1,395 @@
+{
+  "schema": 1,
+  "graph": {
+    "nodes": [
+      {
+        "id": 1,
+        "x": -91.0,
+        "y": 162.0,
+        "kind": {
+          "kind": "terminal",
+          "name": "Input Midi File",
+          "data": "file",
+          "entry": true,
+          "text": "data/models/52-limonaire-example.mid"
+        }
+      },
+      {
+        "id": 2,
+        "x": 383.0078,
+        "y": 459.92188,
+        "kind": {
+          "kind": "midi_file"
+        }
+      },
+      {
+        "id": 3,
+        "x": 796.8164,
+        "y": -104.04298,
+        "kind": {
+          "kind": "midi_distributor",
+          "first": 35,
+          "last": 89,
+          "channels": ""
+        }
+      },
+      {
+        "id": 4,
+        "x": 1409.3164,
+        "y": 18.027344,
+        "kind": {
+          "kind": "concentrator",
+          "scale": "52 Limonaire"
+        }
+      },
+      {
+        "id": 5,
+        "x": 2205.3906,
+        "y": 245.07812,
+        "kind": {
+          "kind": "open_book",
+          "instrument": "52 Limonaire Fournier"
+        }
+      }
+    ],
+    "links": [
+      {
+        "id": 6,
+        "from_node": 3,
+        "from_port": "78",
+        "to_node": 4,
+        "to_port": "12"
+      },
+      {
+        "id": 7,
+        "from_node": 3,
+        "from_port": "58",
+        "to_node": 4,
+        "to_port": "32"
+      },
+      {
+        "id": 8,
+        "from_node": 3,
+        "from_port": "53",
+        "to_node": 4,
+        "to_port": "35"
+      },
+      {
+        "id": 9,
+        "from_node": 3,
+        "from_port": "80",
+        "to_node": 4,
+        "to_port": "10"
+      },
+      {
+        "id": 10,
+        "from_node": 3,
+        "from_port": "35",
+        "to_node": 4,
+        "to_port": "0"
+      },
+      {
+        "id": 11,
+        "from_node": 3,
+        "from_port": "82",
+        "to_node": 4,
+        "to_port": "8"
+      },
+      {
+        "id": 12,
+        "from_node": 3,
+        "from_port": "79",
+        "to_node": 4,
+        "to_port": "11"
+      },
+      {
+        "id": 13,
+        "from_node": 2,
+        "from_port": "events",
+        "to_node": 3,
+        "to_port": "midi"
+      },
+      {
+        "id": 14,
+        "from_node": 3,
+        "from_port": "74",
+        "to_node": 4,
+        "to_port": "16"
+      },
+      {
+        "id": 15,
+        "from_node": 3,
+        "from_port": "72",
+        "to_node": 4,
+        "to_port": "18"
+      },
+      {
+        "id": 16,
+        "from_node": 3,
+        "from_port": "63",
+        "to_node": 4,
+        "to_port": "27"
+      },
+      {
+        "id": 17,
+        "from_node": 3,
+        "from_port": "48",
+        "to_node": 4,
+        "to_port": "38"
+      },
+      {
+        "id": 18,
+        "from_node": 3,
+        "from_port": "65",
+        "to_node": 4,
+        "to_port": "25"
+      },
+      {
+        "id": 19,
+        "from_node": 3,
+        "from_port": "55",
+        "to_node": 4,
+        "to_port": "42"
+      },
+      {
+        "id": 20,
+        "from_node": 3,
+        "from_port": "71",
+        "to_node": 4,
+        "to_port": "19"
+      },
+      {
+        "id": 21,
+        "from_node": 3,
+        "from_port": "85",
+        "to_node": 4,
+        "to_port": "5"
+      },
+      {
+        "id": 22,
+        "from_node": 3,
+        "from_port": "89",
+        "to_node": 4,
+        "to_port": "2"
+      },
+      {
+        "id": 23,
+        "from_node": 3,
+        "from_port": "81",
+        "to_node": 4,
+        "to_port": "45"
+      },
+      {
+        "id": 24,
+        "from_node": 3,
+        "from_port": "64",
+        "to_node": 4,
+        "to_port": "26"
+      },
+      {
+        "id": 25,
+        "from_node": 3,
+        "from_port": "75",
+        "to_node": 4,
+        "to_port": "15"
+      },
+      {
+        "id": 26,
+        "from_node": 3,
+        "from_port": "62",
+        "to_node": 4,
+        "to_port": "28"
+      },
+      {
+        "id": 27,
+        "from_node": 3,
+        "from_port": "59",
+        "to_node": 4,
+        "to_port": "39"
+      },
+      {
+        "id": 28,
+        "from_node": 3,
+        "from_port": "66",
+        "to_node": 4,
+        "to_port": "24"
+      },
+      {
+        "id": 29,
+        "from_node": 3,
+        "from_port": "57",
+        "to_node": 4,
+        "to_port": "41"
+      },
+      {
+        "id": 30,
+        "from_node": 3,
+        "from_port": "61",
+        "to_node": 4,
+        "to_port": "29"
+      },
+      {
+        "id": 31,
+        "from_node": 3,
+        "from_port": "83",
+        "to_node": 4,
+        "to_port": "7"
+      },
+      {
+        "id": 32,
+        "from_node": 3,
+        "from_port": "58",
+        "to_node": 4,
+        "to_port": "40"
+      },
+      {
+        "id": 33,
+        "from_node": 3,
+        "from_port": "35",
+        "to_node": 4,
+        "to_port": "1"
+      },
+      {
+        "id": 34,
+        "from_node": 3,
+        "from_port": "59",
+        "to_node": 4,
+        "to_port": "31"
+      },
+      {
+        "id": 35,
+        "from_node": 3,
+        "from_port": "73",
+        "to_node": 4,
+        "to_port": "17"
+      },
+      {
+        "id": 36,
+        "from_node": 3,
+        "from_port": "81",
+        "to_node": 4,
+        "to_port": "9"
+      },
+      {
+        "id": 37,
+        "from_node": 3,
+        "from_port": "68",
+        "to_node": 4,
+        "to_port": "22"
+      },
+      {
+        "id": 38,
+        "from_node": 3,
+        "from_port": "57",
+        "to_node": 4,
+        "to_port": "33"
+      },
+      {
+        "id": 39,
+        "from_node": 3,
+        "from_port": "77",
+        "to_node": 4,
+        "to_port": "13"
+      },
+      {
+        "id": 40,
+        "from_node": 1,
+        "from_port": "value",
+        "to_node": 2,
+        "to_port": "file"
+      },
+      {
+        "id": 41,
+        "from_node": 3,
+        "from_port": "70",
+        "to_node": 4,
+        "to_port": "20"
+      },
+      {
+        "id": 42,
+        "from_node": 3,
+        "from_port": "52",
+        "to_node": 4,
+        "to_port": "36"
+      },
+      {
+        "id": 43,
+        "from_node": 3,
+        "from_port": "84",
+        "to_node": 4,
+        "to_port": "6"
+      },
+      {
+        "id": 44,
+        "from_node": 3,
+        "from_port": "40",
+        "to_node": 4,
+        "to_port": "44"
+      },
+      {
+        "id": 45,
+        "from_node": 3,
+        "from_port": "55",
+        "to_node": 4,
+        "to_port": "34"
+      },
+      {
+        "id": 46,
+        "from_node": 3,
+        "from_port": "60",
+        "to_node": 4,
+        "to_port": "30"
+      },
+      {
+        "id": 47,
+        "from_node": 3,
+        "from_port": "50",
+        "to_node": 4,
+        "to_port": "37"
+      },
+      {
+        "id": 48,
+        "from_node": 3,
+        "from_port": "67",
+        "to_node": 4,
+        "to_port": "23"
+      },
+      {
+        "id": 49,
+        "from_node": 3,
+        "from_port": "76",
+        "to_node": 4,
+        "to_port": "14"
+      },
+      {
+        "id": 50,
+        "from_node": 4,
+        "from_port": "book",
+        "to_node": 5,
+        "to_port": "book"
+      },
+      {
+        "id": 51,
+        "from_node": 3,
+        "from_port": "88",
+        "to_node": 4,
+        "to_port": "3"
+      },
+      {
+        "id": 52,
+        "from_node": 3,
+        "from_port": "69",
+        "to_node": 4,
+        "to_port": "21"
+      },
+      {
+        "id": 53,
+        "from_node": 3,
+        "from_port": "86",
+        "to_node": 4,
+        "to_port": "4"
+      }
+    ],
+    "next_id": 54
+  }
+}

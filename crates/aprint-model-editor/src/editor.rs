@@ -327,6 +327,16 @@ impl ModelEditor {
             if theme::command(ui, true, crate::icons::ACTUAL, text.actual).clicked() {
                 self.zoom = Some(Zoom::Actual);
             }
+            if theme::command(
+                ui,
+                self.snarl.nodes_pos_ids().next().is_some(),
+                crate::icons::LAYOUT,
+                text.layout,
+            )
+            .clicked()
+            {
+                self.layout();
+            }
             ui.add_space(f32::from(theme::SPACE_LG));
             if theme::danger(ui, !self.selected.is_empty(), text.remove).clicked() {
                 self.remove_selected();
@@ -902,6 +912,19 @@ impl ModelEditor {
         self.redo.clear();
         if self.undo.len() > 50 {
             self.undo.remove(0);
+        }
+    }
+
+    fn layout(&mut self) {
+        if self.snarl.nodes_pos_ids().next().is_none() {
+            return;
+        }
+        self.push_undo();
+        let placed = layout_positions(&self.snarl, &self.host, self.language);
+        for (id, next) in placed {
+            if let Some(node) = self.snarl.get_node_info_mut(id) {
+                node.pos = next;
+            }
         }
     }
 
@@ -1488,6 +1511,184 @@ fn prune_pins(snarl: &mut Snarl<Kind>, id: NodeId, host: &HostHandle) {
     }
 }
 
+/// Places blocks left to right by dependency, stacked in each column.
+///
+/// Column order follows the wires, so a producer sits left of its consumer.
+/// Each column starts after the widest block of the previous column, plus a
+/// gap for the wires. Width follows the pin labels, including the long input
+/// labels on a concentrator and the note labels on a MIDI distributor.
+fn layout_positions(
+    snarl: &Snarl<Kind>,
+    host: &HostHandle,
+    language: Language,
+) -> HashMap<NodeId, egui::Pos2> {
+    let ids: Vec<NodeId> = snarl.nodes_pos_ids().map(|(id, _, _)| id).collect();
+    if ids.is_empty() {
+        return HashMap::new();
+    }
+    let mut incoming: HashMap<NodeId, Vec<NodeId>> = HashMap::new();
+    let mut outgoing: HashMap<NodeId, Vec<NodeId>> = HashMap::new();
+    for id in &ids {
+        incoming.entry(*id).or_default();
+        outgoing.entry(*id).or_default();
+    }
+    for (from, to) in snarl.wires() {
+        outgoing.entry(from.node).or_default().push(to.node);
+        incoming.entry(to.node).or_default().push(from.node);
+    }
+
+    let mut depth: HashMap<NodeId, usize> = ids.iter().map(|id| (*id, 0)).collect();
+    for _ in 0..ids.len() {
+        let mut changed = false;
+        for id in &ids {
+            let next = incoming
+                .get(id)
+                .into_iter()
+                .flatten()
+                .map(|pred| depth.get(pred).copied().unwrap_or(0) + 1)
+                .max()
+                .unwrap_or(0);
+            if depth.get(id).copied().unwrap_or(0) != next {
+                depth.insert(*id, next);
+                changed = true;
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+
+    let mut columns: HashMap<usize, Vec<NodeId>> = HashMap::new();
+    for id in &ids {
+        columns
+            .entry(depth.get(id).copied().unwrap_or(0))
+            .or_default()
+            .push(*id);
+    }
+    let mut ranks: Vec<usize> = columns.keys().copied().collect();
+    ranks.sort_unstable();
+    for column in columns.values_mut() {
+        column.sort_by_key(|id| id.0);
+    }
+    for _ in 0..4 {
+        for rank in &ranks {
+            let mut column = columns.get(rank).cloned().unwrap_or_default();
+            order_column(&mut column, &incoming, &columns);
+            columns.insert(*rank, column);
+        }
+        for rank in ranks.iter().rev() {
+            let mut column = columns.get(rank).cloned().unwrap_or_default();
+            order_column(&mut column, &outgoing, &columns);
+            columns.insert(*rank, column);
+        }
+    }
+
+    const ORIGIN_X: f32 = 40.0;
+    const ORIGIN_Y: f32 = 40.0;
+    const WIRE_GAP: f32 = 96.0;
+    const ROW_GAP: f32 = 24.0;
+    let mut placed = HashMap::new();
+    let mut x = ORIGIN_X;
+    for rank in &ranks {
+        let mut y = ORIGIN_Y;
+        let mut column_width = 0.0_f32;
+        for id in columns.get(rank).into_iter().flatten() {
+            placed.insert(*id, egui::pos2(x, y));
+            column_width = column_width.max(node_width(snarl, host, language, *id));
+            y += node_height(snarl, host, *id) + ROW_GAP;
+        }
+        x += column_width + WIRE_GAP;
+    }
+    placed
+}
+
+fn order_column(
+    column: &mut [NodeId],
+    neighbors: &HashMap<NodeId, Vec<NodeId>>,
+    columns: &HashMap<usize, Vec<NodeId>>,
+) {
+    let mut index = HashMap::new();
+    for nodes in columns.values() {
+        for (rank, id) in nodes.iter().enumerate() {
+            index.insert(*id, rank as f32);
+        }
+    }
+    column.sort_by(|left, right| {
+        let left_score = barycenter(*left, neighbors, &index);
+        let right_score = barycenter(*right, neighbors, &index);
+        left_score
+            .partial_cmp(&right_score)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| left.0.cmp(&right.0))
+    });
+}
+
+fn barycenter(
+    id: NodeId,
+    neighbors: &HashMap<NodeId, Vec<NodeId>>,
+    index: &HashMap<NodeId, f32>,
+) -> f32 {
+    let Some(linked) = neighbors.get(&id) else {
+        return index.get(&id).copied().unwrap_or(0.0);
+    };
+    if linked.is_empty() {
+        return index.get(&id).copied().unwrap_or(0.0);
+    }
+    let mut sum = 0.0;
+    let mut count = 0.0;
+    for neighbor in linked {
+        if let Some(rank) = index.get(neighbor) {
+            sum += *rank;
+            count += 1.0;
+        }
+    }
+    if count == 0.0 {
+        index.get(&id).copied().unwrap_or(0.0)
+    } else {
+        sum / count
+    }
+}
+
+fn node_width(snarl: &Snarl<Kind>, host: &HostHandle, language: Language, id: NodeId) -> f32 {
+    let Some(kind) = snarl.get_node(id) else {
+        return 180.0;
+    };
+    let text = i18n::text(language);
+    let title = i18n::block_label(text, &kind.block_name(host));
+    let body = config_line(kind, host, language).unwrap_or_default();
+    let pin_width = |direction: Direction| {
+        directed(kind, host, direction)
+            .iter()
+            .map(|port| {
+                28.0 + text_width(&i18n::port_label(text, &port.label))
+                    + text_width(type_label(text, port.ty))
+            })
+            .fold(0.0_f32, f32::max)
+    };
+    let pins = pin_width(Direction::In) + pin_width(Direction::Out) + 24.0;
+    let content = text_width(&title).max(text_width(&body)).max(pins);
+    content + 32.0
+}
+
+fn text_width(text: &str) -> f32 {
+    text.chars().count() as f32 * 8.0
+}
+
+fn node_height(snarl: &Snarl<Kind>, host: &HostHandle, id: NodeId) -> f32 {
+    let Some(kind) = snarl.get_node(id) else {
+        return 72.0;
+    };
+    let inputs = directed(kind, host, Direction::In).len();
+    let outputs = directed(kind, host, Direction::Out).len();
+    let pins = inputs.max(outputs).max(1) as f32;
+    let body = if config_line(kind, host, Language::English).is_some() {
+        22.0
+    } else {
+        0.0
+    };
+    52.0 + pins * 26.0 + body
+}
+
 fn positions(snarl: &Snarl<Kind>) -> Vec<(usize, egui::Pos2)> {
     snarl
         .nodes_pos_ids()
@@ -1719,9 +1920,11 @@ fn with_extension(path: PathBuf) -> PathBuf {
 
 #[cfg(test)]
 mod tests {
-    use super::{config_line, full_path, graph_to_snarl, positions, snarl_to_graph, ModelEditor};
+    use super::{
+        config_line, full_path, graph_to_snarl, node_width, positions, snarl_to_graph, ModelEditor,
+    };
     use crate::i18n::Language;
-    use aprint_pipeline::{book_change, share, DataType, FolderHost, Kind};
+    use aprint_pipeline::{book_change, connect, share, DataType, FolderHost, Graph, Kind};
     use eframe::egui;
 
     #[test]
@@ -1736,6 +1939,76 @@ mod tests {
             "expected an absolute path, got {shown}"
         );
         assert!(shown.ends_with(path.file_name().and_then(|name| name.to_str()).unwrap()));
+    }
+
+    #[test]
+    fn layout_places_a_producer_left_of_its_consumer() {
+        let host = share(FolderHost::default());
+        let mut editor = ModelEditor::new(host.clone());
+        editor.replace_graph(aprint_pipeline::midi_load());
+        editor.layout();
+        let snarl = &editor.snarl;
+        let (graph, to_snarl) = snarl_to_graph(snarl, &host);
+        let pos = |graph_id: u64| {
+            let id = to_snarl[&graph_id];
+            snarl.get_node_info(id).expect("node").pos
+        };
+        let entry = graph.nodes()[0].id;
+        let reader = graph.nodes()[1].id;
+        let distributor = graph.nodes()[2].id;
+        let concentrator = graph.nodes()[3].id;
+        let open = graph.nodes()[4].id;
+        assert!(pos(entry).x < pos(reader).x);
+        assert!(pos(reader).x < pos(distributor).x);
+        assert!(pos(concentrator).x < pos(open).x);
+        assert!(
+            (pos(entry).y - pos(reader).y).abs() > 1.0
+                || (pos(concentrator).y - pos(entry).y).abs() > 1.0,
+            "the two chains should not sit on one point"
+        );
+    }
+
+    #[test]
+    fn layout_leaves_room_for_distributor_and_concentrator_pins() {
+        let host = share(FolderHost::new(Some(
+            aprint_repository::repository_data_dir(),
+        )));
+        let mut editor = ModelEditor::new(host.clone());
+        let mut graph = Graph::default();
+        let distributor = graph.add_node(
+            Kind::MidiDistributor {
+                first: 35,
+                last: 89,
+                channels: String::new(),
+            },
+            0.0,
+            0.0,
+        );
+        let concentrator = graph.add_node(
+            Kind::Concentrator {
+                scale: "52 Limonaire".into(),
+            },
+            0.0,
+            0.0,
+        );
+        connect(&mut graph, distributor, "72", concentrator, "18", &host).expect("wire");
+        editor.replace_graph(graph);
+        editor.layout();
+        let (laid, to_snarl) = snarl_to_graph(&editor.snarl, &host);
+        let pos = |graph_id: u64| {
+            let id = to_snarl[&graph_id];
+            editor.snarl.get_node_info(id).expect("node").pos
+        };
+        let distributor_id = laid.nodes()[0].id;
+        let concentrator_id = laid.nodes()[1].id;
+        let distributor_node = to_snarl[&distributor_id];
+        let width = node_width(&editor.snarl, &host, Language::French, distributor_node);
+        assert!(
+            pos(concentrator_id).x >= pos(distributor_id).x + width + 48.0,
+            "concentrator x {} overlaps distributor x {} width {width}",
+            pos(concentrator_id).x,
+            pos(distributor_id).x
+        );
     }
 
     #[test]

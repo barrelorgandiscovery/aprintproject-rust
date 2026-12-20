@@ -348,6 +348,10 @@ struct StudioApp {
     pdf_orientation: aprint_print::Orientation,
     new_book: Option<crate::new_book::NewBook>,
     pending: Option<Pending>,
+    /// Book index waiting for a close decision because it has unsaved edits.
+    close_confirm: Option<usize>,
+    /// Close this book after the next successful save.
+    close_after_save: Option<usize>,
     instrument_window: Option<InstrumentEditor>,
     /// Set after a close click while the instrument editor still has unsaved edits.
     discard_instrument_edits: bool,
@@ -459,6 +463,8 @@ impl StudioApp {
             pdf_orientation: aprint_print::Orientation::Portrait,
             new_book: None,
             pending: None,
+            close_confirm: None,
+            close_after_save: None,
             instrument_window: None,
             discard_instrument_edits: false,
             #[cfg(not(target_arch = "wasm32"))]
@@ -559,6 +565,11 @@ impl StudioApp {
             Press::Book(BookCommand::New) => self.begin_new_book(),
             Press::Book(BookCommand::Open) => self.pending = Some(Pending::OpenBook),
             Press::Book(BookCommand::Save) => self.pending = Some(Pending::Save),
+            Press::Book(BookCommand::Close) => {
+                if let Some(index) = self.host.active_index() {
+                    self.request_close_book(index);
+                }
+            }
             Press::Book(BookCommand::Undo) => self.undo(),
             Press::Book(BookCommand::Redo) => self.redo(),
             Press::Book(BookCommand::SelectAll) => self.select_all(),
@@ -659,6 +670,19 @@ impl StudioApp {
                             .clicked()
                         {
                             self.pending = Some(Pending::Save2010);
+                        }
+                        if editor_ui::menu_command(
+                            ui,
+                            self.host.active_index().is_some(),
+                            icons::CLOSE,
+                            text.file_close,
+                            Some(&crate::accelerators::CLOSE),
+                        )
+                        .clicked()
+                        {
+                            if let Some(index) = self.host.active_index() {
+                                self.request_close_book(index);
+                            }
                         }
                         #[cfg(not(target_arch = "wasm32"))]
                         {
@@ -1347,14 +1371,24 @@ impl StudioApp {
 
     fn book_tabs(&mut self, ui: &mut egui::Ui) {
         let books = self.host.open_books();
+        let several = books.len() > 1;
         let mut activate = None;
+        let mut close = None;
+        let close_label = crate::i18n::t().close_book;
         editor_ui::tab_bar(ui, |tabs| {
             for (index, title, active) in &books {
                 if tabs.tab(*active, icons::BOOK, title).clicked() {
                     activate = Some(*index);
                 }
+                if several && tabs.close(close_label).clicked() {
+                    close = Some(*index);
+                }
             }
         });
+        if let Some(index) = close {
+            self.request_close_book(index);
+            return;
+        }
         if let Some(index) = activate {
             if self.host.active_index() == Some(index) {
                 return;
@@ -1367,6 +1401,106 @@ impl StudioApp {
             self.playhead_us = 0;
             self.restore_active_view();
             self.announce_book_instrument(String::new());
+        }
+    }
+
+    fn request_close_book(&mut self, index: usize) {
+        if index >= self.host.document_count() {
+            return;
+        }
+        if self.host.document_dirty(index) {
+            self.close_confirm = Some(index);
+            return;
+        }
+        self.close_book(index);
+    }
+
+    fn close_book(&mut self, index: usize) {
+        if index >= self.host.document_count() {
+            return;
+        }
+        let closing_active = self.host.active_index() == Some(index);
+        if closing_active {
+            self.halt_audio();
+            self.remember_active_view();
+        }
+        if !self.host.close_book(index) {
+            return;
+        }
+        if index < self.document_views.len() {
+            self.document_views.remove(index);
+        }
+        self.selection.clear();
+        self.gesture = Gesture::None;
+        self.close_confirm = None;
+        self.close_after_save = None;
+        if self.host.active_index().is_some() {
+            self.restore_active_view();
+            self.announce_book_instrument(String::new());
+        } else {
+            self.status = crate::i18n::t().open_book_hint.into();
+        }
+    }
+
+    fn close_book_window(&mut self, ctx: &egui::Context) {
+        let Some(index) = self.close_confirm else {
+            return;
+        };
+        let books = self.host.open_books();
+        let Some((_, title, _)) = books.iter().find(|(book, _, _)| *book == index) else {
+            self.close_confirm = None;
+            return;
+        };
+        let text = crate::i18n::t();
+        let mut discard = false;
+        let mut save = false;
+        let mut cancel = false;
+        let mut open = true;
+        egui::Window::new(text.file_close)
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(false)
+            .show(ctx, |ui| {
+                ui.label(crate::i18n::fill(
+                    text.close_book_unsaved,
+                    &[("name", title)],
+                ));
+                ui.add_space(f32::from(crate::theme::SPACE_MD));
+                ui.horizontal(|ui| {
+                    if ui.button(text.file_save).clicked() {
+                        save = true;
+                    }
+                    if ui.button(text.close_discard).clicked() {
+                        discard = true;
+                    }
+                    if ui.button(text.capture_cancel).clicked() {
+                        cancel = true;
+                    }
+                });
+            });
+        if save {
+            if self.host.active_index() != Some(index) {
+                self.remember_active_view();
+                self.host.set_active(index);
+                self.restore_active_view();
+            }
+            self.close_after_save = Some(index);
+            self.close_confirm = None;
+            self.pending = Some(Pending::Save);
+        } else if discard {
+            self.close_book(index);
+        } else if cancel || !open {
+            self.close_confirm = None;
+            self.close_after_save = None;
+        }
+    }
+
+    fn finish_close_after_save(&mut self) {
+        let Some(index) = self.close_after_save else {
+            return;
+        };
+        if self.host.active_index() == Some(index) && !self.host.is_dirty() {
+            self.close_book(index);
         }
     }
 
@@ -1586,6 +1720,7 @@ impl StudioApp {
                 } else {
                     crate::i18n::fill(crate::i18n::t().saved_path, &[("path", &shown)])
                 };
+                self.finish_close_after_save();
             }
             Err(err) => {
                 self.status = crate::i18n::fill(
@@ -4269,6 +4404,7 @@ impl eframe::App for StudioApp {
         self.new_book_window(&ctx);
         self.import_window(&ctx);
         self.preferences_window(&ctx);
+        self.close_book_window(&ctx);
         self.instrument_editor_window(&ctx);
         #[cfg(not(target_arch = "wasm32"))]
         self.model_editor_windows(&ctx);
@@ -4354,6 +4490,7 @@ impl StudioApp {
                     } else {
                         crate::i18n::fill(crate::i18n::t().saved_path, &[("path", &name)])
                     };
+                    self.finish_close_after_save();
                 }
                 #[cfg(not(target_arch = "wasm32"))]
                 crate::files::Msg::SaveTo { path, as_2010 } => self.write_book_file(path, as_2010),
@@ -5167,6 +5304,12 @@ mod tests {
         app.restore_active_view();
         assert_eq!(app.view.origin_x_mm, 40.0);
         assert_eq!(app.view.px_per_mm, 2.0);
+
+        app.close_book(1);
+        assert_eq!(app.host.document_count(), 1);
+        assert_eq!(app.host.active_index(), Some(0));
+        assert_eq!(app.view.origin_x_mm, 120.0);
+        assert_eq!(app.document_views.len(), 1);
     }
 
     #[test]
