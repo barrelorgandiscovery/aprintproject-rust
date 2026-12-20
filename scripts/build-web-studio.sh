@@ -34,6 +34,9 @@ if [[ "$(realpath "$out")" != "$(realpath "$root/crates/aprint-studio/web")" ]];
   cp "$root/crates/aprint-studio/web/index.html" "$out/index.html"
   cp "$root/crates/aprint-studio/web/capabilities.js" "$out/capabilities.js"
 fi
+if [[ "$(realpath "$root/crates/aprint-studio/web/splash.jpg")" != "$(realpath -m "$out/splash.jpg")" ]]; then
+  cp "$root/crates/aprint-studio/web/splash.jpg" "$out/splash.jpg"
+fi
 
 rm -rf "$out/repository"
 mkdir -p "$out/repository"

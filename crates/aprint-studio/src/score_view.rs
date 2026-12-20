@@ -37,6 +37,10 @@ const RULE: egui::Color32 = egui::Color32::from_rgb(80, 76, 70);
 const LINE_GAP: f32 = 8.0;
 const HEAD_W: f32 = 10.0;
 const STEM_LEN: f32 = 26.0;
+const STEM_HALF: f32 = 0.7;
+const BEAM_THICK: f32 = 3.0;
+const BEAM_GAP: f32 = 2.0;
+const BEAM_HOOK: f32 = 7.0;
 
 /// What one score paint submitted.
 #[derive(Clone, Copy, Debug, Default)]
@@ -149,6 +153,9 @@ pub fn paint_score(painter: &egui::Painter, rect: egui::Rect, draw: ScoreDraw<'_
             );
             shapes = shapes.saturating_add(1);
         }
+    }
+    if !score.staves.is_empty() {
+        let (bar_top, bar_bottom) = system_bar_span(rect, score.staves.len());
         shapes = shapes.saturating_add(paint_bars(
             &painter,
             BarSpan {
@@ -156,7 +163,8 @@ pub fn paint_score(painter: &egui::Painter, rect: egui::Rect, draw: ScoreDraw<'_
                 view,
                 time_left,
                 right: rect.right(),
-                staff_bottom,
+                y_top: bar_top,
+                y_bottom: bar_bottom,
                 t0,
                 t1,
                 meter_num: score.meter_num,
@@ -177,11 +185,11 @@ pub fn paint_score(painter: &egui::Painter, rect: egui::Rect, draw: ScoreDraw<'_
             let top = staff_top(rect, rest.staff);
             let x = time_x(scale, view, time_left, rest.start);
             let y = rest_y(top, rest.thirty_seconds);
-            painter.text(
-                egui::pos2(x + 4.0, y),
-                egui::Align2::CENTER_CENTER,
+            crate::score_symbols::paint_origin(
+                &painter,
+                egui::pos2(x, y),
                 crate::score_symbols::rest(rest.thirty_seconds),
-                crate::score_symbols::font(glyph_size()),
+                glyph_size(),
                 INK,
             );
             shapes = shapes.saturating_add(1);
@@ -204,11 +212,14 @@ pub fn paint_score(painter: &egui::Painter, rect: egui::Rect, draw: ScoreDraw<'_
             if staff.clef != Clef::Percussion {
                 paint_ledger(&painter, head.x, top, staff.clef, head.midi, &mut shapes);
             }
-            painter.text(
-                egui::pos2(head.x, head.y),
-                egui::Align2::CENTER_CENTER,
-                crate::score_symbols::note_head_ticks(chord.ticks, staff.clef == Clef::Percussion),
-                crate::score_symbols::font(glyph_size()),
+            let head_glyph =
+                crate::score_symbols::note_head_ticks(chord.ticks, staff.clef == Clef::Percussion);
+            let half = crate::score_symbols::head_width(glyph_size()) * 0.5;
+            crate::score_symbols::paint_origin(
+                &painter,
+                egui::pos2(head.x - half, head.y),
+                head_glyph,
+                glyph_size(),
                 fill,
             );
             shapes = shapes.saturating_add(1);
@@ -225,11 +236,11 @@ pub fn paint_score(painter: &egui::Painter, rect: egui::Rect, draw: ScoreDraw<'_
             let note = &score.notes[head.note];
             if !overview && note_nuance(score, note).picked && note.length.0 < score.crotchet_us / 8
             {
-                painter.text(
+                crate::score_symbols::paint_origin(
+                    &painter,
                     egui::pos2(head.x, head.y + LINE_GAP),
-                    egui::Align2::CENTER_CENTER,
                     crate::score_symbols::STACCATO,
-                    crate::score_symbols::font(14.0),
+                    14.0,
                     fill,
                 );
                 shapes = shapes.saturating_add(1);
@@ -441,18 +452,18 @@ fn paint_marks(painter: &egui::Painter, span: MarkSpan<'_>) -> u32 {
 
 fn paint_clef(painter: &egui::Painter, x: f32, top: f32, clef: Clef, shapes: &mut u32) {
     let bottom = staff_bottom(top);
+    let size = LINE_GAP * 4.2;
     let (glyph, y) = match clef {
         Clef::Treble => (crate::score_symbols::CLEF_TREBLE, bottom - LINE_GAP),
-        Clef::Bass => (crate::score_symbols::CLEF_BASS, bottom - 3.0 * LINE_GAP),
+        // The bass-clef origin sits below the glyph. The F line runs between
+        // the two dots, 660 font units above that origin.
+        Clef::Bass => (
+            crate::score_symbols::CLEF_BASS,
+            bottom - 3.0 * LINE_GAP + size * (660.0 / 1024.0),
+        ),
         Clef::Percussion => (crate::score_symbols::CLEF_PERC, bottom - 2.0 * LINE_GAP),
     };
-    painter.text(
-        egui::pos2(x, y),
-        egui::Align2::CENTER_CENTER,
-        glyph,
-        crate::score_symbols::font(LINE_GAP * 4.2),
-        INK,
-    );
+    crate::score_symbols::paint_origin(painter, egui::pos2(x, y), glyph, size, INK);
     *shapes = shapes.saturating_add(1);
 }
 
@@ -516,7 +527,8 @@ fn chord_layout(
             heads[pair + 1].x += HEAD_W * 0.85;
         }
     }
-    let stem_x = stem_x_for(&heads, chord.stem_up, x);
+    let half = crate::score_symbols::head_width(glyph_size()) * 0.5;
+    let stem_x = stem_x_for(&heads, chord.stem_up, x, half);
     let (stem_y0, stem_y1) = stem_span(&heads, chord.stem_up);
     ChordLayout {
         heads,
@@ -526,11 +538,11 @@ fn chord_layout(
     }
 }
 
-fn stem_x_for(heads: &[HeadLayout], stem_up: bool, fallback: f32) -> f32 {
+fn stem_x_for(heads: &[HeadLayout], stem_up: bool, fallback: f32, half_w: f32) -> f32 {
     if stem_up {
-        heads.iter().map(|head| head.x).fold(fallback, f32::max) + HEAD_W * 0.48
+        heads.iter().map(|head| head.x).fold(fallback, f32::max) + half_w
     } else {
-        heads.iter().map(|head| head.x).fold(fallback, f32::min) - HEAD_W * 0.48
+        heads.iter().map(|head| head.x).fold(fallback, f32::min) - half_w
     }
 }
 
@@ -565,11 +577,13 @@ fn paint_accidental(
         Accidental::Sharp => crate::score_symbols::SHARP,
         Accidental::Natural => crate::score_symbols::NATURAL,
     };
-    painter.text(
-        egui::pos2(x - HEAD_W * 0.7, y),
-        egui::Align2::RIGHT_CENTER,
+    let size = glyph_size() * 0.85;
+    let width = size * (218.0 / 1024.0);
+    crate::score_symbols::paint_origin(
+        painter,
+        egui::pos2(x - HEAD_W * 0.55 - width, y),
         glyph,
-        crate::score_symbols::font(glyph_size() * 0.85),
+        size,
         fill,
     );
     *shapes = shapes.saturating_add(1);
@@ -593,15 +607,12 @@ fn paint_stem_and_flag(
         aprint_kernel::ticks_to_thirty_seconds(chord.ticks),
         chord.stem_up,
     ) {
-        painter.text(
-            egui::pos2(layout.stem_x, layout.stem_y1),
-            if chord.stem_up {
-                egui::Align2::LEFT_TOP
-            } else {
-                egui::Align2::LEFT_BOTTOM
-            },
+        paint_flag(
+            painter,
+            layout.stem_x,
+            layout.stem_y1,
             flag,
-            crate::score_symbols::font(glyph_size()),
+            chord.stem_up,
             fill,
         );
         shapes = shapes.saturating_add(1);
@@ -649,7 +660,8 @@ fn paint_beam(painter: &egui::Painter, draw: BeamDraw<'_>) -> u32 {
     let stem_up = members.iter().filter(|chord| chord.stem_up).count() * 2 >= members.len();
     for chord in &members {
         let mut layout = chord_layout(scale, view, time_left, staff_top, clef, score, chord);
-        layout.stem_x = stem_x_for(&layout.heads, stem_up, layout.stem_x);
+        let half = crate::score_symbols::head_width(glyph_size()) * 0.5;
+        layout.stem_x = stem_x_for(&layout.heads, stem_up, layout.stem_x, half);
         layouts.push(layout);
     }
     let beam_y = if stem_up {
@@ -691,12 +703,17 @@ fn paint_beam(painter: &egui::Painter, draw: BeamDraw<'_>) -> u32 {
                 .map(|head| head.y)
                 .fold(f32::MAX, f32::min)
         };
+        let stem_end = if stem_up {
+            beam_y + BEAM_THICK
+        } else {
+            beam_y - BEAM_THICK
+        };
         painter.line_segment(
             [
                 egui::pos2(layout.stem_x, attach),
-                egui::pos2(layout.stem_x, beam_y),
+                egui::pos2(layout.stem_x, stem_end),
             ],
-            egui::Stroke::new(1.3, fill),
+            egui::Stroke::new(1.4, fill),
         );
         shapes = shapes.saturating_add(1);
     }
@@ -707,9 +724,9 @@ fn paint_beam(painter: &egui::Painter, draw: BeamDraw<'_>) -> u32 {
         .unwrap_or(1);
     for level in 0..max_beams {
         let y = if stem_up {
-            beam_y + f32::from(level) * 3.0
+            beam_y + f32::from(level) * (BEAM_THICK + BEAM_GAP)
         } else {
-            beam_y - f32::from(level) * 3.0
+            beam_y - f32::from(level) * (BEAM_THICK + BEAM_GAP)
         };
         shapes = shapes.saturating_add(paint_beam_level(
             painter,
@@ -717,6 +734,7 @@ fn paint_beam(painter: &egui::Painter, draw: BeamDraw<'_>) -> u32 {
             members.as_slice(),
             level,
             y,
+            stem_up,
             fill,
         ));
     }
@@ -729,6 +747,7 @@ fn paint_beam_level(
     members: &[&StaffChord],
     level: u8,
     y: f32,
+    stem_up: bool,
     fill: egui::Color32,
 ) -> u32 {
     let mut shapes = 0u32;
@@ -745,13 +764,26 @@ fn paint_beam_level(
         }
         let x0 = layouts[index].stem_x;
         let x1 = if last - index == 1 {
-            x0 + 7.0
+            // A lone secondary beam hooks toward the neighbour it belongs with.
+            if index + 1 < members.len() {
+                x0 + BEAM_HOOK
+            } else {
+                x0 - BEAM_HOOK
+            }
         } else {
             layouts[last - 1].stem_x
         };
-        painter.line_segment(
-            [egui::pos2(x0, y), egui::pos2(x1, y)],
-            egui::Stroke::new(2.2, fill),
+        let left = x0.min(x1) - STEM_HALF;
+        let right = x0.max(x1) + STEM_HALF;
+        let (top, bottom) = if stem_up {
+            (y, y + BEAM_THICK)
+        } else {
+            (y - BEAM_THICK, y)
+        };
+        painter.rect_filled(
+            egui::Rect::from_min_max(egui::pos2(left, top), egui::pos2(right, bottom)),
+            0.0,
+            fill,
         );
         shapes = shapes.saturating_add(1);
         index = last;
@@ -807,6 +839,31 @@ fn paint_tuplets(painter: &egui::Painter, span: MarkSpan<'_>) -> u32 {
     shapes
 }
 
+fn paint_flag(
+    painter: &egui::Painter,
+    stem_x: f32,
+    stem_end: f32,
+    flag: char,
+    stem_up: bool,
+    fill: egui::Color32,
+) {
+    let size = glyph_size();
+    // Up-flags keep a left bearing so the stem can sit on the origin. Shift
+    // the origin so the ink meets the stem. Down-flags already start at x = 0.
+    let ink_left = if stem_up {
+        size * (282.0 / 1024.0)
+    } else {
+        0.0
+    };
+    crate::score_symbols::paint_origin(
+        painter,
+        egui::pos2(stem_x - ink_left, stem_end),
+        flag,
+        size,
+        fill,
+    );
+}
+
 fn paint_ledger(
     painter: &egui::Painter,
     x: f32,
@@ -819,8 +876,9 @@ fn paint_ledger(
     let steps = note_step(clef, midi);
     let mut draw = |step: i32| {
         let y = staff_bottom - step as f32 * (LINE_GAP * 0.5);
+        let half = crate::score_symbols::head_width(glyph_size()) * 0.5 + 2.0;
         painter.line_segment(
-            [egui::pos2(x - 8.0, y), egui::pos2(x + 8.0, y)],
+            [egui::pos2(x - half, y), egui::pos2(x + half, y)],
             egui::Stroke::new(1.0, RULE),
         );
         *shapes = shapes.saturating_add(1);
@@ -845,11 +903,20 @@ struct BarSpan<'a> {
     view: ViewTransform,
     time_left: f32,
     right: f32,
-    staff_bottom: f32,
+    y_top: f32,
+    y_bottom: f32,
     t0: TimeUs,
     t1: TimeUs,
     meter_num: u8,
     crotchet_us: i64,
+}
+
+/// Top line of the first staff through the bottom line of the last staff.
+fn system_bar_span(rect: egui::Rect, staff_count: usize) -> (f32, f32) {
+    let last = staff_count.saturating_sub(1);
+    let top = staff_bottom(staff_top(rect, 0)) - 4.0 * LINE_GAP;
+    let bottom = staff_bottom(staff_top(rect, last));
+    (top, bottom)
 }
 
 fn paint_bars(painter: &egui::Painter, span: BarSpan<'_>) -> u32 {
@@ -863,13 +930,12 @@ fn paint_bars(painter: &egui::Painter, span: BarSpan<'_>) -> u32 {
     let end = span.t0.0.max(span.t1.0);
     let mut time = (start / bar) * bar;
     let mut shapes = 0u32;
-    let y0 = span.staff_bottom - 4.0 * LINE_GAP;
     while time <= end {
         let x = time_x(span.scale, span.view, span.time_left, TimeUs(time));
         if x >= span.time_left && x <= span.right {
             painter.line_segment(
-                [egui::pos2(x, y0), egui::pos2(x, span.staff_bottom)],
-                egui::Stroke::new(1.0, RULE),
+                [egui::pos2(x, span.y_top), egui::pos2(x, span.y_bottom)],
+                egui::Stroke::new(1.2, RULE),
             );
             shapes = shapes.saturating_add(1);
         }
@@ -969,5 +1035,20 @@ mod tests {
         assert!(hit.is_some());
         let miss = hit_score(&book, &score, rect, view, egui::pos2(10.0, head.y));
         assert!(miss.is_none());
+        let half = crate::score_symbols::head_width(glyph_size()) * 0.5;
+        let on_head = (layout.stem_x - (head.x + half)).abs() < 0.01
+            || (layout.stem_x - (head.x - half)).abs() < 0.01;
+        assert!(on_head, "stem {} head {}", layout.stem_x, head.x);
+    }
+
+    #[test]
+    fn system_bars_run_from_the_first_staff_to_the_last() {
+        let rect = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(400.0, 360.0));
+        let (top, bottom) = system_bar_span(rect, 3);
+        let first_top = staff_bottom(staff_top(rect, 0)) - 4.0 * LINE_GAP;
+        let last_bottom = staff_bottom(staff_top(rect, 2));
+        assert!((top - first_top).abs() < 0.01);
+        assert!((bottom - last_bottom).abs() < 0.01);
+        assert!(bottom > top + 4.0 * LINE_GAP);
     }
 }

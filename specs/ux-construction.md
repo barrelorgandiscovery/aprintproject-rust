@@ -137,9 +137,9 @@ L'accompagnement est écrit sur l'écran. Il n'y a pas de visite guidée, pas de
 | Texte | Ce qu'il accompagne |
 |---|---|
 | [CHANGELOG](../CHANGELOG.md) | Le passage depuis le studio Java : installation, menus, barres, scripts, PDF à 100 % |
-| [README](../README.md) | La construction depuis les sources, et les commandes `aprint` |
+| [README](../README.md) | Ce que le studio montre, la construction depuis les sources, et les commandes `aprint` |
 | Guide de script, [français](https://barrelorgandiscovery.github.io/aprintproject-rust/) en premier, puis anglais, allemand, néerlandais | Le tutoriel Lua et la référence des noms |
-| Pages d'accueil du site, dans les quatre langues | Ce que fait le studio, et les exports en ligne de commande |
+| Pages d'accueil du site, dans les quatre langues | Le carton et la partition, l’essai dans le navigateur, et les exports en ligne de commande |
 
 **Aide dans la fenêtre.** **À propos → Aide** ouvre `https://www.barrel-organ-discovery.org`. Le survol de la commande montre cette adresse. Le guide de script est lié depuis le changelog. La page d'accueil du guide de script dit encore que le dock Lua n'est pas dans le studio. Le changelog et la barre du carton décrivent ce dock : **Script** l'ouvre sous le carton.
 

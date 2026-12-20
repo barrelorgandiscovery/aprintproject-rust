@@ -51,6 +51,33 @@ pub fn font(size: f32) -> egui::FontId {
     egui::FontId::new(size, egui::FontFamily::Name(FAMILY.into()))
 }
 
+/// Paint `glyph` so its font origin sits on `origin`.
+///
+/// GUIDO glyphs are registered on that origin: a note head is centred on the
+/// baseline at its left edge, a flag hangs from the stem end. Centring the
+/// text galley misses those points, and the stem then misses the head.
+pub fn paint_origin(
+    painter: &egui::Painter,
+    origin: egui::Pos2,
+    glyph: char,
+    size: f32,
+    color: egui::Color32,
+) {
+    let galley = painter.layout_no_wrap(glyph.to_string(), font(size), color);
+    let ascent = galley
+        .rows
+        .first()
+        .and_then(|row| row.glyphs.first())
+        .map(|glyph| glyph.font_ascent)
+        .unwrap_or(size);
+    painter.galley(egui::pos2(origin.x, origin.y - ascent), galley, color);
+}
+
+/// Width of a filled note head at `size`.
+pub fn head_width(size: f32) -> f32 {
+    size * (308.0 / 1024.0)
+}
+
 /// Note head for a quantized duration, in thirty-second notes.
 pub fn note_head(thirty_seconds: u16, percussion: bool) -> char {
     if percussion {

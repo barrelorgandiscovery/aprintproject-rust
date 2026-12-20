@@ -27,6 +27,7 @@ mod score_symbols;
 mod score_view;
 #[cfg(not(target_arch = "wasm32"))]
 mod script_desk;
+mod splash;
 mod studio;
 mod theme;
 mod tool_window;

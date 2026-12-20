@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>APrint Studio</title>
+  <title>APrint Studio — Drehorgelbuch und Partitur</title>
+  <meta name="description" content="Ein Drehorgelbuch als Karton und Partitur sehen, die Orgel hören, die Löcher arrangieren. APrint Studio im Browser ausprobieren.">
   <link rel="stylesheet" href="../site.css">
   <link rel="alternate" hreflang="fr" href="../">
   <link rel="alternate" hreflang="en" href="../en/">
@@ -19,12 +20,32 @@
       <a href="../nl/" hreflang="nl">Nederlands</a>
     </nav>
     <h1>APrint Studio</h1>
-    <p class="lede">Ein Studio für Drehorgel-Bücher.</p>
+    <p class="lede">Sehen Sie ein Drehorgelbuch so, wie das Instrument es liest, und als Partitur derselben Löcher.</p>
     <p>
-      Öffnen Sie ein Buch, bearbeiten Sie die Löcher und hören Sie es über die
-      SoundFont des Instruments. Skalen und Instrumente kommen aus
-      <code>.gamme</code>-Dateien und <code>.instrumentbundle</code>-Ordnern.
-      Dieselbe Lua-Engine läuft im Modelleditor und auf dem offenen Buch.
+      <a href="../studio/">Studio im Browser öffnen</a>. Nichts zu installieren.
+      Drücken Sie Abspielen: die rote Linie ist der Moment, den die Orgel liest,
+      und die Samples sind die SoundFont dieses Instruments.
+    </p>
+    <p>
+      Ein Synthesizer spielt Noten. Ein Sequenzer speichert MIDI. APrint behält
+      das <code>.book</code>, das eine Drehorgel, eine Straßenorgel oder eine
+      Jahrmarktsorgel spielen wird: Papiergeschwindigkeit, Register, Registerlöcher
+      und die Abstände, die ein Stanzen braucht. MIDI importieren, Oktaven,
+      kurze Noten und Bindungen arrangieren, dann WAV oder einen laufenden Film
+      exportieren.
+    </p>
+    <h2>In diesem Stand</h2>
+    <ul>
+      <li>Karton und Partitur, mit derselben Abspiellinie</li>
+      <li>Die Orgel aus dem Instrumentenbündel hören</li>
+      <li>Löcher bearbeiten, MIDI importieren, kurze Löcher und Überlappungen prüfen</li>
+      <li>Instrumenteneditor, Lua-Skripte und Modellgraph auf dem Desktop</li>
+      <li>Erkennung aus einem Foto des Kartons</li>
+    </ul>
+    <p>
+      Als Nächstes: Stanzen und Laser aus demselben Buch, ein Lager von
+      Instrumenten, und ein Arrangementtisch, an dem Mensch und Agent dieselben
+      Löcher bearbeiten.
     </p>
     <h2>Export von der Kommandozeile</h2>
     <p>

@@ -443,6 +443,8 @@ struct StudioApp {
     /// Window id last focused by the agent.
     #[cfg(not(target_arch = "wasm32"))]
     focus_window: String,
+    /// Pierre Louis splash, shown on the first frames of a launch.
+    splash: crate::splash::Splash,
 }
 
 impl StudioApp {
@@ -576,6 +578,7 @@ impl StudioApp {
             guide: None,
             #[cfg(not(target_arch = "wasm32"))]
             focus_window: "studio".into(),
+            splash: crate::splash::Splash::start(),
         };
         if let Some(path) = repository {
             app.open_library(&path);
@@ -5047,6 +5050,9 @@ impl eframe::App for StudioApp {
         #[cfg(not(target_arch = "wasm32"))]
         if self.export_progress.is_some() {
             ctx.request_repaint_after(std::time::Duration::from_millis(50));
+        }
+        if self.splash.show(ui) {
+            ctx.request_repaint();
         }
     }
 }
