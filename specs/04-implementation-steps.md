@@ -141,11 +141,13 @@ Add `aprint-punch`.
 
 ## Phase 12 — MCP
 
-Add `aprint-mcp` with the tool list in [Crates](03-crates.md). Default off. Bind `127.0.0.1` and the single port recorded in that document when the crate is added. Stdio transport uses the same handlers.
+Add `aprint-mcp` with the three tools in [Agent access](09-agent-access.md). Default off. Bind `127.0.0.1` and port 9090. Stdio transport uses the same handlers.
 
-Tests: with the flag unset, nothing listens; a tool call with no open book is an error; a tool call that runs merge-overlaps changes the session book; shutdown closes the port.
+The studio first grows a command catalog and a desk snapshot, so the menus and MCP call the same ids. Then the crate is added.
 
-**Exit.** Those tests pass. The studio launched with the flag answers a `list scales` call on loopback.
+Tests: with the flag unset, nothing listens; `query` with no open book is an error; `command` with `edit.merge` changes the session book and undo restores it; `query` of the desk names the open windows; `view` of `studio` returns the desk, and with `include_image` a PNG of that window; shutdown closes the port.
+
+**Exit.** Those tests pass. The studio launched with the flag answers `query` of the library on loopback.
 
 ## Phase 13 — after the studio
 

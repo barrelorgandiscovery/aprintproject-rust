@@ -34,6 +34,12 @@ The trait carries ids and labels. It does not receive an egui context. A screen 
 
 Linking a feature and starting a service are separate. When the MCP crate exists, the default build includes it. The listener still binds only when the process is asked to, on `127.0.0.1`, on the single port recorded in [Crates](03-crates.md).
 
+## Agent access
+
+The MCP server exposes the open session and the studio desk. The desk is the named windows, the focused window, the active tool, the selection, the playhead, the status line, and the open dialogs. The server lists those names, focuses a window, scrolls the book, highlights a named control or hole, and can return a picture of a named window. It does not walk widgets, read control properties, or click by pixel.
+
+Operations go through the same command ids the menus call. The tool list stays three names: `query`, `command`, and `view`. A new window adds command ids. It does not add a tool. Reads that need no filter are MCP resources. The longer layout is [Agent access](09-agent-access.md).
+
 ## Checkers
 
 The kernel checkers match the Java checkers in `aprint-core`.

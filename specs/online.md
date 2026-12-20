@@ -40,6 +40,7 @@ These commands need a folder, a native library, or a window the browser build do
 | Command line | `aprint` check, play, and export |
 | Agent | A local server another program can call |
 | Machines | Punch, laser, G-code. Still ahead on the desktop as well |
+| Score | The Rust staff under the carton, on the same egui and wgpu surface as the desktop |
 
 Help, a defect report, and the label translator are ahead on both.
 

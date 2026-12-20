@@ -29,6 +29,14 @@ impl ModelTools {
             .push(aprint_model_editor::ModelEditor::new(share(bridge)));
     }
 
+    pub fn is_open(&self) -> bool {
+        !self.editors.is_empty()
+    }
+
+    pub fn first_window_id(&self) -> Option<u64> {
+        self.editors.first().map(|editor| editor.window_id())
+    }
+
     pub fn captures_keys(&self) -> bool {
         self.editors.iter().any(|editor| editor.captures_keys())
     }

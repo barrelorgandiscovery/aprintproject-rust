@@ -79,7 +79,33 @@ fn main() -> ExitCode {
         }
         let mut host = aprint_host::Host::new();
         aprint_app::load_extensions(&mut host);
-        if let Err(err) = aprint_studio::run(host, args.repository, args.file, language) {
+        let started = if args.mcp {
+            let (client, inbox) = aprint_host::agent_channel();
+            match aprint_app::start_mcp(client, args.mcp_port) {
+                Ok(server) => {
+                    eprintln!(
+                        "MCP listening on http://127.0.0.1:{}/mcp",
+                        server.addr.port()
+                    );
+                    // Keep the listener alive for the studio session.
+                    std::mem::forget(server);
+                    aprint_studio::run_with_agent(
+                        host,
+                        args.repository,
+                        args.file,
+                        language,
+                        Some(inbox),
+                    )
+                }
+                Err(err) => {
+                    eprintln!("Could not start MCP: {err}");
+                    return ExitCode::from(1);
+                }
+            }
+        } else {
+            aprint_studio::run(host, args.repository, args.file, language)
+        };
+        if let Err(err) = started {
             eprintln!("{err}");
             return ExitCode::from(1);
         }
@@ -109,6 +135,14 @@ struct Args {
     /// Open a new instrument in the instrument editor, without the book window.
     #[arg(long)]
     new_instrument: bool,
+
+    /// Start the MCP server on loopback. Off unless this flag is set.
+    #[arg(long)]
+    mcp: bool,
+
+    /// MCP port. Used only with `--mcp`.
+    #[arg(long, default_value_t = aprint_host::AGENT_PORT)]
+    mcp_port: u16,
 
     /// File to open at startup. A file manager passes this path on double-click.
     /// A `.book` opens in the studio. An `.instrumentbundle` opens in the instrument editor.
@@ -160,6 +194,18 @@ mod tests {
         assert!(args.instrument.is_none());
         assert!(args.file.is_none());
         assert!(!args.new_instrument);
+        assert!(!args.mcp);
+        assert_eq!(args.mcp_port, aprint_host::AGENT_PORT);
+    }
+
+    #[test]
+    fn mcp_flag_is_off_until_asked() {
+        let args = Args::try_parse_from(["aprint-studio"]).expect("parse");
+        assert!(!args.mcp);
+        let args =
+            Args::try_parse_from(["aprint-studio", "--mcp", "--mcp-port", "9091"]).expect("parse");
+        assert!(args.mcp);
+        assert_eq!(args.mcp_port, 9091);
     }
 
     #[test]

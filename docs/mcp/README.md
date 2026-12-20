@@ -1,0 +1,202 @@
+# Help the studio with an LLM
+
+APrint Studio can open a local MCP server. An LLM host such as Cursor, Claude Desktop, or another MCP client then reads the open books and windows, runs the same commands as the menus, and points at a control so the person at the desk can follow.
+
+The server stays off until you start the studio with `--mcp`. It listens on `127.0.0.1` port **9090**. Nothing listens when the flag is absent.
+
+## Start the studio
+
+From a build of this repository:
+
+```bash
+cargo run -p aprint-studio -- --mcp --repository data/repository --language en
+```
+
+Or, with a book already open:
+
+```bash
+aprint-studio --mcp --repository data/repository path/to/tune.book
+```
+
+`--mcp-port 9091` changes the port. The menus stay available while the server is on.
+
+The endpoint is Streamable HTTP:
+
+```text
+http://127.0.0.1:9090/mcp
+```
+
+This project already points Cursor at that address in [`.cursor/mcp.json`](../../.cursor/mcp.json). Start the studio with `--mcp` first, then enable the `aprint-studio` server in Cursor. The host then sees three tools: `query`, `command`, and `view`.
+
+## What the model can do
+
+The model does not walk widgets and does not click pixels. It uses:
+
+| Surface | Role |
+|---|---|
+| `query` | Read the session, desk, book, holes, checks, library, catalog, or help |
+| `command` | Run one catalog id, for example `edit.merge` or `window.scripts` |
+| `view` | Show the desk, optionally with a PNG of a named window, and highlight a control |
+| Resources | `aprint://session`, `aprint://desk`, `aprint://library`, `aprint://commands`, `aprint://docs/help` |
+| Prompts | `explain-desk`, `check-book`, `import-midi`, `edit-selection` |
+
+A missing book is an error. A dirty close or an overwrite returns `needs_confirm` unless the call sets `confirm`.
+
+## First look
+
+Ask the host:
+
+> Read the APrint desk. Which window is focused, which tool is active, and is a book open?
+
+The model should call `query` with `target: "desk"` or read `aprint://desk`. On a fresh studio with `Book 2014` open, the desk names the `studio` window, the Create tool, and one hole.
+
+![Studio book window captured by MCP view](../images/mcp/01-studio-book.png)
+
+Then:
+
+> Show me the studio window.
+
+`view` with `include_image: true` returns that picture. Hole counts and checks still come from `query`, not from the pixels.
+
+## Objectives and prompts
+
+Each objective is a job a person can give an LLM. The prompt is what you type. The model should use the three tools, then tell you what changed on screen.
+
+### 1. Explain the open windows
+
+**Objective.** Know where you are before editing.
+
+**Prompt.**
+
+> Look at the APrint desk. List the open windows, the active tool, the selection, and the status line. Tell me the next useful step. Do not change the book.
+
+**What to expect.** A short description. No hole is added.
+
+### 2. Open the library and a book
+
+**Objective.** Get a carton on screen.
+
+**Prompt.**
+
+> Open the instrument folder `data/repository`. List the instruments. Open `/tmp/aprint-mcp-docs/demo.book` if no book is open. Then show the studio window.
+
+**Commands.** `library.open`, `query` library, `book.open`, `view`.
+
+### 3. Add a hole, then undo
+
+**Objective.** Edit with the same undo stack as the toolbar.
+
+**Prompt.**
+
+> Add a hole on track 0 at 2 seconds, length 0.4 seconds. Show the book. Then undo and confirm the hole count is back.
+
+**Commands.** `hole.add`, `view`, `edit.undo`, `query` holes.
+
+![Guide banner after the agent highlighted the Create tool](../images/mcp/02-guide-highlight.png)
+
+The banner **Guide: Create tool** is the visual help. The person still sees the studio.
+
+### 4. Check the book
+
+**Objective.** Find short holes, short gaps, and overlaps.
+
+**Prompt.**
+
+> Run the checkers on the open book. If there is an issue, scroll to that hole, highlight it, and explain the constraint. If the book is clean, say so.
+
+**Commands.** `query` checks, `view.scroll`, `guide.highlight`.
+
+### 5. Merge overlaps
+
+**Objective.** Repair a track, with undo.
+
+**Prompt.**
+
+> Merge overlapping holes on the open book. Tell me the hole count before and after. Remind me that Undo restores the previous holes.
+
+**Commands.** `query` book, `edit.merge`, `edit.undo`.
+
+### 6. Open the scripts window
+
+**Objective.** See the Lua files that belong to the repository.
+
+**Prompt.**
+
+> Open the scripts window. Show me that window. List the script names you can see. Do not run a script unless I ask.
+
+**Commands.** `window.scripts`, `view` with `window: "scripts"`.
+
+![Scripts window captured by MCP view](../images/mcp/03-scripts-window.png)
+
+### 7. Open the model editor
+
+**Objective.** Reach the graph of MIDI, books, and scripts.
+
+**Prompt.**
+
+> Open the model editor and show that window. Describe the standard blocks on the left. Do not run the graph.
+
+**Commands.** `window.model`, `view` with `window: "model"`.
+
+![Model editor captured by MCP view](../images/mcp/04-model-editor.png)
+
+### 8. Play and stop
+
+**Objective.** Hear the book, then leave the playhead where it stopped.
+
+**Prompt.**
+
+> Play the open book from the playhead. Wait a moment, then stop. Tell me the playhead time. Do not rewind unless I ask.
+
+**Commands.** `play.start`, `play.stop`, `query` session.
+
+Hearing needs an instrument. The fixture book used for the pictures names no instrument, so playback stays silent.
+
+### 9. Point, then let the person finish
+
+**Objective.** Teach a gesture without taking the mouse.
+
+**Prompt.**
+
+> I want to draw a hole myself. Highlight the Create tool, leave the book unchanged, and tell me how to drag on a track.
+
+**Commands.** `guide.highlight` with `name: "Create tool"`. Then `guide.clear` when the person is done.
+
+## Catalog ids used above
+
+| Id | What it does |
+|---|---|
+| `book.open` | Open a `.book` path |
+| `book.new` | New book for an instrument name |
+| `book.save` | Write the current path, or `path` |
+| `hole.add` | Add one hole: `track`, `start_us`, `length_us` |
+| `edit.merge` | Merge overlapping holes, one undo step |
+| `edit.undo` / `edit.redo` | Undo stack |
+| `edit.select_all` | Select every hole |
+| `view.fit` | Fit the paper height |
+| `view.tool` | `create`, `select`, `pan`, … |
+| `play.start` / `play.stop` | Transport |
+| `window.scripts` / `window.model` | Open those windows |
+| `guide.highlight` | Banner naming a control |
+| `script.run` | Run a repository script by `name`, or `source` |
+
+`query` with `target: "catalog"` returns the full list.
+
+## Validate the server
+
+With the studio running and `--mcp` set:
+
+```bash
+python3 docs/mcp/validate.py
+```
+
+The script lists the three tools, reads the desk, opens the scripts and model windows, captures PNGs through `view`, adds a hole, undoes it, and writes the pictures under `docs/images/mcp/`.
+
+A missing book on `query` `target: "book"` is an error. Start without `--mcp` and nothing listens on port 9090.
+
+## Limits
+
+- The browser studio has no agent port.
+- Search and punch join the catalog when those crates exist.
+- A picture confirms the window. It is not the source of hole data.
+- The first cut does not embed a model. You plug the LLM host of your choice onto MCP.

@@ -89,3 +89,25 @@ The map used by [F-32](hearing.md) and by [F-44](scripts.md) sends each source t
 Overlap uses [F-04](objects.md). Each hole that meets another hole on its own track is listed, so a pair appears twice. This version fills that list when a MIDI file is imported. The book window’s constraint check lists holes that are too short and gaps that are too short, and it asks extensions for further issues. A single click thickens that issue’s outline. A double click scrolls the issue to the center and shows the error layer. The hole selection stays as it was.
 
 The script-console button sits on the editing toolbar once [F-46](scripts.md) exists. The dock, the Lua files, and the undo step are specified in [Book scripts](../07-book-scripts.md). The punch path is [F-49](machines.md). Export PDF is on the File menu and on the export toolbar. Each page is one slice of the book along its length, at 100%, so the sheet can be punched. A carton wider than the page stops the export, which names a taller page that still fits at 100%. Time runs from right to left when the scale says the book moves that way. The page number and the next page sit in the top margin. The reference edge is the top of the sheet. The default paper is A4 portrait. A3, Letter, and landscape are the other page formats. `aprint export-pdf` writes the same file.
+
+## Score
+
+The carton stays the manufacturing view. Under it, a score shows the same holes as a staff reading: time runs left to right, one staff per pipe-stop group, plus percussion. The studio paints that staff in Rust. GUIDOLib is not linked. The `.book` still stores holes, markers, tempo, and signature. The staff model is not saved. The conversion and the click mapping are [Staff score](../10-staff-score.md).
+
+| Id | Function | Slice |
+|---|---|---|
+| F-79 | Show a staff score under the carton, sharing the playhead, the time scroll, and the hole selection | Later |
+| F-80 | Edit the arrangement brief of the open book: title, author, arranger, genre, designed instrument, and description | Later |
+| F-81 | Add octave doublings, pick notes, or ligature notes on the selection, each as one undo step | Later |
+
+**View.** View → Score shows or hides the strip. The strip starts shown. Its height is a saved preference. The staves follow [Staff score](../10-staff-score.md). Clicking a note selects that hole on the carton as well. Hovering or selecting one note explains its nuance: picked, held, ordinary, or octave doubling, with the hole length in millimetres. Scrolling time on the carton or on the score moves both. Play at time works on the score.
+
+**Brief.** After the book is created, the side panel **This book** shows the title, author, arranger, genre, designed instrument, and description, and lets the person change them. The description is the arrangement brief: the target organ, the jeux, the register plan, and the listening techniques. Markers stay the local cues on the timeline.
+
+**Octaves.** On each selected note hole, the command adds a hole of the same start and length on a track of the same pipe-stop group whose MIDI note is twelve higher, or twelve lower. When several tracks share that pitch, the first in track order is used. A destination that already has an overlapping hole is left as it is. A pitch with no track is reported and is not punched. Register and percussion holes stay.
+
+**Picked notes.** Each selected note hole keeps its start and is shortened to a pick length in millimetres. The default is the scale minimum hole length, or 5 mm when the scale stores none. The rest of the former duration stays silent so the pipe can speak again. A pick shorter than the scale minimum is refused. Register and percussion holes stay.
+
+**Ligatures.** On each track, consecutive selected note holes whose gap is at most a join gap become one hole from the first start to the last end, so the pipe stays open. The default join gap is the scale minimum gap, or 3 mm when the scale stores none. Register and percussion holes stay.
+
+When nothing is selected, the three commands use the note holes in the visible time span. Each command is one undo step.

@@ -23,6 +23,8 @@ mod preferences;
 mod recognition;
 mod scale_editor;
 mod scale_view;
+mod score_symbols;
+mod score_view;
 #[cfg(not(target_arch = "wasm32"))]
 mod script_desk;
 mod studio;
@@ -51,7 +53,20 @@ pub fn run(
     language: Option<Language>,
 ) -> eframe::Result<()> {
     preferences::begin_session(language);
-    studio::run(host, repository, book)
+    studio::run(host, repository, book, None)
+}
+
+/// Same as [`run`], and drains `agent` on the UI thread when it is present.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn run_with_agent(
+    host: aprint_host::Host,
+    repository: Option<std::path::PathBuf>,
+    book: Option<std::path::PathBuf>,
+    language: Option<Language>,
+    agent: Option<aprint_host::AgentInbox>,
+) -> eframe::Result<()> {
+    preferences::begin_session(language);
+    studio::run(host, repository, book, agent)
 }
 
 /// Opens the recognition trainer in its own window.

@@ -21,7 +21,7 @@ Later extension crates, each a default feature once it exists:
 aprint-script         Lua console, over the engine in aprint-pipeline
 aprint-search         tantivy index
 aprint-punch          punch plan, G-code, CAD, serial
-aprint-mcp            rmcp server over the session
+aprint-mcp            rmcp server over the session and the desk
 ```
 
 Also named here. `aprint-scan` and `aprint-frames` are workspace crates now. The native studio depends on them directly, and they are not features of `aprint-app`. The others stay later: own crate, default feature, registered by `aprint-app`.
@@ -35,6 +35,7 @@ Also named here. `aprint-scan` and `aprint-frames` are workspace crates now. The
 | `aprint-warehouse` | HTTP sync of the instrument folder |
 | `aprint-video` | In place. Scrolling-book movie export: 25 frames per second, book length plus 3 seconds. A `.mov` is JPEG pictures and the WAV samples. A `.mp4` is AV1 and Opus |
 | `aprint-print` | In place. PDF of the printed book, one page per slice, at 100%. A wider carton is refused. Also the one-page PDF of a scale drawing, at 100%. No egui. The studio, `aprint export-pdf`, and `aprint export-scale-pdf` call it |
+| staff score | Later. Book to a staff model, then paint in `aprint-studio`. No GUIDOLib. The conception is [Staff score](10-staff-score.md) |
 
 `aprint-cli` is a binary crate so a book can be played and checked before `eframe` is linked. `aprint-app` is the studio binary and can depend on `aprint-cli`’s library code only if that code is split out; otherwise both binaries call `aprint-host`. Prefer one library (`aprint-host`) and two binaries over sharing between binaries.
 
@@ -80,7 +81,7 @@ Checkers are pure functions of `&Book`. They are the tests that the Java core do
 
 ## Host (`aprint-host`)
 
-The session the studio, the CLI, and MCP share.
+The session the studio, the CLI, and MCP share. The studio desk — named windows, focus, tool, selection, playhead — is owned by `aprint-studio` and read by MCP through a trait. See [Agent access](09-agent-access.md).
 
 - documents: each open book, its path, its dirty flag, its undo stack of `Command`;
 - current instrument, and the selected `Player`;
@@ -146,21 +147,13 @@ These crates are not part of the first cut. The host registry is. When a crate i
 | `aprint-script` | The `script` extension id and `aprint script file.lua book.xml`. The book dock lives in the studio and calls the pipeline. Files are `scripts/*.lua` in the instrument repository. See [Book scripts](07-book-scripts.md) | Lua, same engine as the model editor |
 | `aprint-search` | A search field on the welcome screen | Tantivy |
 | `aprint-punch` | A book command “prepare punch” and a standalone `perfo` binary | Plans, G-code, `serialport` |
-| `aprint-mcp` | Nothing visible. Starts when the flag is set | `rmcp`, `tokio`, HTTP |
+| `aprint-mcp` | Nothing visible. Starts when the flag is set | `rmcp`, `tokio`, HTTP. Desk trait implemented by the studio |
 
 `aprint-app` is the only crate that names every extension. Adding punch to a build is a line in `aprint-app`, plus the dependency. The kernel does not change.
 
-MCP tools, shaped on the session rather than on the 33 Java tools:
+MCP publishes three tools: `query`, `command`, and `view`. The catalog, the desk, and the resources are in [Agent access](09-agent-access.md). Widget listing, control properties, and pixel clicks are Java-server tools and have no counterpart. A picture of a named window is `view`, and it confirms the desk. A missing book or instrument is an MCP error, which is the correction already written up against the Java handlers that return success with an `error` field in the JSON.
 
-- list and read scales, instruments, open books;
-- open a book, save, run a book command by id;
-- play, stop, position;
-- search, once `aprint-search` is registered;
-- list script commands and run one.
-
-Widget listing, component properties, and screenshots of Swing trees are Java-server tools and have no counterpart. A missing book or instrument is an MCP error, which is the correction already written up against the Java handlers that return success with an `error` field in the JSON.
-
-The server binds `127.0.0.1`. The port is one value, owned by this crate (the Java tasks disagree between 8080 and 9090; pick one when the crate is added and document it here). Stdio is a second transport for agents that launch the process. Both transports call the same session methods. The server starts only with an explicit flag, matching `-Daprint.mcp.enabled=true`.
+The server binds `127.0.0.1` on port **9090**. The port can be changed with a switch. Streamable HTTP is the HTTP transport. Stdio is a second transport for agents that launch the process. Both transports call the same handlers. The server starts only with an explicit flag, matching `-Daprint.mcp.enabled=true`.
 
 ## What does not become a crate
 

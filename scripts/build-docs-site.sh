@@ -38,6 +38,9 @@ build_book "$root/docs/l10n/de" "$out/de/scripting"
 build_book "$root/docs/l10n/nl" "$out/nl/scripting"
 
 cp -a "$root/docs/pages/." "$out/"
+mkdir -p "$out/mcp" "$out/images/mcp"
+cp -a "$root/docs/mcp/." "$out/mcp/"
+cp -a "$root/docs/images/mcp/." "$out/images/mcp/"
 touch "$out/.nojekyll"
 
 echo "site is $out"

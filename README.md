@@ -4,7 +4,7 @@ A studio for barrel-organ books. Open a carton, see the holes on the scale, edit
 
 **Use it in the browser:** [https://barrelorgandiscovery.github.io/aprintproject-rust/studio/](https://barrelorgandiscovery.github.io/aprintproject-rust/studio/). Nothing to install. The page loads the shipped instruments. What the browser can do, and what stays on the desktop, is in [specs/online.md](specs/online.md).
 
-**This is a new implementation, and it is in progress.** The studio people already use is [APrint Studio](https://github.com/barrelorgandiscovery/aprintproject), a Java application. Its site is [barrel-organ-discovery.org](https://www.barrel-organ-discovery.org). This repository is that studio rewritten in Rust, and the guide for this rewrite is [published with the project](https://barrelorgandiscovery.github.io/aprintproject-rust/). The steps for leaving the Java studio are in the [changelog](CHANGELOG.md). The book window, the instrument editor, playback, and scripting are far enough along to use on a desktop. A WebAssembly build opens that book window in a browser, with no install. Machine punching, the online instrument warehouse, and an agent interface are still ahead.
+**This is a new implementation, and it is in progress.** The studio people already use is [APrint Studio](https://github.com/barrelorgandiscovery/aprintproject), a Java application. Its site is [barrel-organ-discovery.org](https://www.barrel-organ-discovery.org). This repository is that studio rewritten in Rust, and the guide for this rewrite is [published with the project](https://barrelorgandiscovery.github.io/aprintproject-rust/). The steps for leaving the Java studio are in the [changelog](CHANGELOG.md). The book window, the instrument editor, playback, and scripting are far enough along to use on a desktop. A WebAssembly build opens that book window in a browser, with no install. Machine punching and the online instrument warehouse are still ahead. Start the desktop studio with `--mcp` to let an LLM host read the open books and windows; the [MCP tutorial](docs/mcp/README.md) lists the prompts.
 
 The interface is English, French, Dutch, and German. A book is a `.book` XML file (namespaces 2010, 2012, 2014, and 2016). A scale is a `.gamme` file, kept with the instrument’s picture and SoundFont in an `.instrumentbundle`.
 
@@ -184,7 +184,7 @@ cargo run --release -p aprint-cli -- export-scale-pdf crates/aprint-repository/a
 
 ## Documentation
 
-The published guide is French first, then English, German, and Dutch. French is the version the site opens. The pages are the scripting reference and tutorial, an [mdBook](https://rust-lang.github.io/mdBook/). GitHub Actions publishes them, with a short home page in each language and the browser studio, on every push to `main` that changes the guide, the studio, the shipped instruments, or the pages workflow. Each home page includes the `aprint` export commands and a link to the studio.
+The published guide is French first, then English, German, and Dutch. French is the version the site opens. The pages are the scripting reference and tutorial, an [mdBook](https://rust-lang.github.io/mdBook/). GitHub Actions publishes them, with a short home page in each language, the MCP tutorial, and the browser studio, on every push to `main` that changes the guide, the studio, the shipped instruments, or the pages workflow. Each home page includes the `aprint` export commands and a link to the studio.
 
 - [Français](https://barrelorgandiscovery.github.io/aprintproject-rust/)
 - [English](https://barrelorgandiscovery.github.io/aprintproject-rust/en/)
@@ -231,3 +231,4 @@ Two trees keep their own licenses:
 
 - `third_party/egui-snarl` and `third_party/egui-scale` are MIT OR Apache-2.0.
 - The icons under `crates/aprint-studio/assets/icons/` are Phosphor Icons, MIT.
+- The score symbol font `crates/aprint-studio/assets/score/guido2.ttf` is the GUIDO font, Mozilla Public License 2.0.

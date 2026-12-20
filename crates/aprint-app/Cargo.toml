@@ -9,7 +9,9 @@ description = "Compile-time extension hook for APrint"
 [dependencies]
 aprint-host.workspace = true
 aprint-pipeline = { workspace = true, optional = true }
+aprint-mcp = { workspace = true, optional = true }
 
 [features]
-default = ["pipeline"]
+default = ["pipeline", "mcp"]
 pipeline = ["dep:aprint-pipeline"]
+mcp = ["dep:aprint-mcp"]
