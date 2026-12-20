@@ -12,6 +12,10 @@ The demonstration book is *Surprise Fox*, arranged by Tom Meijer, the Dutch orig
 
 *Surprise Fox* on a 52-note Limonaire, scrolling while the organ plays. Tom Meijer arranged the book. The studio is the view: carton, score, and the red line.
 
+<video controls poster="docs/images/new-features.jpg" src="docs/images/new-features.mp4"></video>
+
+New features in this generation: the carton and the staff score share the red playhead, the instrument bundle keeps the organ’s picture with its scale and samples, and the model editor turns a MIDI file into a 52 Limonaire book on a wired graph. The same book window runs in the browser.
+
 ![Surprise Fox on a 52 Limonaire: the carton of holes above, the staff score of those same holes below, and the red playhead through both.](docs/images/score.png)
 
 *Surprise Fox* on a 52-note Limonaire. The carton is the strip the organ reads. The staff under it is the same holes, one staff per pipe stop, plus percussion. The red line is the moment being played.
@@ -25,6 +29,10 @@ The interface is English, French, Dutch, and German. Open source, GNU GPL v3.0 o
 Copyright (C) 2026 Patrice Freydiere.
 
 ## See the studio
+
+<video controls poster="docs/images/new-features.jpg" src="docs/images/new-features.mp4"></video>
+
+A short film of this build. *Surprise Fox* plays with the carton above and the staff score below. Then the 52 Limonaire Fournier bundle, and the model editor graph that reads a MIDI file onto that scale.
 
 ![Carousel of this version: carton and score, the organ in its bundle, the keyboard of recordings, and a graph of MIDI, book, and script](docs/images/features.gif)
 
