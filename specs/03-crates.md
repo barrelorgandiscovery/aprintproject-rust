@@ -34,7 +34,7 @@ Also named here. `aprint-scan` and `aprint-frames` are workspace crates now. The
 | `aprint-pipeline` | The model editor, over functions that already exist |
 | `aprint-warehouse` | HTTP sync of the instrument folder |
 | `aprint-video` | In place. Scrolling-book movie export: 25 frames per second, book length plus 3 seconds. A `.mov` is JPEG pictures and the WAV samples. A `.mp4` is AV1 and Opus |
-| `aprint-print` | In place. PDF of the printed book, one page per slice, at 100%. A wider carton is refused. No egui. The studio and `aprint export-pdf` call it |
+| `aprint-print` | In place. PDF of the printed book, one page per slice, at 100%. A wider carton is refused. Also the one-page PDF of a scale drawing, at 100%. No egui. The studio, `aprint export-pdf`, and `aprint export-scale-pdf` call it |
 
 `aprint-cli` is a binary crate so a book can be played and checked before `eframe` is linked. `aprint-app` is the studio binary and can depend on `aprint-cli`’s library code only if that code is split out; otherwise both binaries call `aprint-host`. Prefer one library (`aprint-host`) and two binaries over sharing between binaries.
 

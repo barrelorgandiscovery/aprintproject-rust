@@ -160,6 +160,23 @@ enum Command {
         #[arg(long)]
         landscape: bool,
     },
+    /// Write a scale drawing as a PDF.
+    ///
+    /// One page holds the scale at 100%: 1 mm on the page is 1 mm of the
+    /// paper. A drawing larger than the page stops the command, which names a
+    /// page that still fits at 100%. The default page is A4 portrait.
+    ExportScalePdf {
+        /// Scale file to read. A `.gamme`.
+        file: PathBuf,
+        /// PDF file to write.
+        out: PathBuf,
+        /// Paper size: a4, a3, or letter.
+        #[arg(long, value_enum, default_value = "a4")]
+        paper: PaperArg,
+        /// Turn the page so the long edge is the width.
+        #[arg(long)]
+        landscape: bool,
+    },
     /// Write a book as a standard MIDI file.
     ///
     /// One track of the holes. A SoundFont is not used.
@@ -238,6 +255,12 @@ fn dispatch(args: &[String]) -> anyhow::Result<ExitCode> {
             paper,
             landscape,
         } => cmd_export_pdf(&file, &out, paper, landscape),
+        Command::ExportScalePdf {
+            file,
+            out,
+            paper,
+            landscape,
+        } => cmd_export_scale_pdf(&file, &out, paper, landscape),
         Command::ExportMidi { file, out } => cmd_export_midi(&file, &out),
         Command::Play {
             file,
@@ -330,6 +353,31 @@ fn cmd_export_pdf(
     };
     let bytes =
         aprint_print::export_pdf(&book, &options).map_err(|err| anyhow::anyhow!("{err}"))?;
+    std::fs::write(out, bytes).with_context(|| format!("writing {}", out.display()))?;
+    Ok(ExitCode::SUCCESS)
+}
+
+fn cmd_export_scale_pdf(
+    file: &Path,
+    out: &Path,
+    paper: PaperArg,
+    landscape: bool,
+) -> anyhow::Result<ExitCode> {
+    let text =
+        std::fs::read_to_string(file).with_context(|| format!("reading {}", file.display()))?;
+    let scale = aprint_formats::read_gamme(&text)
+        .with_context(|| format!("reading scale {}", file.display()))?;
+    let options = aprint_print::ScalePrintOptions {
+        paper: paper.into(),
+        orientation: if landscape {
+            aprint_print::Orientation::Landscape
+        } else {
+            aprint_print::Orientation::Portrait
+        },
+        copy: aprint_print::ScalePrintCopy::default(),
+    };
+    let bytes =
+        aprint_print::export_scale_pdf(&scale, &options).map_err(|err| anyhow::anyhow!("{err}"))?;
     std::fs::write(out, bytes).with_context(|| format!("writing {}", out.display()))?;
     Ok(ExitCode::SUCCESS)
 }
@@ -529,6 +577,24 @@ mod tests {
             ExitCode::SUCCESS
         );
         assert!(std::fs::read(&pdf).expect("pdf").starts_with(b"%PDF"));
+        let gamme = dir.join("scale.gamme");
+        std::fs::write(
+            &gamme,
+            aprint_formats::write_gamme(book.scale()).expect("gamme"),
+        )
+        .expect("write gamme");
+        let scale_pdf = dir.join("scale.pdf");
+        assert_eq!(
+            run(&[
+                "export-scale-pdf".into(),
+                gamme.display().to_string(),
+                scale_pdf.display().to_string(),
+            ]),
+            ExitCode::SUCCESS
+        );
+        assert!(std::fs::read(&scale_pdf)
+            .expect("scale pdf")
+            .starts_with(b"%PDF"));
         assert_eq!(
             run(&[
                 "export-movie".into(),
