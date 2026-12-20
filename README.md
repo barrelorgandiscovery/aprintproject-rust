@@ -8,6 +8,8 @@ Open a `.book` from your own collection. Music pieces are not published in this 
 
 **Try it in the browser, with nothing to install:** [https://barrelorgandiscovery.github.io/aprintproject-rust/studio/](https://barrelorgandiscovery.github.io/aprintproject-rust/studio/)
 
+New features in this generation: the carton and the staff score share the red playhead, the instrument bundle keeps the organ’s picture with its scale and samples, and the model editor turns a MIDI file into a 52 Limonaire book on a wired graph. The same book window runs in the browser.
+
 ![A 52 Limonaire book: the carton of holes above, the staff score of those same holes below, and the red playhead through both.](docs/images/score.png)
 
 A 52-note Limonaire book. The carton is the strip the organ reads. The staff under it is the same holes, one staff per pipe stop, plus percussion. The red line is the moment being played.
