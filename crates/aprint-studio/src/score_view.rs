@@ -539,10 +539,26 @@ fn chord_layout(
 }
 
 fn stem_x_for(heads: &[HeadLayout], stem_up: bool, fallback: f32, half_w: f32) -> f32 {
-    if stem_up {
-        heads.iter().map(|head| head.x).fold(fallback, f32::max) + half_w
+    // `fallback` is a head centre, used only when the chord has no heads.
+    // A previous stem x already includes `half_w`, so folding it in would
+    // push a beamed stem a second half-width away from the note.
+    let edge = if heads.is_empty() {
+        fallback
+    } else if stem_up {
+        heads
+            .iter()
+            .map(|head| head.x)
+            .fold(f32::NEG_INFINITY, f32::max)
     } else {
-        heads.iter().map(|head| head.x).fold(fallback, f32::min) - half_w
+        heads
+            .iter()
+            .map(|head| head.x)
+            .fold(f32::INFINITY, f32::min)
+    };
+    if stem_up {
+        edge + half_w
+    } else {
+        edge - half_w
     }
 }
 
@@ -999,6 +1015,19 @@ mod tests {
         book
     }
 
+    fn beam_book() -> Book {
+        let mut book = book();
+        book.add_event(
+            TimeUs(0),
+            aprint_kernel::Event::Tempo {
+                crotchet: TimeUs(500_000),
+            },
+        );
+        book.add_hole(Hole::new(TrackIndex(1), TimeUs(250_000), TimeUs(180_000)))
+            .unwrap();
+        book
+    }
+
     #[test]
     fn visible_ids_keep_only_holes_in_the_time_span() {
         let book = book();
@@ -1006,6 +1035,84 @@ mod tests {
         assert_eq!(ids.len(), 1);
         let none = visible_score_ids(&book, TimeUs(800_000), TimeUs(900_000));
         assert!(none.is_empty());
+    }
+
+    fn flatten(shape: &egui::Shape, out: &mut Vec<egui::Shape>) {
+        match shape {
+            egui::Shape::Vec(shapes) => {
+                for shape in shapes {
+                    flatten(shape, out);
+                }
+            }
+            other => out.push(other.clone()),
+        }
+    }
+
+    #[test]
+    fn a_beamed_stem_meets_the_note_head() {
+        let book = beam_book();
+        let score = staff_score(&book);
+        assert!(score.chords.iter().all(|chord| chord.beam.is_some()));
+        let view = ViewTransform {
+            origin_x_mm: 0.0,
+            origin_y_mm: 0.0,
+            px_per_mm: 8.0,
+        };
+        let rect = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(500.0, 160.0));
+        let ctx = egui::Context::default();
+        crate::theme::install(&ctx);
+        let mut input = egui::RawInput::default();
+        input.screen_rect = Some(rect);
+        let mut output = ctx.run_ui(input, |ui| {
+            paint_score(
+                ui.painter(),
+                rect,
+                ScoreDraw {
+                    book: &book,
+                    score: &score,
+                    view,
+                    playhead_us: 0,
+                    selection: &HashSet::new(),
+                    color_by_stop: false,
+                },
+            );
+        });
+        let mut shapes = Vec::new();
+        for clipped in &output.shapes {
+            flatten(&clipped.shape, &mut shapes);
+        }
+        let mut heads = Vec::new();
+        let mut stems = Vec::new();
+        for shape in &shapes {
+            match shape {
+                egui::Shape::Text(text) => {
+                    let Some(glyph) = text.galley.rows.first().and_then(|row| row.glyphs.first())
+                    else {
+                        continue;
+                    };
+                    if glyph.chr == crate::score_symbols::HEAD_FULL {
+                        let left = text.pos.x + glyph.pos.x + glyph.uv_rect.offset.x;
+                        heads.push((left, left + glyph.uv_rect.size.x));
+                    }
+                }
+                egui::Shape::LineSegment { points, stroke }
+                    if (points[0].x - points[1].x).abs() < 0.1
+                        && (stroke.width - 1.4).abs() < 0.05 =>
+                {
+                    stems.push(points[0].x);
+                }
+                _ => {}
+            }
+        }
+        output.textures_delta.clear();
+        assert_eq!(heads.len(), 2);
+        assert_eq!(stems.len(), 2);
+        for stem_x in stems {
+            let meets = heads
+                .iter()
+                .any(|&(left, right)| stem_x >= left - 0.6 && stem_x <= right + 0.6);
+            assert!(meets, "beamed stem {stem_x} misses heads {heads:?}");
+        }
     }
 
     #[test]
