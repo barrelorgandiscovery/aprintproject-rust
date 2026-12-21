@@ -1,17 +1,17 @@
 //! Startup splash for APrint Studio, Pierre Louis edition.
 //!
-//! The picture puts Pierre Louis on the front of the card as the brand and
-//! version name, with APrint Studio as the product line. The footer names
-//! Patrice Freydiere as the original creator, and this generation: tested
-//! and built with AI. It covers the book window on the first frames of a
-//! launch, then leaves. A click or Escape closes it sooner.
+//! The picture puts APrint Studio in large type, with VERSION PIERRE LOUIS
+//! in smaller capitals under it. The footer names Patrice Freydiere as the
+//! original creator, and this generation: tested and built with AI. It
+//! covers the book window on the first frames of a launch, then leaves.
+//! A click or Escape closes it sooner.
 
 use std::time::Duration;
 
 use eframe::egui;
 use web_time::Instant;
 
-/// Pierre Louis splash: the edition name is the front title.
+/// Splash card: APrint Studio in large type, Version Pierre Louis under it.
 const JPEG: &[u8] = include_bytes!("../assets/splash.jpg");
 
 /// Same hold as the Java studio: three seconds, then the window is free.
