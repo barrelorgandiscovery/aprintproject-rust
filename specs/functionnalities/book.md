@@ -49,6 +49,8 @@ Undo, redo, and clear-selection are buttons on the editing bar. Delete and the c
 | F-62 | Create tool, left button. Drag along a track to add a hole. The new hole merges with holes it overlaps on that track. A drag shorter than two screen pixels is ignored. Shift snaps the dragged edge | First cut |
 | F-63 | Create tool, right button or Ctrl. The same drag cuts that span out of the holes already on the track | First cut |
 | F-64 | Select tool. Drag a rectangle and select the holes inside it. Shift adds to the selection. Ctrl removes from it. A click selects the holes on that track at that instant. A toolbar button clears the selection | First cut |
+| F-64a | Time-range select. Drag along the book and select every hole whose time overlaps that span, on every track. Shift adds. Ctrl removes. The pointer is a horizontal resize cursor while the tool is active | First cut |
+| F-64b | Track-range select. Drag across the tracks and select every hole on the tracks that meet that span, for the whole book. Shift adds. Ctrl removes. The pointer is a vertical resize cursor while the tool is active | First cut |
 | F-22 | Select all, copy, and paste | First cut |
 | F-67 | Delete or Backspace removes every selected hole, then clears the selection. Events stay. One undo step | First cut |
 | F-65 | Space tool. Drag along the book to shift every hole and every event whose start is at or after the press, on every track, by the drag amount | First cut |
@@ -100,7 +102,7 @@ The carton stays the manufacturing view. Under it, a score shows the same holes 
 | F-80 | Edit the arrangement brief of the open book: title, author, arranger, genre, designed instrument, and description | Later |
 | F-81 | Add octave doublings, pick notes, or ligature notes on the selection, each as one undo step | Later |
 
-**View.** View → Score shows or hides the strip. The strip starts shown. Its height is a saved preference. The staves follow [Staff score](../10-staff-score.md). Clicking a note selects that hole on the carton as well. Hovering or selecting one note explains its nuance: picked, held, ordinary, or octave doubling, with the hole length in millimetres. Scrolling time on the carton or on the score moves both. Play at time works on the score.
+**View.** View → Score shows or hides the strip. The strip starts shown. Fold on the score title bar collapses the strip to that bar; Unfold opens it again. The folded choice and the height are saved preferences. The staves follow [Staff score](../10-staff-score.md). Clicking a note selects that hole on the carton as well. Hovering or selecting one note explains its nuance: picked, held, ordinary, or octave doubling, with the hole length in millimetres. Scrolling time on the carton or on the score moves both. Play at time works on the score.
 
 **Brief.** After the book is created, the side panel **This book** shows the title, author, arranger, genre, designed instrument, and description, and lets the person change them. The description is the arrangement brief: the target organ, the jeux, the register plan, and the listening techniques. Markers stay the local cues on the timeline.
 

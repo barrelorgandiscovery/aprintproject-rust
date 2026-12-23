@@ -11,6 +11,8 @@
 //! A file that is missing is created on the first change. A file that is not
 //! a JSON object, or that cannot be read, is not written.
 
+#[cfg(not(target_arch = "wasm32"))]
+use std::path::Path;
 use std::sync::{Mutex, OnceLock};
 
 use serde_json::{Map, Value};
@@ -31,7 +33,18 @@ const KEY_TOOL_LABELS: &str = "tool_labels";
 const KEY_REFERENCE_EDGE: &str = "reference_edge";
 const KEY_TOOLBAR_EXPORTS: &str = "toolbar_exports";
 const KEY_SCORE_SHOWN: &str = "score_shown";
+const KEY_SCORE_FOLDED: &str = "score_folded";
 const KEY_SCORE_HEIGHT: &str = "score_height";
+#[cfg(not(target_arch = "wasm32"))]
+const KEY_RECENT_BOOKS: &str = "recent_books";
+#[cfg(not(target_arch = "wasm32"))]
+const KEY_RECENT_INSTRUMENT_FOLDERS: &str = "recent_instrument_folders";
+#[cfg(not(target_arch = "wasm32"))]
+const KEY_RECENT_INSTRUMENTS: &str = "recent_instruments";
+
+/// How many paths each recent list keeps. The newest is first.
+#[cfg(not(target_arch = "wasm32"))]
+const RECENT_LIMIT: usize = 10;
 
 #[cfg(target_arch = "wasm32")]
 const WEB_KEY: &str = "aprint-studio.preferences";
@@ -48,6 +61,8 @@ pub struct Preferences {
     pub toolbar_exports: bool,
     /// Draw the piano-roll score under the carton. Missing means shown.
     pub score_shown: bool,
+    /// Fold the score strip to its title bar. Missing means unfolded.
+    pub score_folded: bool,
     /// Height of the score strip, in points. Missing means [`crate::score_view::DEFAULT_HEIGHT`].
     pub score_height: f32,
 }
@@ -61,6 +76,7 @@ impl Default for Preferences {
             reference_edge: true,
             toolbar_exports: true,
             score_shown: true,
+            score_folded: false,
             score_height: crate::score_view::DEFAULT_HEIGHT,
         }
     }
@@ -75,6 +91,7 @@ impl Preferences {
             reference_edge: read_flag(doc, KEY_REFERENCE_EDGE),
             toolbar_exports: read_flag(doc, KEY_TOOLBAR_EXPORTS),
             score_shown: read_flag(doc, KEY_SCORE_SHOWN),
+            score_folded: read_flag_or(doc, KEY_SCORE_FOLDED, false),
             score_height: read_score_height(doc),
         }
     }
@@ -114,10 +131,45 @@ impl Edit<'_> {
         self.doc.insert(KEY_SCORE_SHOWN.into(), Value::Bool(show));
     }
 
+    pub fn set_score_folded(&mut self, folded: bool) {
+        self.doc
+            .insert(KEY_SCORE_FOLDED.into(), Value::Bool(folded));
+    }
+
     pub fn set_score_height(&mut self, height: f32) {
         let height = height.clamp(crate::score_view::MIN_HEIGHT, crate::score_view::MAX_HEIGHT);
         self.doc
             .insert(KEY_SCORE_HEIGHT.into(), Value::from(f64::from(height)));
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn remember_book(&mut self, path: &Path) {
+        remember_in(self.doc, KEY_RECENT_BOOKS, path);
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn remember_instrument_folder(&mut self, path: &Path) {
+        remember_in(self.doc, KEY_RECENT_INSTRUMENT_FOLDERS, path);
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn remember_instrument(&mut self, path: &Path) {
+        remember_in(self.doc, KEY_RECENT_INSTRUMENTS, path);
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn forget_book(&mut self, path: &str) {
+        forget_in(self.doc, KEY_RECENT_BOOKS, path);
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn forget_instrument_folder(&mut self, path: &str) {
+        forget_in(self.doc, KEY_RECENT_INSTRUMENT_FOLDERS, path);
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn forget_instrument(&mut self, path: &str) {
+        forget_in(self.doc, KEY_RECENT_INSTRUMENTS, path);
     }
 }
 
@@ -221,6 +273,60 @@ pub fn persist_language(language: Language) {
     update(|edit| edit.set_language(language));
 }
 
+/// Recent `.book` paths, newest first. Empty when the key is missing or unreadable.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn recent_books() -> Vec<String> {
+    read_recent(&lock().doc, KEY_RECENT_BOOKS)
+}
+
+/// Recent instrument-folder paths, newest first.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn recent_instrument_folders() -> Vec<String> {
+    read_recent(&lock().doc, KEY_RECENT_INSTRUMENT_FOLDERS)
+}
+
+/// Recent `.instrumentbundle` paths, newest first.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn recent_instruments() -> Vec<String> {
+    read_recent(&lock().doc, KEY_RECENT_INSTRUMENTS)
+}
+
+/// Puts `path` at the front of the recent books. A path that is not UTF-8 is skipped.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn remember_book(path: &Path) {
+    update(|edit| edit.remember_book(path));
+}
+
+/// Puts `path` at the front of the recent instrument folders.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn remember_instrument_folder(path: &Path) {
+    update(|edit| edit.remember_instrument_folder(path));
+}
+
+/// Puts `path` at the front of the recent instrument bundles.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn remember_instrument(path: &Path) {
+    update(|edit| edit.remember_instrument(path));
+}
+
+/// Drops `path` from the recent books. `path` is the stored string.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn forget_book(path: &str) {
+    update(|edit| edit.forget_book(path));
+}
+
+/// Drops `path` from the recent instrument folders.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn forget_instrument_folder(path: &str) {
+    update(|edit| edit.forget_instrument_folder(path));
+}
+
+/// Drops `path` from the recent instrument bundles.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn forget_instrument(path: &str) {
+    update(|edit| edit.forget_instrument(path));
+}
+
 fn read_language(doc: &Map<String, Value>) -> Language {
     match doc.get(KEY_LANGUAGE) {
         Some(Value::String(code)) => Language::from_code_str(code).unwrap_or(Language::English),
@@ -260,10 +366,84 @@ fn browser_language() -> Option<Language> {
 }
 
 fn read_flag(doc: &Map<String, Value>, key: &str) -> bool {
+    read_flag_or(doc, key, true)
+}
+
+fn read_flag_or(doc: &Map<String, Value>, key: &str, default: bool) -> bool {
     match doc.get(key) {
         Some(Value::Bool(value)) => *value,
-        _ => true,
+        _ => default,
     }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn read_recent(doc: &Map<String, Value>, key: &str) -> Vec<String> {
+    let Some(Value::Array(items)) = doc.get(key) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for item in items {
+        let Some(path) = item.as_str() else {
+            continue;
+        };
+        if path.is_empty() || out.iter().any(|seen| seen == path) {
+            continue;
+        }
+        out.push(path.to_string());
+        if out.len() == RECENT_LIMIT {
+            break;
+        }
+    }
+    out
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn stored_path(path: &Path) -> Option<String> {
+    let absolute = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        std::env::current_dir().ok()?.join(path)
+    };
+    let stored = std::fs::canonicalize(&absolute).unwrap_or(absolute);
+    stored
+        .to_str()
+        .filter(|text| !text.is_empty())
+        .map(str::to_owned)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn remember_in(doc: &mut Map<String, Value>, key: &str, path: &Path) {
+    let Some(stored) = stored_path(path) else {
+        return;
+    };
+    let mut list = read_recent(doc, key);
+    list.retain(|item| item != &stored);
+    list.insert(0, stored);
+    list.truncate(RECENT_LIMIT);
+    doc.insert(
+        key.into(),
+        Value::Array(list.into_iter().map(Value::String).collect()),
+    );
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn forget_in(doc: &mut Map<String, Value>, key: &str, path: &str) {
+    if path.is_empty() {
+        return;
+    }
+    let mut list = read_recent(doc, key);
+    let before = list.len();
+    list.retain(|item| item != path);
+    if let Some(stored) = stored_path(Path::new(path)) {
+        list.retain(|item| item != &stored);
+    }
+    if list.len() == before {
+        return;
+    }
+    doc.insert(
+        key.into(),
+        Value::Array(list.into_iter().map(Value::String).collect()),
+    );
 }
 
 fn read_score_height(doc: &Map<String, Value>) -> f32 {
@@ -426,6 +606,7 @@ mod tests {
         assert!(read_flag(&doc, KEY_REFERENCE_EDGE));
         assert!(read_flag(&doc, KEY_TOOLBAR_EXPORTS));
         assert!(read_flag(&doc, KEY_SCORE_SHOWN));
+        assert!(!read_flag_or(&doc, KEY_SCORE_FOLDED, false));
         assert_eq!(read_score_height(&doc), crate::score_view::DEFAULT_HEIGHT);
         assert!(!doc.contains_key(KEY_LANGUAGE));
         assert!(!doc.contains_key(KEY_COMMAND_LABELS));
@@ -433,44 +614,130 @@ mod tests {
         assert!(!doc.contains_key(KEY_REFERENCE_EDGE));
         assert!(!doc.contains_key(KEY_TOOLBAR_EXPORTS));
         assert!(!doc.contains_key(KEY_SCORE_SHOWN));
+        assert!(!doc.contains_key(KEY_SCORE_FOLDED));
         assert!(!doc.contains_key(KEY_SCORE_HEIGHT));
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            assert!(read_recent(&doc, KEY_RECENT_BOOKS).is_empty());
+            assert!(read_recent(&doc, KEY_RECENT_INSTRUMENT_FOLDERS).is_empty());
+            assert!(read_recent(&doc, KEY_RECENT_INSTRUMENTS).is_empty());
+            assert!(!doc.contains_key(KEY_RECENT_BOOKS));
+            assert!(!doc.contains_key(KEY_RECENT_INSTRUMENT_FOLDERS));
+            assert!(!doc.contains_key(KEY_RECENT_INSTRUMENTS));
+        }
         assert_eq!(doc.get("extra"), Some(&json!(1)));
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn recent_paths_start_empty_and_a_setter_keeps_the_rest() {
+        let absent = object(json!({"future": {"a": 1}}));
+        assert!(read_recent(&absent, KEY_RECENT_BOOKS).is_empty());
+        assert!(!absent.contains_key(KEY_RECENT_BOOKS));
+
+        let mut wrong = object(json!({
+            "recent_books": "tune.book",
+            "recent_instrument_folders": 1,
+            "recent_instruments": {"path": "a.instrumentbundle"},
+            "future": {"a": 1}
+        }));
+        assert!(read_recent(&wrong, KEY_RECENT_BOOKS).is_empty());
+        assert!(read_recent(&wrong, KEY_RECENT_INSTRUMENT_FOLDERS).is_empty());
+        assert!(read_recent(&wrong, KEY_RECENT_INSTRUMENTS).is_empty());
+        Edit { doc: &mut wrong }.remember_book(Path::new("/books/tune.book"));
+        assert_eq!(
+            wrong.get(KEY_RECENT_BOOKS),
+            Some(&json!(
+                [stored_path(Path::new("/books/tune.book")).unwrap()]
+            ))
+        );
+        assert_eq!(wrong.get("recent_instrument_folders"), Some(&json!(1)));
+        assert_eq!(wrong.get("future"), Some(&json!({"a": 1})));
+
+        let mut newer = object(json!({"schema": 4, "future": {"a": 1}}));
+        assert!(!migrate(&mut newer));
+        Edit { doc: &mut newer }.remember_instrument_folder(Path::new("/library"));
+        Edit { doc: &mut newer }.remember_instrument(Path::new("/library/organ.instrumentbundle"));
+        let saved: Value = serde_json::from_str(&encode(&newer)).expect("json");
+        assert_eq!(saved[KEY_SCHEMA], json!(4));
+        assert_eq!(saved["future"], json!({"a": 1}));
+        assert_eq!(
+            saved[KEY_RECENT_INSTRUMENT_FOLDERS],
+            json!([stored_path(Path::new("/library")).unwrap()])
+        );
+        assert_eq!(
+            saved[KEY_RECENT_INSTRUMENTS],
+            json!([stored_path(Path::new("/library/organ.instrumentbundle")).unwrap()])
+        );
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn remembering_a_path_moves_it_first_and_keeps_ten() {
+        let mut doc = object(json!({"future": true}));
+        for index in 0..12 {
+            Edit { doc: &mut doc }.remember_book(Path::new(&format!("/books/{index}.book")));
+        }
+        let books = read_recent(&doc, KEY_RECENT_BOOKS);
+        assert_eq!(books.len(), 10);
+        assert_eq!(books[0], stored_path(Path::new("/books/11.book")).unwrap());
+        assert_eq!(books[9], stored_path(Path::new("/books/2.book")).unwrap());
+
+        Edit { doc: &mut doc }.remember_book(Path::new("/books/5.book"));
+        let books = read_recent(&doc, KEY_RECENT_BOOKS);
+        assert_eq!(books[0], stored_path(Path::new("/books/5.book")).unwrap());
+        assert_eq!(books.len(), 10);
+        assert_eq!(doc.get("future"), Some(&json!(true)));
+
+        let gone = stored_path(Path::new("/books/5.book")).unwrap();
+        Edit { doc: &mut doc }.forget_book(&gone);
+        let books = read_recent(&doc, KEY_RECENT_BOOKS);
+        assert!(!books.iter().any(|path| path == &gone));
+        assert_eq!(books.len(), 9);
     }
 
     #[test]
     fn score_starts_shown_and_a_setter_keeps_the_rest() {
         let absent = object(json!({"future": {"a": 1}}));
         assert!(Preferences::from_doc(&absent).score_shown);
+        assert!(!Preferences::from_doc(&absent).score_folded);
         assert_eq!(
             Preferences::from_doc(&absent).score_height,
             crate::score_view::DEFAULT_HEIGHT
         );
         assert!(!absent.contains_key(KEY_SCORE_SHOWN));
+        assert!(!absent.contains_key(KEY_SCORE_FOLDED));
         assert!(!absent.contains_key(KEY_SCORE_HEIGHT));
 
         let mut wrong = object(json!({
             "score_shown": "yes",
+            "score_folded": "yes",
             "score_height": "tall",
             "future": {"a": 1}
         }));
         assert!(Preferences::from_doc(&wrong).score_shown);
+        assert!(!Preferences::from_doc(&wrong).score_folded);
         assert_eq!(
             Preferences::from_doc(&wrong).score_height,
             crate::score_view::DEFAULT_HEIGHT
         );
         Edit { doc: &mut wrong }.set_score_shown(false);
+        Edit { doc: &mut wrong }.set_score_folded(true);
         Edit { doc: &mut wrong }.set_score_height(140.0);
         assert_eq!(wrong.get(KEY_SCORE_SHOWN), Some(&json!(false)));
+        assert_eq!(wrong.get(KEY_SCORE_FOLDED), Some(&json!(true)));
         assert_eq!(wrong.get("future"), Some(&json!({"a": 1})));
 
         let mut newer = object(json!({"schema": 4, "future": {"a": 1}}));
         assert!(!migrate(&mut newer));
         Edit { doc: &mut newer }.set_score_shown(false);
+        Edit { doc: &mut newer }.set_score_folded(true);
         Edit { doc: &mut newer }.set_score_height(160.0);
         let saved: Value = serde_json::from_str(&encode(&newer)).expect("json");
         assert_eq!(saved[KEY_SCHEMA], json!(4));
         assert_eq!(saved["future"], json!({"a": 1}));
         assert_eq!(saved[KEY_SCORE_SHOWN], json!(false));
+        assert_eq!(saved[KEY_SCORE_FOLDED], json!(true));
     }
 
     #[test]
@@ -595,6 +862,26 @@ mod tests {
             serde_json::from_str(&std::fs::read_to_string(&_guard.path).unwrap()).unwrap();
         assert_eq!(saved[KEY_LANGUAGE], json!("en"));
         assert!(saved.get(KEY_TOOL_LABELS).is_none());
+
+        remember_book(Path::new("/books/tune.book"));
+        remember_instrument_folder(Path::new("/library"));
+        remember_instrument(Path::new("/library/organ.instrumentbundle"));
+        begin_session(None);
+        assert_eq!(
+            recent_books(),
+            vec![stored_path(Path::new("/books/tune.book")).unwrap()]
+        );
+        assert_eq!(
+            recent_instrument_folders(),
+            vec![stored_path(Path::new("/library")).unwrap()]
+        );
+        assert_eq!(
+            recent_instruments(),
+            vec![stored_path(Path::new("/library/organ.instrumentbundle")).unwrap()]
+        );
+        let saved: Value =
+            serde_json::from_str(&std::fs::read_to_string(&_guard.path).unwrap()).unwrap();
+        assert_eq!(saved[KEY_LANGUAGE], json!("en"));
     }
 
     #[cfg(not(target_arch = "wasm32"))]

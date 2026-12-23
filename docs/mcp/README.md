@@ -174,7 +174,7 @@ Hearing needs an instrument. The fixture book used for the pictures names no ins
 | `edit.undo` / `edit.redo` | Undo stack |
 | `edit.select_all` | Select every hole |
 | `view.fit` | Fit the paper height |
-| `view.tool` | `create`, `select`, `pan`, … |
+| `view.tool` | `create`, `select`, `select_time`, `select_tracks`, `pan`, … |
 | `play.start` / `play.stop` | Transport |
 | `window.scripts` / `window.model` | Open those windows |
 | `guide.highlight` | Banner naming a control |

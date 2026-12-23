@@ -5,7 +5,7 @@
 //! script (`Ajouter des Couleurs sur les notes`): one layer per pitch class,
 //! display only.
 
-use aprint_kernel::{Constraint, Hole, Scale, TimeUs, TrackDef, TrackIndex};
+use aprint_kernel::{Book, Constraint, Hole, HoleId, Mm, Scale, TimeUs, TrackDef, TrackIndex};
 
 /// Paper-space rectangle in millimetres. `y` grows downward, matching the screen.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -162,6 +162,52 @@ pub fn holes_at_time(book: &aprint_kernel::Book, at: TimeUs) -> Vec<aprint_kerne
                 ids.push(id);
             }
         }
+    }
+    ids
+}
+
+/// Holes whose time overlaps the millimetre span, on every track.
+///
+/// A reversed drag is the same span. Endpoint contact counts, matching
+/// [`Book::holes_intersecting`].
+pub fn holes_in_time_span(book: &Book, x0_mm: f64, x1_mm: f64) -> Vec<HoleId> {
+    let scale = book.scale();
+    let left = x0_mm.min(x1_mm);
+    let right = x0_mm.max(x1_mm);
+    let t0 = scale.mm_to_time(Mm(left));
+    let t1 = scale.mm_to_time(Mm(right));
+    let start = TimeUs(t0.0.min(t1.0));
+    let end = TimeUs(t0.0.max(t1.0));
+    let length = TimeUs(end.0.saturating_sub(start.0));
+    let mut ids = Vec::new();
+    for index in 0..scale.tracks().len() {
+        let Ok(index) = u16::try_from(index) else {
+            continue;
+        };
+        ids.extend(book.holes_intersecting(TrackIndex(index), start, length));
+    }
+    ids
+}
+
+/// Every hole on the tracks whose band meets the millimetre span.
+///
+/// Time is ignored: a drag across two tracks selects those tracks for the
+/// whole book. A reversed drag is the same span.
+pub fn holes_on_track_span(book: &Book, y0_mm: f64, y1_mm: f64) -> Vec<HoleId> {
+    let scale = book.scale();
+    let mut ids = Vec::new();
+    for index in 0..scale.tracks().len() {
+        if !track_overlaps_view(scale, index, y0_mm, y1_mm) {
+            continue;
+        }
+        let Ok(index) = u16::try_from(index) else {
+            continue;
+        };
+        ids.extend(
+            book.holes_on_track(TrackIndex(index))
+                .into_iter()
+                .map(|(id, _)| id),
+        );
     }
     ids
 }
@@ -576,6 +622,61 @@ mod tests {
             ])
             .build()
             .expect("scale")
+    }
+
+    #[test]
+    fn a_time_span_selects_overlapping_holes_on_every_track() {
+        let mut book = Book::new(sample_scale(), "time");
+        let first = book
+            .add_hole(Hole::new(TrackIndex(0), TimeUs(0), TimeUs(1_000_000)))
+            .expect("hole");
+        let second = book
+            .add_hole(Hole::new(
+                TrackIndex(1),
+                TimeUs(2_000_000),
+                TimeUs(1_000_000),
+            ))
+            .expect("hole");
+        let later = book
+            .add_hole(Hole::new(
+                TrackIndex(0),
+                TimeUs(5_000_000),
+                TimeUs(1_000_000),
+            ))
+            .expect("hole");
+        // 10 mm/s: 5 mm is 0.5 s, 25 mm is 2.5 s.
+        let picked = holes_in_time_span(&book, 5.0, 25.0);
+        assert_eq!(picked, vec![first, second]);
+        assert!(!picked.contains(&later));
+        assert_eq!(holes_in_time_span(&book, 25.0, 5.0), vec![first, second]);
+    }
+
+    #[test]
+    fn a_track_span_selects_every_hole_on_those_tracks() {
+        let mut book = Book::new(sample_scale(), "tracks");
+        let on_first = book
+            .add_hole(Hole::new(TrackIndex(0), TimeUs(0), TimeUs(1_000_000)))
+            .expect("hole");
+        let on_second = book
+            .add_hole(Hole::new(
+                TrackIndex(1),
+                TimeUs(2_000_000),
+                TimeUs(1_000_000),
+            ))
+            .expect("hole");
+        let also_second = book
+            .add_hole(Hole::new(
+                TrackIndex(1),
+                TimeUs(5_000_000),
+                TimeUs(1_000_000),
+            ))
+            .expect("hole");
+        let axis = book.scale().track_axis(TrackIndex(1)).0;
+        let picked = holes_on_track_span(&book, axis - 0.5, axis + 0.5);
+        assert_eq!(picked, vec![on_second, also_second]);
+        assert!(!picked.contains(&on_first));
+        let both = holes_on_track_span(&book, 9.0, 15.0);
+        assert_eq!(both, vec![on_first, on_second, also_second]);
     }
 
     #[test]

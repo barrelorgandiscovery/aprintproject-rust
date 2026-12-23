@@ -36,9 +36,9 @@ use crate::instrument_editor::InstrumentEditor;
 use crate::view::{
     edit_changes_holes, fit_height_px_per_mm, follow_origin_x_mm, format_minutes_seconds,
     fresh_hole_ids, hit_hole, hole_rect_mm, hole_screen_rect, hole_stroke_visible, holes_at_time,
-    nudge_punch_mm, paste_delta_us, pitch_class_name, pitch_rgb, punch_ghost, reference_mark,
-    ruler_step_us, shifted_paste, track_at, track_overlaps_view, track_span, zoom_about, zoom_box,
-    TrackSpan, ViewTransform, FIT_MARGIN_MM,
+    holes_in_time_span, holes_on_track_span, nudge_punch_mm, paste_delta_us, pitch_class_name,
+    pitch_rgb, punch_ghost, reference_mark, ruler_step_us, shifted_paste, track_at,
+    track_overlaps_view, track_span, zoom_about, zoom_box, TrackSpan, ViewTransform, FIT_MARGIN_MM,
 };
 
 const RULER_H: f32 = 24.0;
@@ -124,6 +124,8 @@ enum Tool {
     Create,
     Punch,
     Select,
+    SelectTime,
+    SelectTracks,
     Space,
     ScaleTimes,
     ZoomBox,
@@ -147,6 +149,7 @@ enum Gesture {
         y1: f64,
         secondary: bool,
         shift: bool,
+        ctrl: bool,
     },
 }
 
@@ -361,10 +364,10 @@ struct StudioApp {
     show_reference_edge: bool,
     /// Draw the piano-roll score under the carton. Saved in preferences.
     show_score: bool,
+    /// Fold the score strip to its title bar. Saved in preferences.
+    score_folded: bool,
     /// Height of the score strip, in points. Saved in preferences.
     score_height: f32,
-    /// Last carton width, used when a score command needs the visible span.
-    view_width_px: f32,
     /// Carton paint waiting to be joined with the score paint for the HUD.
     pending_paint: Option<(PaintLoad, Instant, egui::Rect)>,
     brief_index: Option<usize>,
@@ -509,8 +512,8 @@ impl StudioApp {
             color_by_stop: true,
             show_reference_edge: crate::preferences::current().reference_edge,
             show_score: crate::preferences::current().score_shown,
+            score_folded: crate::preferences::current().score_folded,
             score_height: crate::preferences::current().score_height,
-            view_width_px: 800.0,
             pending_paint: None,
             brief_index: None,
             brief_title: String::new(),
@@ -741,6 +744,16 @@ impl StudioApp {
                         {
                             self.pending = Some(Pending::OpenBook);
                         }
+                        #[cfg(not(target_arch = "wasm32"))]
+                        if let Some(path) = editor_ui::recent_menu(
+                            ui,
+                            icons::BOOK,
+                            text.file_open_recent_book,
+                            text.recent_empty_books,
+                            &crate::preferences::recent_books(),
+                        ) {
+                            self.open_recent_book(ui.ctx(), path);
+                        }
                         if self
                             .file_chooser_command(
                                 ui,
@@ -807,6 +820,16 @@ impl StudioApp {
                             .clicked()
                         {
                             self.pending = Some(Pending::OpenFolder);
+                        }
+                        #[cfg(not(target_arch = "wasm32"))]
+                        if let Some(path) = editor_ui::recent_menu(
+                            ui,
+                            icons::FOLDER,
+                            text.file_open_recent_folder,
+                            text.recent_empty_folders,
+                            &crate::preferences::recent_instrument_folders(),
+                        ) {
+                            self.open_recent_folder(path);
                         }
                         #[cfg(not(target_arch = "wasm32"))]
                         if editor_ui::command_button(ui, icons::RESTORE, text.file_restore_scales)
@@ -917,48 +940,27 @@ impl StudioApp {
                             self.transpose_open = true;
                         }
                         ui.separator();
-                        let can_arrange = self.host.active_book().is_some();
-                        if editor_ui::menu_command(
-                            ui,
-                            can_arrange,
-                            icons::OCTAVE_UP,
-                            text.score_octave_up,
-                            None,
-                        )
-                        .clicked()
+                        if self
+                            .arrange_menu_command(ui, icons::OCTAVE_UP, text.score_octave_up)
+                            .clicked()
                         {
                             self.octave(12);
                         }
-                        if editor_ui::menu_command(
-                            ui,
-                            can_arrange,
-                            icons::OCTAVE_DOWN,
-                            text.score_octave_down,
-                            None,
-                        )
-                        .clicked()
+                        if self
+                            .arrange_menu_command(ui, icons::OCTAVE_DOWN, text.score_octave_down)
+                            .clicked()
                         {
                             self.octave(-12);
                         }
-                        if editor_ui::menu_command(
-                            ui,
-                            can_arrange,
-                            icons::PICK,
-                            text.score_pick,
-                            None,
-                        )
-                        .clicked()
+                        if self
+                            .arrange_menu_command(ui, icons::PICK, text.score_pick)
+                            .clicked()
                         {
                             self.pick_selection();
                         }
-                        if editor_ui::menu_command(
-                            ui,
-                            can_arrange,
-                            icons::LIGATURE,
-                            text.score_ligature,
-                            None,
-                        )
-                        .clicked()
+                        if self
+                            .arrange_menu_command(ui, icons::LIGATURE, text.score_ligature)
+                            .clicked()
                         {
                             self.ligature_selection();
                         }
@@ -1228,6 +1230,8 @@ impl StudioApp {
                 for (tool, icon, label) in [
                     (Tool::Pan, icons::PAN, text.pan),
                     (Tool::Select, icons::SELECT, text.select),
+                    (Tool::SelectTime, icons::SELECT_TIME, text.select_time),
+                    (Tool::SelectTracks, icons::SELECT_TRACKS, text.select_tracks),
                 ] {
                     if finish_tool(
                         editor_ui::tool_button(
@@ -1773,6 +1777,36 @@ impl StudioApp {
         crate::files::begin_read_book(ctx, self.files.sender(), path);
     }
 
+    /// Opens a book from the recent list. A path that is gone leaves the list.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn open_recent_book(&mut self, ctx: &egui::Context, path: String) {
+        let file = PathBuf::from(&path);
+        if !file.is_file() {
+            crate::preferences::forget_book(&path);
+            self.status = crate::i18n::fill(
+                crate::i18n::t().could_not_open,
+                &[("name", &path), ("err", crate::i18n::t().recent_missing)],
+            );
+            return;
+        }
+        self.queue_book(ctx, file);
+    }
+
+    /// Opens an instrument folder from the recent list. A path that is gone leaves the list.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn open_recent_folder(&mut self, path: String) {
+        let folder = PathBuf::from(&path);
+        if !folder.is_dir() {
+            crate::preferences::forget_instrument_folder(&path);
+            self.status = crate::i18n::fill(
+                crate::i18n::t().could_not_open_folder,
+                &[("err", crate::i18n::t().recent_missing)],
+            );
+            return;
+        }
+        self.open_library(&folder);
+    }
+
     fn open_book_bytes(&mut self, name: &str, bytes: &[u8], path: Option<PathBuf>) {
         let text = match std::str::from_utf8(bytes) {
             Ok(text) => text,
@@ -1794,6 +1828,10 @@ impl StudioApp {
     }
 
     fn adopt_opened_book(&mut self, name: &str, book: aprint_kernel::Book, path: Option<PathBuf>) {
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(path) = path.as_ref() {
+            crate::preferences::remember_book(path);
+        }
         self.halt_audio();
         self.adopt_book_scale(&book);
         self.open_document(book, path);
@@ -1894,6 +1932,7 @@ impl StudioApp {
         match std::fs::write(&path, xml) {
             Ok(()) => {
                 let shown = path.display().to_string();
+                crate::preferences::remember_book(&path);
                 self.host.set_active_path(Some(path));
                 self.host.mark_saved();
                 self.status = if as_2010 {
@@ -1942,6 +1981,8 @@ impl StudioApp {
     fn open_library(&mut self, path: &Path) {
         match Library::open(path) {
             Ok(library) => {
+                #[cfg(not(target_arch = "wasm32"))]
+                crate::preferences::remember_instrument_folder(path);
                 self.library = Some(library);
                 self.reload_library();
                 self.announce_book_instrument(crate::i18n::fill(
@@ -2258,17 +2299,45 @@ impl StudioApp {
     }
 
     fn arrange_ids(&self) -> Vec<HoleId> {
-        if !self.selection.is_empty() {
-            return self.selection.iter().copied().collect();
+        self.selection.iter().copied().collect()
+    }
+
+    fn arrange_ready(&mut self) -> bool {
+        if self.host.active_book().is_none() {
+            self.status = crate::i18n::t().score_need_book.into();
+            return false;
         }
-        let Some(book) = self.host.active_book() else {
-            return Vec::new();
-        };
-        let (t0, t1) = crate::score_view::visible_time(book.scale(), self.view, self.view_width_px);
-        crate::score_view::visible_score_ids(book, t0, t1)
+        if self.selection.is_empty() {
+            self.status = crate::i18n::t().nothing_selected.into();
+            return false;
+        }
+        true
+    }
+
+    fn arrange_blocked_reason(&self) -> Option<&'static str> {
+        if self.host.active_book().is_none() {
+            Some(crate::i18n::t().open_book_first)
+        } else if self.selection.is_empty() {
+            Some(crate::i18n::t().nothing_selected)
+        } else {
+            None
+        }
+    }
+
+    fn arrange_menu_command(&self, ui: &mut egui::Ui, icon: char, label: &str) -> egui::Response {
+        let enabled = self.arrange_blocked_reason().is_none();
+        let response = editor_ui::menu_command(ui, enabled, icon, label, None);
+        if let Some(reason) = self.arrange_blocked_reason() {
+            response.on_disabled_hover_text(reason)
+        } else {
+            response
+        }
     }
 
     fn octave(&mut self, semitones: i32) {
+        if !self.arrange_ready() {
+            return;
+        }
         let ids = self.arrange_ids();
         let staged = {
             let Some(book) = self.host.active_book_mut() else {
@@ -2312,6 +2381,9 @@ impl StudioApp {
     }
 
     fn pick_selection(&mut self) {
+        if !self.arrange_ready() {
+            return;
+        }
         let ids = self.arrange_ids();
         let staged = {
             let Some(book) = self.host.active_book_mut() else {
@@ -2350,6 +2422,9 @@ impl StudioApp {
     }
 
     fn ligature_selection(&mut self) {
+        if !self.arrange_ready() {
+            return;
+        }
         let ids = self.arrange_ids();
         let staged = {
             let Some(book) = self.host.active_book_mut() else {
@@ -2383,14 +2458,34 @@ impl StudioApp {
         editor_ui::toolbar(ui, "score", |bar| {
             bar.group(|ui| {
                 ui.label(text.view_score);
-                editor_ui::hint_line(ui, text.score_hint);
-                if let Some(line) = self.selected_note_explain() {
-                    ui.label(line);
+                if self.score_folded {
+                    if editor_ui::command_button(ui, icons::UNFOLD, text.score_unfold)
+                        .on_hover_text(text.score_unfold_hover)
+                        .clicked()
+                    {
+                        self.set_score_folded(false);
+                    }
                 } else {
-                    editor_ui::hint_line(ui, text.score_select_note);
+                    if editor_ui::command_button(ui, icons::FOLD, text.score_fold)
+                        .on_hover_text(text.score_fold_hover)
+                        .clicked()
+                    {
+                        self.set_score_folded(true);
+                    }
+                    editor_ui::hint_line(ui, text.score_hint);
+                    if let Some(line) = self.selected_note_explain() {
+                        ui.label(line);
+                    } else {
+                        editor_ui::hint_line(ui, text.score_select_note);
+                    }
                 }
             });
         });
+    }
+
+    fn set_score_folded(&mut self, folded: bool) {
+        self.score_folded = folded;
+        crate::preferences::update(|edit| edit.set_score_folded(folded));
     }
 
     fn cached_staff(&mut self) -> Option<&aprint_kernel::StaffScore> {
@@ -3862,6 +3957,15 @@ impl StudioApp {
             self.canvas(ui);
             return;
         }
+        if self.score_folded {
+            let toolbar_h = ui.spacing().interact_size.y + f32::from(crate::theme::SPACE_SM);
+            let carton_h = (ui.available_height() - toolbar_h).max(crate::score_view::MIN_CARTON);
+            ui.allocate_ui(egui::vec2(ui.available_width(), carton_h), |ui| {
+                self.canvas(ui);
+            });
+            self.score_toolbar(ui);
+            return;
+        }
         let total = ui.available_height();
         let toolbar_h = ui.spacing().interact_size.y + f32::from(crate::theme::SPACE_SM);
         let splitter = 6.0;
@@ -3921,7 +4025,6 @@ impl StudioApp {
         }
         let book_origin = rect.min + egui::vec2(0.0, RULER_H);
         let book_size = egui::vec2(rect.width(), (rect.height() - RULER_H).max(1.0));
-        self.view_width_px = book_size.x;
         match self.pending_view {
             PendingView::None => {}
             PendingView::FitHeight => {
@@ -3949,7 +4052,7 @@ impl StudioApp {
         load.shapes =
             load.shapes
                 .saturating_add(self.draw_playhead(&painter, book_origin, book_size));
-        if self.show_score {
+        if self.show_score && !self.score_folded {
             self.pending_paint = Some((load, started, rect));
         } else {
             self.finish_display(load.holes_in_book, load.holes_drawn, load.shapes, started);
@@ -4045,6 +4148,13 @@ impl StudioApp {
     ) {
         let view_w = f64::from(book_size.x);
         let view_h = f64::from(book_size.y);
+        if (response.hovered() || response.dragged())
+            && !ui.input(|input| input.pointer.button_down(egui::PointerButton::Middle))
+        {
+            if let Some(cursor) = tool_cursor(self.tool) {
+                ui.ctx().set_cursor_icon(cursor);
+            }
+        }
         if response.hovered() {
             let scroll = wheel_points(ui);
             if scroll.abs() > 0.0 {
@@ -4067,12 +4177,14 @@ impl StudioApp {
         }
         if response.drag_started() {
             let shift = ui.input(|input| input.modifiers.shift);
+            let ctrl = ui.input(|input| input.modifiers.ctrl);
             let secondary =
                 ui.input(|input| input.pointer.button_down(egui::PointerButton::Secondary));
             self.begin_drag(
                 response.interact_pointer_pos(),
                 book_origin,
                 shift,
+                ctrl,
                 secondary,
             );
         }
@@ -4107,6 +4219,21 @@ impl StudioApp {
                     *stored = shift;
                 }
             }
+            if matches!(
+                self.tool,
+                Tool::Select | Tool::SelectTime | Tool::SelectTracks
+            ) {
+                let (shift, ctrl) = ui.input(|input| (input.modifiers.shift, input.modifiers.ctrl));
+                if let Gesture::Rubber {
+                    shift: stored_shift,
+                    ctrl: stored_ctrl,
+                    ..
+                } = &mut self.gesture
+                {
+                    *stored_shift = shift;
+                    *stored_ctrl = ctrl;
+                }
+            }
             self.commit_rubber(view_w, view_h);
         } else if response.drag_stopped() && matches!(self.gesture, Gesture::Audition) {
             self.end_audition();
@@ -4127,6 +4254,7 @@ impl StudioApp {
             self.punch_hover = None;
             if response.clicked() {
                 let shift = ui.input(|input| input.modifiers.shift);
+                let ctrl = ui.input(|input| input.modifiers.ctrl);
                 if self.tool == Tool::ZoomBox {
                     self.zoom_at_pointer(
                         response.interact_pointer_pos(),
@@ -4136,7 +4264,7 @@ impl StudioApp {
                         view_h,
                     );
                 } else {
-                    self.handle_click(response.interact_pointer_pos(), book_origin, shift);
+                    self.handle_click(response.interact_pointer_pos(), book_origin, shift, ctrl);
                 }
             }
         }
@@ -4150,6 +4278,7 @@ impl StudioApp {
         pos: Option<egui::Pos2>,
         origin: egui::Pos2,
         shift: bool,
+        ctrl: bool,
         secondary: bool,
     ) {
         if self.tool == Tool::Punch {
@@ -4162,7 +4291,13 @@ impl StudioApp {
         };
         if matches!(
             self.tool,
-            Tool::Create | Tool::Select | Tool::Space | Tool::ScaleTimes | Tool::ZoomBox
+            Tool::Create
+                | Tool::Select
+                | Tool::SelectTime
+                | Tool::SelectTracks
+                | Tool::Space
+                | Tool::ScaleTimes
+                | Tool::ZoomBox
         ) {
             self.gesture = Gesture::Rubber {
                 x0: x_mm,
@@ -4171,17 +4306,27 @@ impl StudioApp {
                 y1: y_mm,
                 secondary,
                 shift,
+                ctrl,
             };
             return;
         }
         self.gesture = Gesture::Pan;
     }
 
-    fn handle_click(&mut self, pos: Option<egui::Pos2>, origin: egui::Pos2, shift: bool) {
+    fn handle_click(
+        &mut self,
+        pos: Option<egui::Pos2>,
+        origin: egui::Pos2,
+        shift: bool,
+        ctrl: bool,
+    ) {
         let Some((x_mm, y_mm)) = self.book_mm(pos, origin) else {
             return;
         };
         match self.hit(x_mm, y_mm) {
+            Some(id) if ctrl => {
+                self.selection.remove(&id);
+            }
             Some(id) if shift => {
                 if !self.selection.insert(id) {
                     self.selection.remove(&id);
@@ -4191,7 +4336,7 @@ impl StudioApp {
                 self.selection.clear();
                 self.selection.insert(id);
             }
-            None if !shift => self.selection.clear(),
+            None if !shift && !ctrl => self.selection.clear(),
             None => {}
         }
     }
@@ -4222,13 +4367,16 @@ impl StudioApp {
             y1,
             secondary,
             shift,
+            ctrl,
         } = std::mem::replace(&mut self.gesture, Gesture::None)
         else {
             return;
         };
         match self.tool {
             Tool::Create => self.commit_create(x0, y0, x1, secondary),
-            Tool::Select => self.commit_select(x0, y0, x1, y1, shift),
+            Tool::Select => self.commit_select(x0, y0, x1, y1, shift, ctrl),
+            Tool::SelectTime => self.commit_select_time(x0, x1, shift, ctrl),
+            Tool::SelectTracks => self.commit_select_tracks(y0, y1, shift, ctrl),
             Tool::Space => self.commit_space(x0, x1),
             Tool::ScaleTimes => self.commit_scale(x0, x1),
             Tool::ZoomBox => self.apply_zoom_box((x0, y0, x1, y1), shift, (view_w_px, view_h_px)),
@@ -4501,7 +4649,7 @@ impl StudioApp {
         ))
     }
 
-    fn commit_select(&mut self, x0: f64, y0: f64, x1: f64, y1: f64, shift: bool) {
+    fn commit_select(&mut self, x0: f64, y0: f64, x1: f64, y1: f64, shift: bool, ctrl: bool) {
         let Some(book) = self.host.active_book() else {
             return;
         };
@@ -4523,11 +4671,40 @@ impl StudioApp {
             }
         }
         let _ = book;
-        if !shift {
-            self.selection.clear();
+        self.apply_picked(picked, shift, ctrl);
+    }
+
+    fn commit_select_time(&mut self, x0: f64, x1: f64, shift: bool, ctrl: bool) {
+        let Some(book) = self.host.active_book() else {
+            return;
+        };
+        let picked = holes_in_time_span(book, x0, x1);
+        self.apply_picked(picked, shift, ctrl);
+    }
+
+    fn commit_select_tracks(&mut self, y0: f64, y1: f64, shift: bool, ctrl: bool) {
+        let Some(book) = self.host.active_book() else {
+            return;
+        };
+        let picked = holes_on_track_span(book, y0, y1);
+        self.apply_picked(picked, shift, ctrl);
+    }
+
+    fn apply_picked(&mut self, picked: Vec<HoleId>, shift: bool, ctrl: bool) {
+        if ctrl {
+            for id in picked {
+                self.selection.remove(&id);
+            }
+        } else {
+            if !shift {
+                self.selection.clear();
+            }
+            self.selection.extend(picked);
         }
-        self.selection.extend(picked);
-        self.status = format!("Selected {} holes.", self.selection.len());
+        self.status = crate::i18n::fill(
+            crate::i18n::t().selected_holes_sentence,
+            &[("n", &self.selection.len().to_string())],
+        );
     }
 
     fn commit_space(&mut self, x0: f64, x1: f64) {
@@ -4769,14 +4946,12 @@ impl StudioApp {
                     ppp,
                 ));
             } else {
-                let rect = screen_rect(
-                    &self.view,
-                    origin,
-                    x0.min(x1),
-                    y0.min(y1),
-                    (x1 - x0).abs(),
-                    (y1 - y0).abs(),
-                );
+                let (rx, ry, rw, rh) = match self.tool {
+                    Tool::SelectTime => (x0.min(x1), 0.0, (x1 - x0).abs(), width_mm),
+                    Tool::SelectTracks => (0.0, y0.min(y1), length_mm, (y1 - y0).abs()),
+                    _ => (x0.min(x1), y0.min(y1), (x1 - x0).abs(), (y1 - y0).abs()),
+                };
+                let rect = screen_rect(&self.view, origin, rx, ry, rw, rh);
                 painter.rect_stroke(
                     rect,
                     0.0,
@@ -5693,10 +5868,27 @@ fn tool_hint(tool: Tool) -> &'static str {
         Tool::Create => text.tool_create,
         Tool::Punch => text.tool_punch,
         Tool::Select => text.tool_select,
+        Tool::SelectTime => text.tool_select_time,
+        Tool::SelectTracks => text.tool_select_tracks,
         Tool::Space => text.tool_space,
         Tool::ScaleTimes => text.tool_scale,
         Tool::ZoomBox => text.tool_zoom,
         Tool::PlayAtTime => text.tool_play_at_time,
+    }
+}
+
+fn tool_cursor(tool: Tool) -> Option<egui::CursorIcon> {
+    match tool {
+        Tool::SelectTime => Some(egui::CursorIcon::ResizeHorizontal),
+        Tool::SelectTracks => Some(egui::CursorIcon::ResizeVertical),
+        Tool::Pan
+        | Tool::Create
+        | Tool::Punch
+        | Tool::Select
+        | Tool::Space
+        | Tool::ScaleTimes
+        | Tool::ZoomBox
+        | Tool::PlayAtTime => None,
     }
 }
 
@@ -5875,7 +6067,7 @@ mod tests {
     use super::StudioApp;
     use crate::files::ensure_book_extension;
     use aprint_host::Host;
-    use aprint_kernel::{Book, Mm, ScaleBuilder, TrackDef};
+    use aprint_kernel::{Book, Hole, Mm, ScaleBuilder, TimeUs, TrackDef, TrackIndex};
     use std::path::PathBuf;
 
     fn book_xml(instrument: &str) -> String {
@@ -6215,5 +6407,65 @@ mod tests {
 
     fn channel_luma(color: eframe::egui::Color32) -> u16 {
         u16::from(color.r()) * 3 + u16::from(color.g()) * 6 + u16::from(color.b())
+    }
+
+    fn arrange_book_xml() -> String {
+        let scale = ScaleBuilder::new("arrange")
+            .width(Mm(40.0))
+            .first_track_axis(Mm(10.0))
+            .track_width(Mm(2.0))
+            .intertrack(Mm(4.0))
+            .speed_mm_s(10.0)
+            .tracks(vec![
+                TrackDef::Note {
+                    midi: 60,
+                    pipe_stop_group: Some("CHANT".into()),
+                },
+                TrackDef::Note {
+                    midi: 72,
+                    pipe_stop_group: Some("CHANT".into()),
+                },
+            ])
+            .build()
+            .expect("scale");
+        let mut book = Book::new(scale, "tune");
+        book.add_hole(Hole::new(TrackIndex(0), TimeUs(0), TimeUs(2_000_000)))
+            .expect("low");
+        book.add_hole(Hole::new(
+            TrackIndex(0),
+            TimeUs(2_020_000),
+            TimeUs(1_000_000),
+        ))
+        .expect("later");
+        aprint_formats::write_book(&book).expect("xml")
+    }
+
+    #[test]
+    fn arrange_commands_use_only_the_selection() {
+        let mut app = StudioApp::new(Host::new(), None, None, None);
+        app.open_book_bytes("arrange.book", arrange_book_xml().as_bytes(), None);
+        let before = app.host.active_book().expect("book").hole_count();
+        assert_eq!(before, 2);
+        assert!(app.selection.is_empty());
+
+        app.octave(12);
+        assert_eq!(app.host.active_book().expect("book").hole_count(), before);
+        assert_eq!(app.status, crate::i18n::t().nothing_selected);
+
+        app.pick_selection();
+        assert_eq!(app.host.active_book().expect("book").hole_count(), before);
+        assert_eq!(app.status, crate::i18n::t().nothing_selected);
+
+        app.ligature_selection();
+        assert_eq!(app.host.active_book().expect("book").hole_count(), before);
+        assert_eq!(app.status, crate::i18n::t().nothing_selected);
+
+        let low = app.host.active_book().expect("book").holes()[0].0;
+        app.selection.insert(low);
+        app.octave(12);
+        assert_eq!(
+            app.host.active_book().expect("book").hole_count(),
+            before + 1
+        );
     }
 }

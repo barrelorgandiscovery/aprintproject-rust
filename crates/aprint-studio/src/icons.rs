@@ -42,6 +42,10 @@ pub const REDO: char = '\u{E08C}';
 pub const SELECT_ALL: char = '\u{E746}';
 /// The select tool.
 pub const SELECT: char = '\u{E1DC}';
+/// Select every hole in a time range. Columns, because time runs across the book.
+pub const SELECT_TIME: char = '\u{E546}';
+/// Select every hole on a range of tracks. A horizontal split of the strip.
+pub const SELECT_TRACKS: char = '\u{E870}';
 /// Drop the selection. The holes stay.
 pub const CLEAR_SELECTION: char = '\u{E69E}';
 /// Remove the selected holes.
@@ -103,6 +107,10 @@ pub const PIPE_STOPS: char = '\u{E2A0}';
 pub const TRACKS: char = '\u{E5A2}';
 /// Piano-roll score under the carton.
 pub const SCORE: char = '\u{E33C}';
+/// Fold the score strip to its title bar.
+pub const FOLD: char = '\u{E136}';
+/// Unfold the score strip.
+pub const UNFOLD: char = '\u{E13C}';
 /// Double a note one octave higher.
 pub const OCTAVE_UP: char = '\u{E08E}';
 /// Double a note one octave lower.
@@ -128,6 +136,8 @@ pub const ROLES: &[(&str, char)] = &[
     ("redo", REDO),
     ("select all", SELECT_ALL),
     ("select", SELECT),
+    ("select time", SELECT_TIME),
+    ("select tracks", SELECT_TRACKS),
     ("clear selection", CLEAR_SELECTION),
     ("delete", DELETE),
     ("copy", COPY),
@@ -164,6 +174,8 @@ pub const ROLES: &[(&str, char)] = &[
     ("pipe stops", PIPE_STOPS),
     ("tracks", TRACKS),
     ("score", SCORE),
+    ("fold score", FOLD),
+    ("unfold score", UNFOLD),
     ("octave up", OCTAVE_UP),
     ("octave down", OCTAVE_DOWN),
     ("pick notes", PICK),

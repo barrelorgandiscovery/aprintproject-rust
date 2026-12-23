@@ -79,7 +79,7 @@ Play at time uses the time under the pointer, converted with the same tempo map 
 
 ## Arranging commands
 
-Octave up, octave down, pick notes, and ligature stay hole edits, one undo step each. They sit in the Edit menu. After the edit, the staff model is rebuilt and drawn again. The commands do not edit a notation file.
+Octave up, octave down, pick notes, and ligature stay hole edits, one undo step each. They sit in the Edit menu. They apply to the selected holes. After the edit, the staff model is rebuilt and drawn again. The commands do not edit a notation file.
 
 The arrangement brief stays on **This book**. Markers stay the local cues.
 

@@ -75,6 +75,63 @@ pub fn command_button(ui: &mut egui::Ui, icon: char, label: &str) -> egui::Respo
     enabled_command(ui, true, icon, label)
 }
 
+/// A File submenu of recent paths. Returns the stored path the person chose.
+///
+/// The parent stays on screen when the list is empty, and the empty line says so.
+/// Each row shows the file name. The hover text is the full path.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn recent_menu(
+    ui: &mut egui::Ui,
+    icon: char,
+    label: &str,
+    empty: &str,
+    paths: &[String],
+) -> Option<String> {
+    let mut chosen = None;
+    let title = crate::icons::labeled(ui, icon, label);
+    ui.menu_button(title, |ui| {
+        if paths.is_empty() {
+            ui.add_enabled(false, egui::Button::new(empty));
+            return;
+        }
+        for path in paths {
+            let name = recent_label(path, paths);
+            if command_button(ui, icon, &name)
+                .on_hover_text(path)
+                .clicked()
+            {
+                chosen = Some(path.clone());
+            }
+        }
+    });
+    chosen
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn recent_label(path: &str, all: &[String]) -> String {
+    let parsed = std::path::Path::new(path);
+    let name = parsed
+        .file_name()
+        .and_then(|part| part.to_str())
+        .filter(|part| !part.is_empty())
+        .unwrap_or(path);
+    let clash = all
+        .iter()
+        .filter(|other| std::path::Path::new(other).file_name() == parsed.file_name())
+        .count()
+        > 1;
+    if clash {
+        if let Some(parent) = parsed
+            .parent()
+            .and_then(|part| part.file_name())
+            .and_then(|part| part.to_str())
+        {
+            return format!("{name} — {parent}");
+        }
+    }
+    name.to_string()
+}
+
 /// A menu command. `shortcut` is the accelerator, drawn weak on the right.
 pub fn menu_command(
     ui: &mut egui::Ui,
