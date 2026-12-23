@@ -1,0 +1,531 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<virtualBook xmlns="http://barrelorgandiscovery.org/virtualbook/2016" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" title="Bach, Menuet en sol BWV Anh. 114 (best, +5)">
+  <metadata>
+    <Arranger>evaluation_import_strategies</Arranger>
+    <DesignedInstrumentName>52 Limonaire Fournier</DesignedInstrumentName>
+    <Description>Import MIDI bach-minuet-g-major.mid ; transposition +5 ; repli non ; notes posees 204 / 204 ; similarite 100.0 % ; registres d&apos;ouverture 4.</Description>
+  </metadata>
+  <scale name="52 Limonaire">
+    <infos>
+      <contact></contact>
+      <state>COMPLETED</state>
+      <description>47 - chef
+44 - touche arret</description>
+    </infos>
+    <definition>
+      <speed>60.0</speed>
+      <width>200.0</width>
+      <firsttrackdistance>8.5</firsttrackdistance>
+      <intertrackdistance>3.5</intertrackdistance>
+      <defaulttrackheight>3.0</defaulttrackheight>
+      <tracks>
+        <track xsi:type="TrackDrum">
+          <no>0</no>
+          <delay>6.0</delay>
+          <fixedlength>6.0</fixedlength>
+          <mididef>35</mididef>
+        </track>
+        <track xsi:type="TrackDrum">
+          <no>1</no>
+          <delay>6.0</delay>
+          <fixedlength>6.0</fixedlength>
+          <mididef>35</mididef>
+        </track>
+        <track xsi:type="TrackNoteDef">
+          <no>2</no>
+          <note>F7</note>
+          <pipestopsetname>CHANT</pipestopsetname>
+        </track>
+        <track xsi:type="TrackNoteDef">
+          <no>3</no>
+          <note>E7</note>
+          <pipestopsetname>CHANT</pipestopsetname>
+        </track>
+        <track xsi:type="TrackNoteDef">
+          <no>4</no>
+          <note>D7</note>
+          <pipestopsetname>CHANT</pipestopsetname>
+        </track>
+        <track xsi:type="TrackNoteDef">
+          <no>5</no>
+          <note>C#7</note>
+          <pipestopsetname>CHANT</pipestopsetname>
+        </track>
+        <track xsi:type="TrackNoteDef">
+          <no>6</no>
+          <note>C7</note>
+          <pipestopsetname>CHANT</pipestopsetname>
+        </track>
+        <track xsi:type="TrackNoteDef">
+          <no>7</no>
+          <note>B6</note>
+          <pipestopsetname>CHANT</pipestopsetname>
+        </track>
+        <track xsi:type="TrackNoteDef">
+          <no>8</no>
+          <note>A#6</note>
+          <pipestopsetname>CHANT</pipestopsetname>
+        </track>
+        <track xsi:type="TrackNoteDef">
+          <no>9</no>
+          <note>A6</note>
+          <pipestopsetname>CHANT</pipestopsetname>
+        </track>
+        <track xsi:type="TrackNoteDef">
+          <no>10</no>
+          <note>G#6</note>
+          <pipestopsetname>CHANT</pipestopsetname>
+        </track>
+        <track xsi:type="TrackNoteDef">
+          <no>11</no>
+          <note>G6</note>
+          <pipestopsetname>CHANT</pipestopsetname>
+        </track>
+        <track xsi:type="TrackNoteDef">
+          <no>12</no>
+          <note>F#6</note>
+          <pipestopsetname>CHANT</pipestopsetname>
+        </track>
+        <track xsi:type="TrackNoteDef">
+          <no>13</no>
+          <note>F6</note>
+          <pipestopsetname>CHANT</pipestopsetname>
+        </track>
+        <track xsi:type="TrackNoteDef">
+          <no>14</no>
+          <note>E6</note>
+          <pipestopsetname>CHANT</pipestopsetname>
+        </track>
+        <track xsi:type="TrackNoteDef">
+          <no>15</no>
+          <note>D#6</note>
+          <pipestopsetname>CHANT</pipestopsetname>
+        </track>
+        <track xsi:type="TrackNoteDef">
+          <no>16</no>
+          <note>D6</note>
+          <pipestopsetname>CHANT</pipestopsetname>
+        </track>
+        <track xsi:type="TrackNoteDef">
+          <no>17</no>
+          <note>C#6</note>
+          <pipestopsetname>CHANT</pipestopsetname>
+        </track>
+        <track xsi:type="TrackNoteDef">
+          <no>18</no>
+          <note>C6</note>
+          <pipestopsetname>CHANT</pipestopsetname>
+        </track>
+        <track xsi:type="TrackNoteDef">
+          <no>19</no>
+          <note>B5</note>
+          <pipestopsetname>CHANT</pipestopsetname>
+        </track>
+        <track xsi:type="TrackNoteDef">
+          <no>20</no>
+          <note>A#5</note>
+          <pipestopsetname>CHANT</pipestopsetname>
+        </track>
+        <track xsi:type="TrackNoteDef">
+          <no>21</no>
+          <note>A5</note>
+          <pipestopsetname>CHANT</pipestopsetname>
+        </track>
+        <track xsi:type="TrackNoteDef">
+          <no>22</no>
+          <note>G#5</note>
+          <pipestopsetname>CHANT</pipestopsetname>
+        </track>
+        <track xsi:type="TrackNoteDef">
+          <no>23</no>
+          <note>G5</note>
+          <pipestopsetname>CHANT</pipestopsetname>
+        </track>
+        <track xsi:type="TrackNoteDef">
+          <no>24</no>
+          <note>F#5</note>
+          <pipestopsetname>ACCOMPAGNEMENT</pipestopsetname>
+        </track>
+        <track xsi:type="TrackNoteDef">
+          <no>25</no>
+          <note>F5</note>
+          <pipestopsetname>ACCOMPAGNEMENT</pipestopsetname>
+        </track>
+        <track xsi:type="TrackNoteDef">
+          <no>26</no>
+          <note>E5</note>
+          <pipestopsetname>ACCOMPAGNEMENT</pipestopsetname>
+        </track>
+        <track xsi:type="TrackNoteDef">
+          <no>27</no>
+          <note>D#5</note>
+          <pipestopsetname>ACCOMPAGNEMENT</pipestopsetname>
+        </track>
+        <track xsi:type="TrackNoteDef">
+          <no>28</no>
+          <note>D5</note>
+          <pipestopsetname>ACCOMPAGNEMENT</pipestopsetname>
+        </track>
+        <track xsi:type="TrackNoteDef">
+          <no>29</no>
+          <note>C#5</note>
+          <pipestopsetname>ACCOMPAGNEMENT</pipestopsetname>
+        </track>
+        <track xsi:type="TrackNoteDef">
+          <no>30</no>
+          <note>C5</note>
+          <pipestopsetname>ACCOMPAGNEMENT</pipestopsetname>
+        </track>
+        <track xsi:type="TrackNoteDef">
+          <no>31</no>
+          <note>B4</note>
+          <pipestopsetname>ACCOMPAGNEMENT</pipestopsetname>
+        </track>
+        <track xsi:type="TrackNoteDef">
+          <no>32</no>
+          <note>A#4</note>
+          <pipestopsetname>ACCOMPAGNEMENT</pipestopsetname>
+        </track>
+        <track xsi:type="TrackNoteDef">
+          <no>33</no>
+          <note>A4</note>
+          <pipestopsetname>ACCOMPAGNEMENT</pipestopsetname>
+        </track>
+        <track xsi:type="TrackNoteDef">
+          <no>34</no>
+          <note>G4</note>
+          <pipestopsetname>ACCOMPAGNEMENT</pipestopsetname>
+        </track>
+        <track xsi:type="TrackNoteDef">
+          <no>35</no>
+          <note>F4</note>
+          <pipestopsetname>BASSE</pipestopsetname>
+        </track>
+        <track xsi:type="TrackNoteDef">
+          <no>36</no>
+          <note>E4</note>
+          <pipestopsetname>BASSE</pipestopsetname>
+        </track>
+        <track xsi:type="TrackNoteDef">
+          <no>37</no>
+          <note>D4</note>
+          <pipestopsetname>BASSE</pipestopsetname>
+        </track>
+        <track xsi:type="TrackNoteDef">
+          <no>38</no>
+          <note>C4</note>
+          <pipestopsetname>BASSE</pipestopsetname>
+        </track>
+        <track xsi:type="TrackNoteDef">
+          <no>39</no>
+          <note>B4</note>
+          <pipestopsetname>BASSE</pipestopsetname>
+        </track>
+        <track xsi:type="TrackNoteDef">
+          <no>40</no>
+          <note>A#4</note>
+          <pipestopsetname>BASSE</pipestopsetname>
+        </track>
+        <track xsi:type="TrackNoteDef">
+          <no>41</no>
+          <note>A4</note>
+          <pipestopsetname>BASSE</pipestopsetname>
+        </track>
+        <track xsi:type="TrackNoteDef">
+          <no>42</no>
+          <note>G4</note>
+          <pipestopsetname>BASSE</pipestopsetname>
+        </track>
+        <track xsi:type="TrackDrum">
+          <no>44</no>
+          <delay>6.0</delay>
+          <fixedlength>6.0</fixedlength>
+          <mididef>40</mididef>
+        </track>
+        <track xsi:type="TrackDrum">
+          <no>45</no>
+          <delay>4.0</delay>
+          <fixedlength>4.0</fixedlength>
+          <mididef>81</mididef>
+        </track>
+        <track xsi:type="TrackRegisterControlStartDef">
+          <no>47</no>
+          <pipestopsetname>BASSE</pipestopsetname>
+          <pipestopnameinset>TROMBONE</pipestopnameinset>
+        </track>
+        <track xsi:type="TrackRegisterControlResetDef">
+          <no>48</no>
+          <resetpipestopsetname>ALL</resetpipestopsetname>
+        </track>
+        <track xsi:type="TrackRegisterControlStartDef">
+          <no>49</no>
+          <pipestopsetname>CHANT</pipestopsetname>
+          <pipestopnameinset>VIOLONS</pipestopnameinset>
+        </track>
+        <track xsi:type="TrackRegisterControlStartDef">
+          <no>50</no>
+          <pipestopsetname>CHANT</pipestopsetname>
+          <pipestopnameinset>CLARINETTE</pipestopnameinset>
+        </track>
+        <track xsi:type="TrackRegisterControlStartDef">
+          <no>51</no>
+          <pipestopsetname>CHANT</pipestopsetname>
+          <pipestopnameinset>FLUTE</pipestopnameinset>
+        </track>
+      </tracks>
+      <pipestopsets>
+        <name>BASSE</name>
+        <pipestop>
+          <name>BOURDON</name>
+          <isPartOfRegister>false</isPartOfRegister>
+        </pipestop>
+        <pipestop>
+          <name>TROMBONE</name>
+          <isPartOfRegister>true</isPartOfRegister>
+        </pipestop>
+      </pipestopsets>
+      <pipestopsets>
+        <name>ACCOMPAGNEMENT</name>
+        <pipestop>
+          <name>VIOLONCELLE</name>
+          <isPartOfRegister>false</isPartOfRegister>
+        </pipestop>
+        <pipestop>
+          <name>BOURDON</name>
+          <isPartOfRegister>false</isPartOfRegister>
+        </pipestop>
+      </pipestopsets>
+      <pipestopsets>
+        <name>CHANT</name>
+        <pipestop>
+          <name>VIOLONS</name>
+          <isPartOfRegister>true</isPartOfRegister>
+        </pipestop>
+        <pipestop>
+          <name>CLARINETTE</name>
+          <isPartOfRegister>true</isPartOfRegister>
+        </pipestop>
+        <pipestop>
+          <name>FLUTE</name>
+          <isPartOfRegister>true</isPartOfRegister>
+        </pipestop>
+      </pipestopsets>
+      <scaletype>default</scaletype>
+      <ispreferredviewinverted>false</ispreferredviewinverted>
+      <tracknb>52</tracknb>
+      <bookmovefromrighttoleft>true</bookmovefromrighttoleft>
+    </definition>
+  </scale>
+  <holes>
+    <hole timestamp="20704741" length="428571" track="3"/>
+    <hole timestamp="21561883" length="214285" track="3"/>
+    <hole timestamp="21347597" length="214286" track="4"/>
+    <hole timestamp="21990454" length="428571" track="4"/>
+    <hole timestamp="3990472" length="428571" track="6"/>
+    <hole timestamp="14276176" length="428571" track="6"/>
+    <hole timestamp="21133312" length="214285" track="6"/>
+    <hole timestamp="21776168" length="214286" track="6"/>
+    <hole timestamp="23276167" length="428571" track="6"/>
+    <hole timestamp="24133309" length="214285" track="6"/>
+    <hole timestamp="27133306" length="428571" track="6"/>
+    <hole timestamp="3776186" length="214286" track="7"/>
+    <hole timestamp="14061890" length="214286" track="7"/>
+    <hole timestamp="22847596" length="214285" track="7"/>
+    <hole timestamp="23919023" length="214286" track="7"/>
+    <hole timestamp="26919020" length="214286" track="7"/>
+    <hole timestamp="27561877" length="428571" track="7"/>
+    <hole timestamp="28419019" length="428571" track="7"/>
+    <hole timestamp="2704759" length="428571" track="9"/>
+    <hole timestamp="3561901" length="214285" track="9"/>
+    <hole timestamp="12990463" length="428571" track="9"/>
+    <hole timestamp="13847605" length="214285" track="9"/>
+    <hole timestamp="22633310" length="214286" track="9"/>
+    <hole timestamp="23704738" length="214285" track="9"/>
+    <hole timestamp="26704735" length="214285" track="9"/>
+    <hole timestamp="27990448" length="428571" track="9"/>
+    <hole timestamp="32276158" length="428571" track="9"/>
+    <hole timestamp="133333" length="428571" track="11"/>
+    <hole timestamp="1419046" length="428571" track="11"/>
+    <hole timestamp="3347615" length="214286" track="11"/>
+    <hole timestamp="5704756" length="214285" track="11"/>
+    <hole timestamp="10419037" length="428571" track="11"/>
+    <hole timestamp="11704750" length="428571" track="11"/>
+    <hole timestamp="13633319" length="214286" track="11"/>
+    <hole timestamp="15990460" length="214285" track="11"/>
+    <hole timestamp="22419025" length="214285" track="11"/>
+    <hole timestamp="23061881" length="214286" track="11"/>
+    <hole timestamp="24347594" length="214286" track="11"/>
+    <hole timestamp="26490449" length="214286" track="11"/>
+    <hole timestamp="29704732" length="1285713" track="11"/>
+    <hole timestamp="30990445" length="428571" track="11"/>
+    <hole timestamp="33561871" length="428571" track="11"/>
+    <hole timestamp="38919008" length="214286" track="11"/>
+    <hole timestamp="24561880" length="428571" track="12"/>
+    <hole timestamp="25204736" length="214286" track="12"/>
+    <hole timestamp="26276164" length="214285" track="12"/>
+    <hole timestamp="29276161" length="428571" track="12"/>
+    <hole timestamp="1204760" length="214286" track="13"/>
+    <hole timestamp="3133330" length="214285" track="13"/>
+    <hole timestamp="5276185" length="428571" track="13"/>
+    <hole timestamp="5919041" length="214286" track="13"/>
+    <hole timestamp="6990469" length="214285" track="13"/>
+    <hole timestamp="11490464" length="214286" track="13"/>
+    <hole timestamp="13419034" length="214285" track="13"/>
+    <hole timestamp="15561889" length="428571" track="13"/>
+    <hole timestamp="16204745" length="214286" track="13"/>
+    <hole timestamp="17276173" length="214285" track="13"/>
+    <hole timestamp="33990442" length="428571" track="13"/>
+    <hole timestamp="37419010" length="428571" track="13"/>
+    <hole timestamp="990475" length="214285" track="14"/>
+    <hole timestamp="6133327" length="214285" track="14"/>
+    <hole timestamp="6561898" length="428571" track="14"/>
+    <hole timestamp="7204754" length="214286" track="14"/>
+    <hole timestamp="8704753" length="214285" track="14"/>
+    <hole timestamp="9084216" length="47991" track="14"/>
+    <hole timestamp="11276179" length="214285" track="14"/>
+    <hole timestamp="16419031" length="214285" track="14"/>
+    <hole timestamp="16847602" length="428571" track="14"/>
+    <hole timestamp="17490458" length="214286" track="14"/>
+    <hole timestamp="18561886" length="214285" track="14"/>
+    <hole timestamp="24990451" length="214285" track="14"/>
+    <hole timestamp="26061878" length="214286" track="14"/>
+    <hole timestamp="34419013" length="428571" track="14"/>
+    <hole timestamp="37204724" length="214286" track="14"/>
+    <hole timestamp="37847581" length="428571" track="14"/>
+    <hole timestamp="38704723" length="214285" track="14"/>
+    <hole timestamp="776189" length="214286" track="16"/>
+    <hole timestamp="6347612" length="214286" track="16"/>
+    <hole timestamp="7419040" length="214285" track="16"/>
+    <hole timestamp="8490467" length="214286" track="16"/>
+    <hole timestamp="9133324" length="1285713" track="16"/>
+    <hole timestamp="11061893" length="214286" track="16"/>
+    <hole timestamp="16633316" length="214286" track="16"/>
+    <hole timestamp="17704744" length="214285" track="16"/>
+    <hole timestamp="18133315" length="428571" track="16"/>
+    <hole timestamp="18776171" length="214286" track="16"/>
+    <hole timestamp="25419022" length="428571" track="16"/>
+    <hole timestamp="25847593" length="214285" track="16"/>
+    <hole timestamp="28847590" length="428571" track="16"/>
+    <hole timestamp="34847584" length="214285" track="16"/>
+    <hole timestamp="35704726" length="428571" track="16"/>
+    <hole timestamp="36990439" length="214285" track="16"/>
+    <hole timestamp="38276152" length="428571" track="16"/>
+    <hole timestamp="561904" length="214285" track="18"/>
+    <hole timestamp="1847617" length="428571" track="18"/>
+    <hole timestamp="2276188" length="428571" track="18"/>
+    <hole timestamp="4419043" length="428571" track="18"/>
+    <hole timestamp="4847614" length="428571" track="18"/>
+    <hole timestamp="7633325" length="214286" track="18"/>
+    <hole timestamp="8276182" length="214285" track="18"/>
+    <hole timestamp="8919038" length="165178" track="18"/>
+    <hole timestamp="10847608" length="214285" track="18"/>
+    <hole timestamp="12133321" length="428571" track="18"/>
+    <hole timestamp="12561892" length="428571" track="18"/>
+    <hole timestamp="14704747" length="428571" track="18"/>
+    <hole timestamp="15133318" length="428571" track="18"/>
+    <hole timestamp="17919029" length="214286" track="18"/>
+    <hole timestamp="18990457" length="214285" track="18"/>
+    <hole timestamp="19419028" length="1285713" track="18"/>
+    <hole timestamp="31419016" length="214285" track="18"/>
+    <hole timestamp="31847587" length="428571" track="18"/>
+    <hole timestamp="32704729" length="214285" track="18"/>
+    <hole timestamp="33133300" length="428571" track="18"/>
+    <hole timestamp="35061869" length="214286" track="18"/>
+    <hole timestamp="35490440" length="214286" track="18"/>
+    <hole timestamp="36776153" length="214286" track="18"/>
+    <hole timestamp="39133294" length="428571" track="18"/>
+    <hole timestamp="39990436" length="1285713" track="18"/>
+    <hole timestamp="7847611" length="428571" track="19"/>
+    <hole timestamp="19204742" length="214286" track="19"/>
+    <hole timestamp="31633301" length="214286" track="19"/>
+    <hole timestamp="32919014" length="214286" track="19"/>
+    <hole timestamp="35276155" length="214285" track="19"/>
+    <hole timestamp="36561868" length="214285" track="19"/>
+    <hole timestamp="39561865" length="428571" track="19"/>
+    <hole timestamp="32704729" length="857142" track="21"/>
+    <hole timestamp="36347582" length="214286" track="21"/>
+    <hole timestamp="133333" length="857142" track="23"/>
+    <hole timestamp="7847611" length="428571" track="23"/>
+    <hole timestamp="9133324" length="428571" track="23"/>
+    <hole timestamp="18561886" length="428571" track="23"/>
+    <hole timestamp="27561877" length="428571" track="23"/>
+    <hole timestamp="28419019" length="428571" track="23"/>
+    <hole timestamp="29704732" length="428571" track="23"/>
+    <hole timestamp="31419016" length="857142" track="23"/>
+    <hole timestamp="34847584" length="857142" track="23"/>
+    <hole timestamp="36133297" length="214285" track="23"/>
+    <hole timestamp="39990436" length="1285713" track="23"/>
+    <hole timestamp="27990448" length="428571" track="24"/>
+    <hole timestamp="2704759" length="1285713" track="25"/>
+    <hole timestamp="9776180" length="214286" track="25"/>
+    <hole timestamp="12990463" length="1285713" track="25"/>
+    <hole timestamp="14704747" length="214285" track="25"/>
+    <hole timestamp="18133315" length="428571" track="25"/>
+    <hole timestamp="30561874" length="428571" track="25"/>
+    <hole timestamp="32276158" length="857142" track="25"/>
+    <hole timestamp="33133300" length="428571" track="25"/>
+    <hole timestamp="133333" length="857142" track="26"/>
+    <hole timestamp="1419046" length="1285713" track="26"/>
+    <hole timestamp="3990472" length="1285713" track="26"/>
+    <hole timestamp="8276182" length="428571" track="26"/>
+    <hole timestamp="9990466" length="214285" track="26"/>
+    <hole timestamp="10419037" length="857142" track="26"/>
+    <hole timestamp="12133321" length="428571" track="26"/>
+    <hole timestamp="14276176" length="428571" track="26"/>
+    <hole timestamp="14919032" length="214286" track="26"/>
+    <hole timestamp="17704744" length="428571" track="26"/>
+    <hole timestamp="27133306" length="428571" track="26"/>
+    <hole timestamp="30990445" length="857142" track="26"/>
+    <hole timestamp="31847587" length="428571" track="26"/>
+    <hole timestamp="33561871" length="428571" track="26"/>
+    <hole timestamp="39990436" length="1285713" track="26"/>
+    <hole timestamp="990475" length="428571" track="28"/>
+    <hole timestamp="5276185" length="1285713" track="28"/>
+    <hole timestamp="10204751" length="214286" track="28"/>
+    <hole timestamp="11276179" length="428571" track="28"/>
+    <hole timestamp="15133318" length="214285" track="28"/>
+    <hole timestamp="15561889" length="857142" track="28"/>
+    <hole timestamp="24561880" length="857142" track="28"/>
+    <hole timestamp="25847593" length="1285713" track="28"/>
+    <hole timestamp="29276161" length="428571" track="28"/>
+    <hole timestamp="33990442" length="428571" track="28"/>
+    <hole timestamp="133333" length="857142" track="30"/>
+    <hole timestamp="6561898" length="1285713" track="30"/>
+    <hole timestamp="8704753" length="428571" track="30"/>
+    <hole timestamp="11704750" length="428571" track="30"/>
+    <hole timestamp="12561892" length="428571" track="30"/>
+    <hole timestamp="15347603" length="214286" track="30"/>
+    <hole timestamp="16847602" length="857142" track="30"/>
+    <hole timestamp="19419028" length="857142" track="30"/>
+    <hole timestamp="20704741" length="1285713" track="30"/>
+    <hole timestamp="23704738" length="428571" track="30"/>
+    <hole timestamp="34419013" length="428571" track="30"/>
+    <hole timestamp="37847581" length="428571" track="30"/>
+    <hole timestamp="38704723" length="428571" track="30"/>
+    <hole timestamp="39990436" length="428571" track="30"/>
+    <hole timestamp="16419031" length="428571" track="31"/>
+    <hole timestamp="21990454" length="1285713" track="31"/>
+    <hole timestamp="28847590" length="428571" track="31"/>
+    <hole timestamp="36990439" length="428571" track="31"/>
+    <hole timestamp="38276152" length="428571" track="31"/>
+    <hole timestamp="23276167" length="428571" track="33"/>
+    <hole timestamp="24133309" length="428571" track="33"/>
+    <hole timestamp="37419010" length="428571" track="33"/>
+    <hole timestamp="9561895" length="214285" track="34"/>
+    <hole timestamp="18990457" length="428571" track="34"/>
+    <hole timestamp="30133303" length="428571" track="34"/>
+    <hole timestamp="36133297" length="1285713" track="34"/>
+    <hole timestamp="39561865" length="428571" track="34"/>
+    <hole timestamp="40419007" length="428571" track="34"/>
+    <hole timestamp="39133294" length="428571" track="36"/>
+    <hole timestamp="25419022" length="428571" track="37"/>
+    <hole timestamp="20276170" length="428571" track="38"/>
+    <hole timestamp="40847578" length="428571" track="38"/>
+    <hole timestamp="0" length="83333" track="47"/>
+    <hole timestamp="0" length="83333" track="49"/>
+    <hole timestamp="0" length="83333" track="50"/>
+    <hole timestamp="0" length="83333" track="51"/>
+  </holes>
+  <annotations timestamp="133333" xsi:type="TempoAnnotation" beatlength="428571"/>
+  <annotations timestamp="133333" xsi:type="SignatureAnnotation" numerator="3" denominator="4"/>
+</virtualBook>

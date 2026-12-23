@@ -30,7 +30,7 @@ pub use model::{
     connect, BlockName, DataType, Direction, Graph, Kind, Link, LinkError, Node, Port,
 };
 pub use run::{check, run, schedule_order, Issue, Line, Report};
-pub use template::{basic_script, book_change, book_script, midi_load};
+pub use template::{basic_script, book_change, book_script, midi_import_graph, midi_load};
 
 /// Compiles a script box. The error is the compiler's or `ports()`'s.
 pub fn compile_script(source: &str, host: &HostHandle) -> Result<(), String> {

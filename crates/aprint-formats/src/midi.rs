@@ -18,6 +18,25 @@ pub struct UnmatchedNote {
     pub midi: u8,
     pub start: TimeUs,
     pub length: TimeUs,
+    pub channel: u8,
+    pub kind: MissKind,
+}
+
+/// How a leftover note can be placed after import.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RecoverHow {
+    /// Same pitch class, another octave.
+    FoldOctave,
+    /// Closest track of the same kind.
+    Nearest,
+}
+
+/// A track that can take a leftover note.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RecoverPlace {
+    pub track: TrackIndex,
+    pub midi: u8,
+    pub how: RecoverHow,
 }
 
 /// A book built from a MIDI file, plus the notes that matched no track.
@@ -27,112 +46,394 @@ pub struct MidiImport {
     pub unmatched: Vec<UnmatchedNote>,
 }
 
+/// One closed note from a Standard MIDI File. Times are microseconds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MidiNote {
+    pub channel: u8,
+    pub key: u8,
+    pub start: TimeUs,
+    pub length: TimeUs,
+}
+
+/// Why a shifted note found no track.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MissKind {
+    /// The transposition left the MIDI range 0 through 127.
+    OutsideMidi,
+    /// Channel 9, and no percussion track has that key.
+    Percussion,
+    /// Below the lowest note track, or above the highest.
+    OutOfRange,
+    /// Inside the instrument range, but that pitch is not on the scale.
+    NotOnScale,
+}
+
+/// One pitch that found no track, with how many notes share it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnmatchedPitch {
+    pub midi: u8,
+    pub channel: u8,
+    pub count: usize,
+    pub kind: MissKind,
+}
+
+/// How the notes of a file sit on a scale after a transposition.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MidiFit {
+    pub note_count: usize,
+    pub matched: usize,
+    pub unmatched: usize,
+    pub holes: usize,
+    pub bass_notes: usize,
+    pub bass_on_bass: usize,
+    pub lowest: Option<u8>,
+    pub highest: Option<u8>,
+    pub duration: TimeUs,
+    pub pitches: Vec<UnmatchedPitch>,
+    pub places: Vec<NotePlace>,
+}
+
+/// Where one MIDI note would land on the scale.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NotePlace {
+    pub channel: u8,
+    pub key: u8,
+    pub start: TimeUs,
+    pub length: TimeUs,
+    pub midi: u8,
+    pub tracks: Vec<TrackIndex>,
+    pub miss: Option<MissKind>,
+    pub bass: bool,
+}
+
+/// One pipe-stop group, with how many tracks play each pitch class.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GroupCoverage {
+    pub name: String,
+    pub bass: bool,
+    pub class_tracks: [u8; 12],
+}
+
+/// Pitch-class coverage of a scale, and the notes of a file after a shift.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScaleCoverage {
+    pub groups: Vec<GroupCoverage>,
+    pub whole: [u8; 12],
+    pub demand: [u16; 12],
+}
+
+/// A second group that can play the same pitch as another group.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DoubleTarget {
+    pub group: String,
+    pub shared: usize,
+}
+
+/// Matched notes for one transposition, with and without octave folding.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TransposeFit {
+    pub semitones: i32,
+    pub matched: usize,
+    pub unmatched: usize,
+    pub folded_matched: usize,
+    pub bass_on_bass: usize,
+    pub bass_notes: usize,
+}
+
+/// Choices applied when a MIDI file is placed on a scale.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct MidiImportOptions {
+    /// Added to each key before a track is chosen.
+    pub semitones: i32,
+    /// When a note track is missing, try the same pitch class in another octave.
+    pub fold_octaves: bool,
+    /// After a note is placed, also punch the same pitch on these groups.
+    pub double_groups: Vec<String>,
+}
+
+/// Notes, tempo, and length of a MIDI file, without choosing a scale.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MidiScan {
+    pub notes: Vec<MidiNote>,
+    pub duration: TimeUs,
+    pub lowest: Option<u8>,
+    pub highest: Option<u8>,
+    pub channels: Vec<u8>,
+    pub percussion_notes: usize,
+    /// Sharps (positive) or flats (negative), and whether the key is minor.
+    pub key_signature: Option<(i8, bool)>,
+}
+
 /// Import a Standard MIDI File.
 ///
 /// `semitones` is added to each note before a track is chosen. Channel 9 matches
 /// percussion tracks; every other channel matches note tracks. The first matching
 /// track wins. Notes with no track are returned in [`MidiImport::unmatched`].
 pub fn import_midi(data: &[u8], scale: &Scale, semitones: i32) -> Result<MidiImport, FormatError> {
-    let smf = Smf::parse(data)?;
-    let ppq = match smf.header.timing {
-        Timing::Metrical(ticks) => u64::from(ticks.as_int()),
-        Timing::Timecode(_, _) => {
-            return Err(FormatError::message("SMPTE MIDI timing is not supported"));
-        }
-    };
-    if ppq == 0 {
-        return Err(FormatError::message("midi pulses per quarter is 0"));
-    }
-
-    let mut raw = Vec::new();
-    let mut order = 0u64;
-    for (track_index, track) in smf.tracks.iter().enumerate() {
-        let mut tick = 0u64;
-        for event in track {
-            tick = tick.saturating_add(u64::from(event.delta.as_int()));
-            if let Some(kind) = owned_event(event) {
-                raw.push(RawEvent {
-                    tick,
-                    order,
-                    track: track_index,
-                    kind,
-                });
-                order += 1;
-            }
-        }
-    }
-    raw.sort_by(|a, b| {
-        a.tick
-            .cmp(&b.tick)
-            .then(a.order.cmp(&b.order))
-            .then(a.track.cmp(&b.track))
-    });
-
-    let mut changes: Vec<(u64, u64)> = Vec::new();
-    for event in &raw {
-        if let RawKind::Tempo(tempo) = event.kind {
-            if tempo == 0 {
-                return Err(FormatError::message("midi tempo is 0"));
-            }
-            if let Some(last) = changes.last_mut() {
-                if last.0 == event.tick {
-                    last.1 = tempo;
-                    continue;
-                }
-            }
-            changes.push((event.tick, tempo));
-        }
-    }
-
-    let mut state = ImportState {
+    import_midi_with(
+        data,
         scale,
-        semitones,
-        book: Book::new(scale.clone(), ""),
-        open: HashMap::new(),
-        unmatched: Vec::new(),
-    };
+        MidiImportOptions {
+            semitones,
+            fold_octaves: false,
+            double_groups: Vec::new(),
+        },
+    )
+}
 
-    for event in &raw {
-        let time = tick_to_us(event.tick, &changes, ppq)?;
-        match event.kind {
-            RawKind::Tempo(tempo) => {
-                state.book.add_event(
-                    TimeUs(time),
-                    Event::Tempo {
-                        crotchet: TimeUs(i64::try_from(tempo).unwrap_or(i64::MAX)),
-                    },
-                );
-            }
-            RawKind::Signature {
+/// Import a Standard MIDI File with transposition and optional octave folding.
+pub fn import_midi_with(
+    data: &[u8],
+    scale: &Scale,
+    options: MidiImportOptions,
+) -> Result<MidiImport, FormatError> {
+    let collected = collect_midi(data)?;
+    let mut book = Book::new(scale.clone(), "");
+    for (time, tempo) in collected.tempos {
+        book.add_event(
+            TimeUs(time),
+            Event::Tempo {
+                crotchet: TimeUs(i64::try_from(tempo).unwrap_or(i64::MAX)),
+            },
+        );
+    }
+    for (time, numerator, denominator) in collected.signatures {
+        book.add_event(
+            TimeUs(time),
+            Event::Signature {
                 numerator,
                 denominator,
-            } => {
-                state.book.add_event(
-                    TimeUs(time),
-                    Event::Signature {
-                        numerator,
-                        denominator,
-                    },
-                );
-            }
-            RawKind::NoteOn { channel, key, vel } => {
-                if vel == 0 {
-                    state.close_note(channel, key, time)?;
-                } else {
-                    state
-                        .open
-                        .entry((channel, key))
-                        .or_default()
-                        .push_back(time);
+            },
+        );
+    }
+    let mut unmatched = Vec::new();
+    let lookup = ScaleLookup::new(scale)?;
+    for note in &collected.notes {
+        match place_note(&lookup, note, &options) {
+            Place::Tracks { tracks, .. } => {
+                for track in tracks {
+                    book.add_hole(Hole {
+                        track,
+                        start: note.start,
+                        length: note.length,
+                    })
+                    .map_err(|err| FormatError::message(err.to_string()))?;
                 }
             }
-            RawKind::NoteOff { channel, key } => state.close_note(channel, key, time)?,
+            Place::Miss { midi, kind } => unmatched.push(UnmatchedNote {
+                midi,
+                start: note.start,
+                length: note.length,
+                channel: note.channel,
+                kind,
+            }),
         }
     }
-    Ok(MidiImport {
-        book: state.book,
-        unmatched: state.unmatched,
+    Ok(MidiImport { book, unmatched })
+}
+
+/// Closed notes of a MIDI file, in the order they end.
+pub fn read_midi_notes(data: &[u8]) -> Result<Vec<MidiNote>, FormatError> {
+    Ok(collect_midi(data)?.notes)
+}
+
+/// Note count, range, and length of a MIDI file.
+pub fn scan_midi(data: &[u8]) -> Result<MidiScan, FormatError> {
+    let collected = collect_midi(data)?;
+    let mut channels: Vec<u8> = collected.notes.iter().map(|note| note.channel).collect();
+    channels.sort_unstable();
+    channels.dedup();
+    let percussion_notes = collected
+        .notes
+        .iter()
+        .filter(|note| note.channel == 9)
+        .count();
+    Ok(MidiScan {
+        duration: collected.duration,
+        lowest: collected.lowest,
+        highest: collected.highest,
+        notes: collected.notes,
+        channels,
+        percussion_notes,
+        key_signature: collected.key_signature,
     })
+}
+
+/// Match `notes` to `scale` after `options`. The file itself is not read again.
+pub fn fit_midi(notes: &[MidiNote], scale: &Scale, options: MidiImportOptions) -> MidiFit {
+    let lookup = ScaleLookup::new(scale).unwrap_or_else(|_| ScaleLookup::empty());
+    let bass = bass_flags(notes);
+    fit_with_lookup(notes, &lookup, options, true, &bass)
+}
+
+fn fit_with_lookup(
+    notes: &[MidiNote],
+    lookup: &ScaleLookup,
+    options: MidiImportOptions,
+    keep_places: bool,
+    bass: &[bool],
+) -> MidiFit {
+    let mut matched = 0usize;
+    let mut holes = 0usize;
+    let mut bass_notes = 0usize;
+    let mut bass_on_bass = 0usize;
+    let mut pitches: Vec<UnmatchedPitch> = Vec::new();
+    let mut places = if keep_places {
+        Vec::with_capacity(notes.len())
+    } else {
+        Vec::new()
+    };
+    let mut lowest = None;
+    let mut highest = None;
+    let mut duration = 0i64;
+    for (note, is_bass) in notes.iter().zip(bass.iter()) {
+        lowest = Some(lowest.map_or(note.key, |low: u8| low.min(note.key)));
+        highest = Some(highest.map_or(note.key, |high: u8| high.max(note.key)));
+        duration = duration.max(note.start.0.saturating_add(note.length.0));
+        if *is_bass {
+            bass_notes += 1;
+        }
+        match place_note(lookup, note, &options) {
+            Place::Tracks { tracks, midi } => {
+                matched += 1;
+                holes += tracks.len();
+                if *is_bass && lookup.tracks_on_bass(&tracks) {
+                    bass_on_bass += 1;
+                }
+                if keep_places {
+                    places.push(NotePlace {
+                        channel: note.channel,
+                        key: note.key,
+                        start: note.start,
+                        length: note.length,
+                        midi,
+                        tracks,
+                        miss: None,
+                        bass: *is_bass,
+                    });
+                }
+            }
+            Place::Miss { midi, kind } => {
+                if keep_places {
+                    if let Some(row) = pitches.iter_mut().find(|row| {
+                        row.midi == midi && row.channel == note.channel && row.kind == kind
+                    }) {
+                        row.count += 1;
+                    } else {
+                        pitches.push(UnmatchedPitch {
+                            midi,
+                            channel: note.channel,
+                            count: 1,
+                            kind,
+                        });
+                    }
+                    places.push(NotePlace {
+                        channel: note.channel,
+                        key: note.key,
+                        start: note.start,
+                        length: note.length,
+                        midi,
+                        tracks: Vec::new(),
+                        miss: Some(kind),
+                        bass: *is_bass,
+                    });
+                }
+            }
+        }
+    }
+    pitches.sort_by(|a, b| {
+        b.count
+            .cmp(&a.count)
+            .then(a.midi.cmp(&b.midi))
+            .then(a.channel.cmp(&b.channel))
+    });
+    let unmatched = notes.len().saturating_sub(matched);
+    MidiFit {
+        note_count: notes.len(),
+        matched,
+        unmatched,
+        holes,
+        bass_notes,
+        bass_on_bass,
+        lowest,
+        highest,
+        duration: TimeUs(duration),
+        pitches,
+        places,
+    }
+}
+
+/// Score every transposition from `-span` through `span`, best match first.
+///
+/// Ties keep the smaller shift, then the lower signed shift.
+pub fn rank_transpositions(notes: &[MidiNote], scale: &Scale, span: i32) -> Vec<TransposeFit> {
+    let span = span.max(0);
+    let mut ranked = Vec::new();
+    let lookup = ScaleLookup::new(scale).unwrap_or_else(|_| ScaleLookup::empty());
+    let bass = bass_flags(notes);
+    for semitones in -span..=span {
+        let plain = fit_with_lookup(
+            notes,
+            &lookup,
+            MidiImportOptions {
+                semitones,
+                fold_octaves: false,
+                double_groups: Vec::new(),
+            },
+            false,
+            &bass,
+        );
+        let folded = fit_with_lookup(
+            notes,
+            &lookup,
+            MidiImportOptions {
+                semitones,
+                fold_octaves: true,
+                double_groups: Vec::new(),
+            },
+            false,
+            &bass,
+        );
+        ranked.push(TransposeFit {
+            semitones,
+            matched: plain.matched,
+            unmatched: plain.unmatched,
+            folded_matched: folded.matched,
+            bass_on_bass: plain.bass_on_bass,
+            bass_notes: plain.bass_notes,
+        });
+    }
+    ranked.sort_by(|a, b| {
+        b.matched
+            .cmp(&a.matched)
+            .then(a.semitones.abs().cmp(&b.semitones.abs()))
+            .then(a.semitones.cmp(&b.semitones))
+    });
+    ranked
+}
+
+/// A track that can take `midi` on `channel` when the exact pitch is missing.
+///
+/// Octave folding is tried first on a note channel. Otherwise the nearest track
+/// of the same kind is used. `None` when the scale has no track of that kind,
+/// or when the exact pitch already has a track.
+pub fn recover_place(scale: &Scale, midi: u8, channel: u8) -> Option<RecoverPlace> {
+    let lookup = ScaleLookup::new(scale).ok()?;
+    if lookup.find(channel, midi).is_some() {
+        return None;
+    }
+    if channel == 9 {
+        return lookup.nearest_drum(midi);
+    }
+    if let Some(track) = lookup.fold(midi) {
+        let placed = lookup.track_midi(track)?;
+        return Some(RecoverPlace {
+            track,
+            midi: placed,
+            how: RecoverHow::FoldOctave,
+        });
+    }
+    lookup.nearest_note(midi)
 }
 
 /// Write one MIDI track. Pulses per quarter are 1000 and the default tempo is
@@ -251,6 +552,7 @@ struct RawEvent {
 enum RawKind {
     Tempo(u64),
     Signature { numerator: u8, denominator: u8 },
+    KeySignature { sharps: i8, minor: bool },
     NoteOn { channel: u8, key: u8, vel: u8 },
     NoteOff { channel: u8, key: u8 },
 }
@@ -281,80 +583,494 @@ fn owned_event(event: &TrackEvent<'_>) -> Option<RawKind> {
                 denominator: 1u8 << den_log,
             })
         }
+        TrackEventKind::Meta(MetaMessage::KeySignature(sharps, minor)) => {
+            Some(RawKind::KeySignature { sharps, minor })
+        }
         TrackEventKind::Meta(MetaMessage::Lyric(_))
         | TrackEventKind::Meta(MetaMessage::Text(_)) => None,
         _ => None,
     }
 }
 
-struct ImportState<'a> {
-    scale: &'a Scale,
-    semitones: i32,
-    book: Book,
-    open: HashMap<(u8, u8), VecDeque<i64>>,
-    unmatched: Vec<UnmatchedNote>,
+struct CollectedMidi {
+    notes: Vec<MidiNote>,
+    tempos: Vec<(i64, u64)>,
+    signatures: Vec<(i64, u8, u8)>,
+    duration: TimeUs,
+    lowest: Option<u8>,
+    highest: Option<u8>,
+    key_signature: Option<(i8, bool)>,
 }
 
-impl ImportState<'_> {
-    fn close_note(&mut self, channel: u8, key: u8, end: i64) -> Result<(), FormatError> {
+enum Place {
+    Tracks { tracks: Vec<TrackIndex>, midi: u8 },
+    Miss { midi: u8, kind: MissKind },
+}
+
+fn collect_midi(data: &[u8]) -> Result<CollectedMidi, FormatError> {
+    let smf = Smf::parse(data)?;
+    let ppq = match smf.header.timing {
+        Timing::Metrical(ticks) => u64::from(ticks.as_int()),
+        Timing::Timecode(_, _) => {
+            return Err(FormatError::message("SMPTE MIDI timing is not supported"));
+        }
+    };
+    if ppq == 0 {
+        return Err(FormatError::message("midi pulses per quarter is 0"));
+    }
+
+    let mut raw = Vec::new();
+    let mut order = 0u64;
+    for (track_index, track) in smf.tracks.iter().enumerate() {
+        let mut tick = 0u64;
+        for event in track {
+            tick = tick.saturating_add(u64::from(event.delta.as_int()));
+            if let Some(kind) = owned_event(event) {
+                raw.push(RawEvent {
+                    tick,
+                    order,
+                    track: track_index,
+                    kind,
+                });
+                order += 1;
+            }
+        }
+    }
+    raw.sort_by(|a, b| {
+        a.tick
+            .cmp(&b.tick)
+            .then(a.order.cmp(&b.order))
+            .then(a.track.cmp(&b.track))
+    });
+
+    let mut changes: Vec<(u64, u64)> = Vec::new();
+    for event in &raw {
+        if let RawKind::Tempo(tempo) = event.kind {
+            if tempo == 0 {
+                return Err(FormatError::message("midi tempo is 0"));
+            }
+            if let Some(last) = changes.last_mut() {
+                if last.0 == event.tick {
+                    last.1 = tempo;
+                    continue;
+                }
+            }
+            changes.push((event.tick, tempo));
+        }
+    }
+
+    let mut sink = NoteSink::default();
+    let mut tempos = Vec::new();
+    let mut signatures = Vec::new();
+    let mut key_signature = None;
+    for event in &raw {
+        let time = tick_to_us(event.tick, &changes, ppq)?;
+        match event.kind {
+            RawKind::Tempo(tempo) => tempos.push((time, tempo)),
+            RawKind::Signature {
+                numerator,
+                denominator,
+            } => signatures.push((time, numerator, denominator)),
+            RawKind::KeySignature { sharps, minor } => {
+                if key_signature.is_none() {
+                    key_signature = Some((sharps, minor));
+                }
+            }
+            RawKind::NoteOn { channel, key, vel } => {
+                if vel == 0 {
+                    sink.close(channel, key, time);
+                } else {
+                    sink.open(channel, key, time);
+                }
+            }
+            RawKind::NoteOff { channel, key } => sink.close(channel, key, time),
+        }
+    }
+    Ok(CollectedMidi {
+        notes: sink.notes,
+        tempos,
+        signatures,
+        duration: TimeUs(sink.duration),
+        lowest: sink.lowest,
+        highest: sink.highest,
+        key_signature,
+    })
+}
+
+#[derive(Default)]
+struct NoteSink {
+    open: HashMap<(u8, u8), VecDeque<i64>>,
+    notes: Vec<MidiNote>,
+    duration: i64,
+    lowest: Option<u8>,
+    highest: Option<u8>,
+}
+
+impl NoteSink {
+    fn open(&mut self, channel: u8, key: u8, time: i64) {
+        self.open.entry((channel, key)).or_default().push_back(time);
+    }
+
+    fn close(&mut self, channel: u8, key: u8, end: i64) {
         let Some(start) = self
             .open
             .get_mut(&(channel, key))
             .and_then(VecDeque::pop_front)
         else {
-            return Ok(());
+            return;
         };
         if end < start {
-            return Ok(());
+            return;
         }
         let length = end - start;
-        let shifted = i32::from(key) + self.semitones;
-        let Some(midi) = u8::try_from(shifted).ok().filter(|midi| *midi <= 127) else {
-            self.unmatched.push(UnmatchedNote {
-                midi: key,
-                start: TimeUs(start),
-                length: TimeUs(length),
-            });
-            return Ok(());
-        };
-        match find_track(self.scale, channel, midi)? {
-            Some(track) => {
-                self.book
-                    .add_hole(Hole {
-                        track,
-                        start: TimeUs(start),
-                        length: TimeUs(length),
-                    })
-                    .map_err(|err| FormatError::message(err.to_string()))?;
-            }
-            None => self.unmatched.push(UnmatchedNote {
-                midi,
-                start: TimeUs(start),
-                length: TimeUs(length),
-            }),
-        }
-        Ok(())
+        self.duration = self.duration.max(end);
+        self.lowest = Some(self.lowest.map_or(key, |low| low.min(key)));
+        self.highest = Some(self.highest.map_or(key, |high| high.max(key)));
+        self.notes.push(MidiNote {
+            channel,
+            key,
+            start: TimeUs(start),
+            length: TimeUs(length),
+        });
     }
 }
 
-fn find_track(scale: &Scale, channel: u8, midi: u8) -> Result<Option<TrackIndex>, FormatError> {
-    for (index, def) in scale.tracks().iter().enumerate() {
-        let matches = match def {
-            TrackDef::Percussion {
-                midi: track_midi, ..
-            } => channel == 9 && *track_midi == midi,
-            TrackDef::Note {
-                midi: track_midi, ..
-            } => channel != 9 && *track_midi == midi,
-            _ => false,
+fn place_note(lookup: &ScaleLookup, note: &MidiNote, options: &MidiImportOptions) -> Place {
+    let shifted = i32::from(note.key) + options.semitones;
+    let Some(midi) = u8::try_from(shifted).ok().filter(|midi| *midi <= 127) else {
+        return Place::Miss {
+            midi: note.key,
+            kind: MissKind::OutsideMidi,
         };
-        if matches {
-            let index = u16::try_from(index)
-                .map_err(|_| FormatError::message("track index does not fit in u16"))?;
-            return Ok(Some(TrackIndex(index)));
+    };
+    let mut tracks = Vec::new();
+    if let Some(track) = lookup.find(note.channel, midi) {
+        tracks.push(track);
+    } else if options.fold_octaves && note.channel != 9 {
+        if let Some(track) = lookup.fold(midi) {
+            tracks.push(track);
         }
     }
-    Ok(None)
+    if tracks.is_empty() {
+        return Place::Miss {
+            midi,
+            kind: lookup.miss_kind(note.channel, midi),
+        };
+    }
+    if note.channel != 9 {
+        let placed = lookup.track_midi(tracks[0]).unwrap_or(midi);
+        for group in &options.double_groups {
+            if let Some(track) = lookup.group_track(group, placed) {
+                if !tracks.contains(&track) {
+                    tracks.push(track);
+                }
+            }
+        }
+    }
+    Place::Tracks { tracks, midi }
+}
+
+struct ScaleLookup {
+    notes: [Option<TrackIndex>; 128],
+    drums: [Option<TrackIndex>; 128],
+    groups: HashMap<String, [Option<TrackIndex>; 128]>,
+    track_midi: Vec<Option<u8>>,
+    track_group: Vec<Option<String>>,
+    lowest: Option<u8>,
+    highest: Option<u8>,
+    bass_group: Option<String>,
+}
+
+impl ScaleLookup {
+    fn empty() -> Self {
+        Self {
+            notes: [None; 128],
+            drums: [None; 128],
+            groups: HashMap::new(),
+            track_midi: Vec::new(),
+            track_group: Vec::new(),
+            lowest: None,
+            highest: None,
+            bass_group: None,
+        }
+    }
+
+    fn new(scale: &Scale) -> Result<Self, FormatError> {
+        let mut lookup = Self::empty();
+        lookup.bass_group = bass_group_name(scale);
+        for (index, def) in scale.tracks().iter().enumerate() {
+            let track = TrackIndex(
+                u16::try_from(index)
+                    .map_err(|_| FormatError::message("track index does not fit in u16"))?,
+            );
+            match def {
+                TrackDef::Note {
+                    midi,
+                    pipe_stop_group,
+                } => {
+                    lookup.track_midi.push(Some(*midi));
+                    lookup.track_group.push(pipe_stop_group.clone());
+                    if lookup.notes[usize::from(*midi)].is_none() {
+                        lookup.notes[usize::from(*midi)] = Some(track);
+                    }
+                    lookup.lowest = Some(lookup.lowest.map_or(*midi, |low| low.min(*midi)));
+                    lookup.highest = Some(lookup.highest.map_or(*midi, |high| high.max(*midi)));
+                    if let Some(group) = pipe_stop_group.as_deref().filter(|name| !name.is_empty())
+                    {
+                        let slots = lookup
+                            .groups
+                            .entry(group.to_string())
+                            .or_insert([None; 128]);
+                        if slots[usize::from(*midi)].is_none() {
+                            slots[usize::from(*midi)] = Some(track);
+                        }
+                    }
+                }
+                TrackDef::Percussion { midi, .. } => {
+                    lookup.track_midi.push(Some(*midi));
+                    lookup.track_group.push(None);
+                    if lookup.drums[usize::from(*midi)].is_none() {
+                        lookup.drums[usize::from(*midi)] = Some(track);
+                    }
+                }
+                _ => {
+                    lookup.track_midi.push(None);
+                    lookup.track_group.push(None);
+                }
+            }
+        }
+        Ok(lookup)
+    }
+
+    fn find(&self, channel: u8, midi: u8) -> Option<TrackIndex> {
+        let slot = usize::from(midi);
+        if channel == 9 {
+            self.drums[slot]
+        } else {
+            self.notes[slot]
+        }
+    }
+
+    fn fold(&self, midi: u8) -> Option<TrackIndex> {
+        for octave in 1..=10 {
+            for delta in [-12 * octave, 12 * octave] {
+                let next = i32::from(midi) + delta;
+                let Ok(key) = u8::try_from(next) else {
+                    continue;
+                };
+                if key > 127 {
+                    continue;
+                }
+                if let Some(track) = self.notes[usize::from(key)] {
+                    return Some(track);
+                }
+            }
+        }
+        None
+    }
+
+    fn group_track(&self, group: &str, midi: u8) -> Option<TrackIndex> {
+        self.groups
+            .get(group)
+            .and_then(|slots| slots[usize::from(midi)])
+    }
+
+    fn track_midi(&self, track: TrackIndex) -> Option<u8> {
+        self.track_midi.get(usize::from(track.0)).copied().flatten()
+    }
+
+    fn miss_kind(&self, channel: u8, midi: u8) -> MissKind {
+        if channel == 9 {
+            return MissKind::Percussion;
+        }
+        match (self.lowest, self.highest) {
+            (Some(low), Some(high)) if midi < low || midi > high => MissKind::OutOfRange,
+            (Some(_), Some(_)) => MissKind::NotOnScale,
+            _ => MissKind::OutOfRange,
+        }
+    }
+
+    fn nearest_note(&self, midi: u8) -> Option<RecoverPlace> {
+        nearest_slot(&self.notes, midi).map(|(track, placed)| RecoverPlace {
+            track,
+            midi: placed,
+            how: RecoverHow::Nearest,
+        })
+    }
+
+    fn nearest_drum(&self, midi: u8) -> Option<RecoverPlace> {
+        nearest_slot(&self.drums, midi).map(|(track, placed)| RecoverPlace {
+            track,
+            midi: placed,
+            how: RecoverHow::Nearest,
+        })
+    }
+
+    fn tracks_on_bass(&self, tracks: &[TrackIndex]) -> bool {
+        let Some(group) = self.bass_group.as_deref() else {
+            return false;
+        };
+        tracks.iter().any(|track| {
+            self.track_group
+                .get(usize::from(track.0))
+                .and_then(|name| name.as_deref())
+                == Some(group)
+        })
+    }
+}
+
+fn nearest_slot(slots: &[Option<TrackIndex>; 128], midi: u8) -> Option<(TrackIndex, u8)> {
+    let mut best: Option<(u8, TrackIndex, u8)> = None;
+    for (key, track) in slots.iter().enumerate() {
+        let Some(track) = *track else {
+            continue;
+        };
+        let Ok(placed) = u8::try_from(key) else {
+            continue;
+        };
+        let distance = midi.abs_diff(placed);
+        let better = match best {
+            None => true,
+            Some((best_distance, _, best_placed)) => {
+                distance < best_distance || (distance == best_distance && placed < best_placed)
+            }
+        };
+        if better {
+            best = Some((distance, track, placed));
+        }
+    }
+    best.map(|(_, track, placed)| (track, placed))
+}
+
+/// Pitch-class coverage of `scale`, plus how many shifted notes ask for each class.
+pub fn scale_coverage(notes: &[MidiNote], scale: &Scale, semitones: i32) -> ScaleCoverage {
+    let bass = bass_group_name(scale);
+    let mut groups: Vec<GroupCoverage> = Vec::new();
+    let mut whole = [0u8; 12];
+    for track in scale.tracks() {
+        let TrackDef::Note {
+            midi,
+            pipe_stop_group,
+        } = track
+        else {
+            continue;
+        };
+        let class = usize::from(*midi % 12);
+        whole[class] = whole[class].saturating_add(1);
+        let name = pipe_stop_group
+            .as_deref()
+            .filter(|name| !name.is_empty())
+            .unwrap_or("");
+        if name.is_empty() {
+            continue;
+        }
+        if let Some(row) = groups.iter_mut().find(|row| row.name == name) {
+            row.class_tracks[class] = row.class_tracks[class].saturating_add(1);
+        } else {
+            let mut class_tracks = [0u8; 12];
+            class_tracks[class] = 1;
+            groups.push(GroupCoverage {
+                name: name.to_string(),
+                bass: bass.as_deref() == Some(name),
+                class_tracks,
+            });
+        }
+    }
+    if groups.is_empty() && whole.iter().any(|count| *count > 0) {
+        groups.push(GroupCoverage {
+            name: scale.name().to_string(),
+            bass: false,
+            class_tracks: whole,
+        });
+    }
+    let mut demand = [0u16; 12];
+    for note in notes {
+        if note.channel == 9 {
+            continue;
+        }
+        let shifted = i32::from(note.key) + semitones;
+        if let Ok(midi) = u8::try_from(shifted) {
+            if midi <= 127 {
+                let class = usize::from(midi % 12);
+                demand[class] = demand[class].saturating_add(1);
+            }
+        }
+    }
+    ScaleCoverage {
+        groups,
+        whole,
+        demand,
+    }
+}
+
+/// Groups that share at least one pitch with another group.
+pub fn double_targets(scale: &Scale) -> Vec<DoubleTarget> {
+    let mut pitches: HashMap<u8, Vec<String>> = HashMap::new();
+    for track in scale.tracks() {
+        let TrackDef::Note {
+            midi,
+            pipe_stop_group,
+        } = track
+        else {
+            continue;
+        };
+        let Some(group) = pipe_stop_group.as_deref().filter(|name| !name.is_empty()) else {
+            continue;
+        };
+        pitches.entry(*midi).or_default().push(group.to_string());
+    }
+    let mut shared: HashMap<String, usize> = HashMap::new();
+    for groups in pitches.values() {
+        let mut unique = groups.clone();
+        unique.sort();
+        unique.dedup();
+        if unique.len() < 2 {
+            continue;
+        }
+        for group in unique {
+            *shared.entry(group).or_insert(0) += 1;
+        }
+    }
+    let mut rows: Vec<DoubleTarget> = shared
+        .into_iter()
+        .map(|(group, shared)| DoubleTarget { group, shared })
+        .collect();
+    rows.sort_by(|a, b| a.group.cmp(&b.group));
+    rows
+}
+
+/// Name of the bass group, when the scale has one.
+pub fn bass_group_name(scale: &Scale) -> Option<String> {
+    let profile = scale.profile();
+    if let Some(name) = profile
+        .group_names
+        .iter()
+        .find(|name| name.eq_ignore_ascii_case("BASSE") || name.eq_ignore_ascii_case("BASS"))
+    {
+        return Some(name.clone());
+    }
+    None
+}
+
+fn bass_flags(notes: &[MidiNote]) -> Vec<bool> {
+    let mut flags = vec![false; notes.len()];
+    let mut by_start: HashMap<i64, Vec<usize>> = HashMap::new();
+    for (index, note) in notes.iter().enumerate() {
+        if note.channel != 9 {
+            by_start.entry(note.start.0).or_default().push(index);
+        }
+    }
+    for indexes in by_start.values() {
+        let Some(lowest) = indexes
+            .iter()
+            .copied()
+            .min_by_key(|index| notes[*index].key)
+        else {
+            continue;
+        };
+        flags[lowest] = true;
+    }
+    flags
 }
 
 fn tick_to_us(tick: u64, changes: &[(u64, u64)], ppq: u64) -> Result<i64, FormatError> {

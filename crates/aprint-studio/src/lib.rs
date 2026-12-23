@@ -15,6 +15,8 @@ mod icons;
 mod instrument_app;
 mod instrument_editor;
 mod instrument_pick;
+mod issue_fix;
+mod midi_import;
 #[cfg(not(target_arch = "wasm32"))]
 mod model_tool;
 mod new_book;

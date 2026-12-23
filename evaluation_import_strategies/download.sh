@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")" && pwd)"
+DEST="$ROOT/midi"
+mkdir -p "$DEST"
+BASE="https://www.mutopiaproject.org/ftp"
+download() {
+  local url="$1" out="$2"
+  curl -fsSL --retry 3 --retry-delay 1 -o "$DEST/$out" "$url"
+}
+download "$BASE/BachJS/BWV846/wtk1-prelude1/wtk1-prelude1.mid" "bach-wtk1-prelude1-c-major.mid"
+download "$BASE/BachJS/BWV772/bach-invention-01/bach-invention-01.mid" "bach-invention-01-c-major.mid"
+download "$BASE/BeethovenLv/WoO59/fur_Elise_WoO59/fur_Elise_WoO59.mid" "beethoven-fur-elise.mid"
+download "$BASE/MozartWA/KV331/KV331_3_RondoAllaTurca/KV331_3_RondoAllaTurca.mid" "mozart-alla-turca.mid"
+download "$BASE/BachJS/BWV847/bwv847a/bwv847a.mid" "bach-wtk1-prelude2-c-minor.mid"
+download "$BASE/BachJS/BWVAnh114/anna-magdalena-04/anna-magdalena-04.mid" "bach-minuet-g-major.mid"
+download "$BASE/SatieE/gymnopedie_1/gymnopedie_1.mid" "satie-gymnopedie-1.mid"
+download "$BASE/JoplinS/maple/maple.mid" "joplin-maple-leaf-rag.mid"
+download "$BASE/ChopinFF/O28/Chop-28-7/Chop-28-7.mid" "chopin-prelude-op28-7.mid"
+download "$BASE/DebussyC/L75/debussy_Ste_Bergamesq_Clair/debussy_Ste_Bergamesq_Clair.mid" "debussy-clair-de-lune.mid"
+download "$BASE/BachJS/BWV639/Ich_ruf_zu_dir/Ich_ruf_zu_dir.mid" "bach-ich-ruf-zu-dir-bwv639.mid"
+download "$BASE/Traditional/greensleeves/greensleeves.mid" "traditional-greensleeves.mid"
+download "$BASE/PachelbelJ/CanonInD/CanonInD.mid" "pachelbel-canon-d.mid"
+download "$BASE/MozartWA/KV525/eine-kleine-nachtmusik-mvt1/eine-kleine-nachtmusik-mvt1.mid" "mozart-eine-kleine-nachtmusik-1.mid"
+download "$BASE/BeethovenLv/ode/ode.mid" "beethoven-ode-to-joy.mid"
+download "$BASE/ChopinFF/O9/chopin_nocturne_op9_n2/chopin_nocturne_op9_n2.mid" "chopin-nocturne-op9-2.mid"
+cp "$ROOT/../data/models/52-limonaire-example.mid" "$DEST/controle-52-limonaire-example.mid"
+echo "Corpus written to $DEST"

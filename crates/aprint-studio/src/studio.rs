@@ -196,6 +196,8 @@ struct DocumentView {
     soundfont: Option<Vec<u8>>,
     /// Playhead of this book while it is not the one whose audio is running.
     playhead_us: i64,
+    /// MIDI notes that found no track when this book was imported.
+    unmatched: Vec<aprint_formats::UnmatchedNote>,
 }
 
 impl DocumentView {
@@ -213,6 +215,7 @@ impl DocumentView {
             selected_instrument: None,
             soundfont: None,
             playhead_us: 0,
+            unmatched: Vec::new(),
         }
     }
 }
@@ -394,14 +397,14 @@ struct StudioApp {
     brief_description: String,
     /// Derived staff reading, rebuilt when the open book or its hole count changes.
     staff_cache: Option<(usize, usize, aprint_kernel::StaffScore)>,
-    import_open: bool,
-    import_name: String,
-    import_bytes: Option<Vec<u8>>,
+    midi_import: Option<crate::midi_import::MidiImportDraft>,
     pending_view: PendingView,
     playing: bool,
     /// Open book whose rendered audio is running. Tab switches leave this unchanged.
     playing_index: Option<usize>,
     scroll_to: Option<HoleId>,
+    /// Time to bring into view when a leftover MIDI note has no hole yet.
+    scroll_us: Option<i64>,
     semitones: i32,
     transpose_open: bool,
     #[cfg(not(target_arch = "wasm32"))]
@@ -543,13 +546,12 @@ impl StudioApp {
             brief_instrument: String::new(),
             brief_description: String::new(),
             staff_cache: None,
-            import_open: false,
-            import_name: String::new(),
-            import_bytes: None,
+            midi_import: None,
             pending_view,
             playing: false,
             playing_index: None,
             scroll_to: None,
+            scroll_us: None,
             semitones: 0,
             transpose_open: false,
             #[cfg(not(target_arch = "wasm32"))]
@@ -748,11 +750,16 @@ impl StudioApp {
                         {
                             self.begin_new_book();
                         }
-                        if self
-                            .file_chooser_command(ui, icons::IMPORT, text.file_import_midi, None)
-                            .clicked()
+                        if editor_ui::menu_command(
+                            ui,
+                            true,
+                            icons::IMPORT,
+                            text.file_import_midi,
+                            None,
+                        )
+                        .clicked()
                         {
-                            self.pending = Some(Pending::ImportMidi);
+                            self.begin_midi_import();
                         }
                         if self
                             .file_chooser_command(
@@ -1583,7 +1590,20 @@ impl StudioApp {
         let close_label = crate::i18n::t().close_book;
         editor_ui::tab_bar(ui, |tabs| {
             for (index, title, active) in &books {
-                if tabs.tab(*active, icons::BOOK, title).clicked() {
+                let missing = self
+                    .document_views
+                    .get(*index)
+                    .map(|view| view.unmatched.len())
+                    .unwrap_or(0);
+                let label = if missing > 0 {
+                    crate::i18n::fill(
+                        crate::i18n::t().tab_unmatched,
+                        &[("name", title), ("n", &missing.to_string())],
+                    )
+                } else {
+                    title.clone()
+                };
+                if tabs.tab(*active, icons::BOOK, &label).clicked() {
                     activate = Some(*index);
                 }
                 if several && tabs.close(close_label).clicked() {
@@ -3631,6 +3651,10 @@ impl StudioApp {
             .auto_shrink([false; 2])
             .show(ui, |ui| {
                 let gap = f32::from(crate::theme::SPACE_LG);
+                if self.active_unmatched_count() > 0 {
+                    self.leftover_ui(ui);
+                    ui.add_space(gap);
+                }
                 self.issues_ui(ui);
                 ui.add_space(gap);
                 self.book_facts_ui(ui);
@@ -3653,15 +3677,317 @@ impl StudioApp {
             ui.label(crate::theme::sidebar_heading(&title));
             return;
         }
+        let overlap_count = issues
+            .iter()
+            .filter(|issue| issue.kind == IssueKind::OverlappingHole)
+            .count();
+        let mut look = None;
+        let mut fix = None;
+        let mut reduce_all = false;
+        let mut merge_all = false;
         folding_section(ui, "book-issues", &title, text.issues_hint, |ui| {
-            for issue in &issues {
-                if ui.button(issue_name(issue)).clicked() {
-                    self.scroll_to = issue.holes.first().copied();
-                    self.selection = issue.holes.iter().copied().collect();
-                }
-                editor_ui::hint_line(ui, issue_help(issue));
+            if overlap_count > 1 {
+                ui.horizontal_wrapped(|ui| {
+                    if ui.button(text.issue_reduce_all).clicked() {
+                        reduce_all = true;
+                    }
+                    if ui.button(text.edit_merge).clicked() {
+                        merge_all = true;
+                    }
+                });
+                ui.add_space(f32::from(crate::theme::SPACE_SM));
+            }
+            for (index, issue) in issues.iter().enumerate() {
+                ui.push_id(index, |ui| {
+                    if ui.button(issue_name(issue)).clicked() {
+                        look = Some(issue.clone());
+                    }
+                    editor_ui::hint_line(ui, issue_help(issue));
+                    ui.horizontal_wrapped(|ui| {
+                        if ui.button(text.issue_look).clicked() {
+                            look = Some(issue.clone());
+                        }
+                        if let Some(label) = issue_fix_label(issue) {
+                            let can = self.issue_fix_edit(issue).is_some();
+                            let button = ui.add_enabled(can, egui::Button::new(label));
+                            let button = if can {
+                                button
+                            } else {
+                                button.on_disabled_hover_text(text.issue_cannot_fix)
+                            };
+                            if button.clicked() {
+                                fix = Some(issue.clone());
+                            }
+                        }
+                    });
+                    ui.add_space(f32::from(crate::theme::SPACE_SM));
+                });
             }
         });
+        if let Some(issue) = look {
+            self.look_at_issue(&issue);
+        }
+        if reduce_all {
+            self.reduce_all_overlaps();
+        } else if merge_all {
+            self.merge();
+        } else if let Some(issue) = fix {
+            self.apply_issue_fix(&issue);
+        }
+    }
+
+    fn leftover_ui(&mut self, ui: &mut egui::Ui) {
+        let text = crate::i18n::t();
+        let notes = self.active_unmatched();
+        if notes.is_empty() {
+            return;
+        }
+        let title = crate::i18n::fill(text.leftover_header, &[("n", &notes.len().to_string())]);
+        let scale = self.host.active_book().map(|book| book.scale().clone());
+        let mut look = None;
+        let mut place = None;
+        let mut fold_all = false;
+        folding_section(ui, "book-leftover", &title, text.leftover_hint, |ui| {
+            let can_fold_all = scale.as_ref().is_some_and(|scale| {
+                notes.iter().any(|note| {
+                    aprint_formats::recover_place(scale, note.midi, note.channel)
+                        .is_some_and(|place| place.how == aprint_formats::RecoverHow::FoldOctave)
+                })
+            });
+            let fold = ui.add_enabled(can_fold_all, egui::Button::new(text.leftover_fold_all));
+            let fold = if can_fold_all {
+                fold
+            } else {
+                fold.on_disabled_hover_text(text.leftover_none_fit)
+            };
+            if fold.clicked() {
+                fold_all = true;
+            }
+            ui.add_space(f32::from(crate::theme::SPACE_SM));
+            for (index, note) in notes.iter().enumerate() {
+                ui.push_id(index, |ui| {
+                    let line = leftover_line(note);
+                    if ui.button(&line).clicked() {
+                        look = Some(index);
+                    }
+                    ui.horizontal_wrapped(|ui| {
+                        if ui.button(text.issue_look).clicked() {
+                            look = Some(index);
+                        }
+                        let recover = scale.as_ref().and_then(|scale| {
+                            aprint_formats::recover_place(scale, note.midi, note.channel)
+                        });
+                        if recover.is_some_and(|place| {
+                            place.how == aprint_formats::RecoverHow::FoldOctave
+                        }) && ui.button(text.leftover_fold).clicked()
+                        {
+                            place = Some((index, aprint_formats::RecoverHow::FoldOctave));
+                        }
+                        if recover.is_some() && ui.button(text.leftover_nearest).clicked() {
+                            place = Some((index, aprint_formats::RecoverHow::Nearest));
+                        }
+                    });
+                    ui.add_space(f32::from(crate::theme::SPACE_SM));
+                });
+            }
+        });
+        if let Some(index) = look {
+            self.look_at_unmatched(index);
+        }
+        if fold_all {
+            self.fold_all_unmatched();
+        } else if let Some((index, how)) = place {
+            self.place_unmatched(index, how);
+        }
+    }
+
+    fn active_unmatched_count(&self) -> usize {
+        self.host
+            .active_index()
+            .and_then(|index| self.document_views.get(index))
+            .map(|view| view.unmatched.len())
+            .unwrap_or(0)
+    }
+
+    fn active_unmatched(&self) -> Vec<aprint_formats::UnmatchedNote> {
+        self.host
+            .active_index()
+            .and_then(|index| self.document_views.get(index))
+            .map(|view| view.unmatched.clone())
+            .unwrap_or_default()
+    }
+
+    fn remember_unmatched(&mut self, notes: Vec<aprint_formats::UnmatchedNote>) {
+        let Some(index) = self.host.active_index() else {
+            return;
+        };
+        if let Some(slot) = self.document_views.get_mut(index) {
+            slot.unmatched = notes;
+        }
+    }
+
+    fn look_at_issue(&mut self, issue: &Issue) {
+        self.scroll_to = issue.holes.first().copied();
+        self.selection = issue.holes.iter().copied().collect();
+        if let Some(id) = issue.holes.first().copied() {
+            if let Some(book) = self.host.active_book() {
+                if let Some(hole) = book.hole(id) {
+                    let ids = book.holes_intersecting(hole.track, hole.start, hole.length);
+                    if issue.kind == IssueKind::OverlappingHole {
+                        self.selection = ids.into_iter().collect();
+                    }
+                }
+            }
+        }
+    }
+
+    fn look_at_unmatched(&mut self, index: usize) {
+        let Some(note) = self.active_unmatched().get(index).cloned() else {
+            return;
+        };
+        self.selection.clear();
+        self.playhead_us = note.start.0.max(0);
+        self.scroll_us = Some(note.start.0);
+        self.status = leftover_line(&note);
+    }
+
+    fn issue_fix_edit(&self, issue: &Issue) -> Option<Edit> {
+        let book = self.host.active_book()?;
+        match issue.kind {
+            IssueKind::OverlappingHole => {
+                crate::issue_fix::trim_overlap(book, *issue.holes.first()?)
+            }
+            IssueKind::HoleTooSmall => crate::issue_fix::lengthen_hole(book, *issue.holes.first()?),
+            IssueKind::InterleaveTooShort => crate::issue_fix::widen_gap(book, issue),
+        }
+    }
+
+    fn apply_issue_fix(&mut self, issue: &Issue) {
+        let Some(edit) = self.issue_fix_edit(issue) else {
+            self.status = crate::i18n::t().issue_cannot_fix.into();
+            return;
+        };
+        let success = match issue.kind {
+            IssueKind::OverlappingHole => crate::i18n::t().issue_reduced,
+            IssueKind::HoleTooSmall => crate::i18n::t().issue_lengthened,
+            IssueKind::InterleaveTooShort => crate::i18n::t().issue_widened,
+        };
+        if self.apply_edit(edit, success) {
+            self.look_at_issue(issue);
+        }
+    }
+
+    fn reduce_all_overlaps(&mut self) {
+        let Some(edit) = self
+            .host
+            .active_book()
+            .and_then(crate::issue_fix::trim_all_overlaps)
+        else {
+            self.status = crate::i18n::t().no_overlaps.into();
+            return;
+        };
+        self.apply_edit(edit, crate::i18n::t().issue_reduced_all);
+    }
+
+    fn place_unmatched(&mut self, index: usize, how: aprint_formats::RecoverHow) {
+        let Some(note) = self.active_unmatched().get(index).cloned() else {
+            return;
+        };
+        let Some(book) = self.host.active_book() else {
+            return;
+        };
+        let Some(place) = aprint_formats::recover_place(book.scale(), note.midi, note.channel)
+        else {
+            self.status = crate::i18n::t().leftover_none_fit.into();
+            return;
+        };
+        if how == aprint_formats::RecoverHow::FoldOctave
+            && place.how != aprint_formats::RecoverHow::FoldOctave
+        {
+            self.status = crate::i18n::t().leftover_none_fit.into();
+            return;
+        }
+        let ids = crate::view::fresh_hole_ids(book.holes().into_iter().map(|(id, _)| id), 1);
+        let Some(id) = ids.first().copied() else {
+            return;
+        };
+        let hole = Hole {
+            track: place.track,
+            start: note.start,
+            length: note.length,
+        };
+        let track_name = editor_ui::note_text(place.midi);
+        if self.apply_edit(
+            Edit::AddHoles {
+                holes: vec![(id, hole)],
+            },
+            &crate::i18n::fill(
+                crate::i18n::t().leftover_placed,
+                &[
+                    ("note", &editor_ui::note_text(note.midi)),
+                    ("track", &track_name),
+                ],
+            ),
+        ) {
+            self.drop_unmatched(index);
+            self.selection = std::iter::once(id).collect();
+            self.scroll_to = Some(id);
+        }
+    }
+
+    fn fold_all_unmatched(&mut self) {
+        let notes = self.active_unmatched();
+        let Some(book) = self.host.active_book() else {
+            return;
+        };
+        let scale = book.scale().clone();
+        let existing: Vec<HoleId> = book.holes().into_iter().map(|(id, _)| id).collect();
+        let mut planned = Vec::new();
+        let mut kept = Vec::new();
+        for note in notes {
+            match aprint_formats::recover_place(&scale, note.midi, note.channel) {
+                Some(place) if place.how == aprint_formats::RecoverHow::FoldOctave => {
+                    planned.push((note, place));
+                }
+                _ => kept.push(note),
+            }
+        }
+        if planned.is_empty() {
+            self.status = crate::i18n::t().leftover_none_fit.into();
+            return;
+        }
+        let ids = crate::view::fresh_hole_ids(existing, planned.len());
+        let holes: Vec<_> = ids
+            .iter()
+            .copied()
+            .zip(planned.iter().map(|(note, place)| Hole {
+                track: place.track,
+                start: note.start,
+                length: note.length,
+            }))
+            .collect();
+        let count = holes.len();
+        if self.apply_edit(
+            Edit::AddHoles { holes },
+            &crate::i18n::fill(
+                crate::i18n::t().leftover_placed_all,
+                &[("n", &count.to_string())],
+            ),
+        ) {
+            self.remember_unmatched(kept);
+            self.selection = ids.into_iter().collect();
+        }
+    }
+
+    fn drop_unmatched(&mut self, index: usize) {
+        let Some(doc) = self.host.active_index() else {
+            return;
+        };
+        if let Some(slot) = self.document_views.get_mut(doc) {
+            if index < slot.unmatched.len() {
+                slot.unmatched.remove(index);
+            }
+        }
     }
 
     fn sync_brief(&mut self) {
@@ -4066,62 +4392,211 @@ impl StudioApp {
         }
     }
 
-    fn import_window(&mut self, ctx: &egui::Context) {
-        if !self.import_open {
-            return;
-        }
-        let mut open = true;
-        let text = crate::i18n::t();
-        crate::theme::floating(text.dialog_import_midi, ctx)
-            .open(&mut open)
-            .collapsible(false)
-            .resizable(false)
-            .show(ctx, |ui| {
-                ui.label(text.transposition_semitones);
-                ui.add(egui::DragValue::new(&mut self.semitones).range(-24..=24));
-                if ui.button(text.import).clicked() {
-                    self.run_midi_import();
-                    self.import_open = false;
+    fn begin_midi_import(&mut self) {
+        if self.midi_import.is_none() {
+            let mut draft = crate::midi_import::MidiImportDraft::new();
+            if let Some(name) = self
+                .preferred_instrument_name()
+                .or_else(|| self.selected_instrument.clone())
+            {
+                if let Some(scale) = self
+                    .instruments
+                    .iter()
+                    .find(|item| item.instrument.name == name)
+                    .map(|item| item.instrument.scale.clone())
+                {
+                    draft.choose(&name, scale);
                 }
-            });
-        if !open {
-            self.import_open = false;
+            }
+            if let Some(book) = self.host.active_book() {
+                draft.set_fallback(book.scale().name().to_string(), book.scale().clone());
+            } else if let Some(scale) = self.working_scale.clone() {
+                draft.set_fallback(scale.name().to_string(), scale);
+            } else if let Some(scale) = self.scales.first().cloned() {
+                draft.set_fallback(scale.name().to_string(), scale);
+            }
+            self.midi_import = Some(draft);
+        }
+        if self
+            .midi_import
+            .as_ref()
+            .is_some_and(|draft| draft.needs_file())
+            && !self.file_dialog
+        {
+            self.pending = Some(Pending::ImportMidi);
         }
     }
 
-    fn run_midi_import(&mut self) {
-        let Some(data) = self.import_bytes.clone() else {
-            self.status = crate::i18n::t().choose_midi.into();
+    fn accept_midi_file(&mut self, name: String, bytes: Vec<u8>) {
+        if self.midi_import.is_none() {
+            self.begin_midi_import();
+            self.pending = None;
+        }
+        if let Some(draft) = self.midi_import.as_mut() {
+            draft.load_file(name, bytes);
+        }
+    }
+
+    fn midi_import_window(&mut self, ctx: &egui::Context) {
+        let Some(mut draft) = self.midi_import.take() else {
             return;
         };
-        let name = if self.import_name.is_empty() {
-            "MIDI".to_string()
-        } else {
-            self.import_name.clone()
-        };
-        let scale = self
-            .host
-            .active_book()
-            .map(|book| book.scale().clone())
-            .or_else(|| self.working_scale.clone())
-            .or_else(|| self.scales.first().cloned());
-        let Some(scale) = scale else {
-            self.status = crate::i18n::t().open_book_or_scale.into();
-            return;
-        };
-        match aprint_formats::import_midi(&data, &scale, self.semitones) {
+        let mut open = true;
+        let mut outcome = None;
+        let folder_open = self.library_ready();
+        let file_dialog = self.file_dialog;
+        crate::theme::floating(crate::i18n::t().dialog_import_midi, ctx)
+            .id(egui::Id::unique("aprint-midi-import"))
+            .open(&mut open)
+            .default_size([1100.0, 800.0])
+            .resizable(true)
+            .collapsible(false)
+            .show(ctx, |ui| {
+                outcome = draft.ui(
+                    ui,
+                    &self.instruments,
+                    folder_open,
+                    file_dialog,
+                    cfg!(not(target_arch = "wasm32")),
+                );
+            });
+        match outcome {
+            Some(crate::midi_import::MidiImportOutcome::ChooseFile) => {
+                self.midi_import = Some(draft);
+                if !self.file_dialog {
+                    self.pending = Some(Pending::ImportMidi);
+                }
+            }
+            Some(crate::midi_import::MidiImportOutcome::Import {
+                name,
+                bytes,
+                scale,
+                instrument,
+                options,
+            }) => self.run_midi_import(&name, &bytes, *scale, instrument, options),
+            Some(crate::midi_import::MidiImportOutcome::OpenModel {
+                name,
+                bytes,
+                scale,
+                instrument,
+                options,
+            }) => {
+                self.midi_import = Some(draft);
+                self.open_midi_import_model(&name, &bytes, *scale, instrument, options);
+            }
+            Some(crate::midi_import::MidiImportOutcome::Cancel) => {}
+            None if !open => {}
+            None => self.midi_import = Some(draft),
+        }
+    }
+
+    fn open_midi_import_model(
+        &mut self,
+        name: &str,
+        data: &[u8],
+        scale: aprint_kernel::Scale,
+        instrument: Option<String>,
+        options: aprint_formats::MidiImportOptions,
+    ) {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = (name, data, scale, instrument, options);
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            if !Path::new(name).is_file() {
+                self.status = crate::i18n::t().midi_import_need_path.into();
+                return;
+            }
+            let Ok(scan) = aprint_formats::scan_midi(data) else {
+                self.status =
+                    crate::i18n::fill(crate::i18n::t().could_not_import_midi, &[("err", "scan")]);
+                return;
+            };
+            let instruments = self
+                .instruments
+                .iter()
+                .map(|item| (item.instrument.name.clone(), item.instrument.scale.clone()))
+                .collect();
+            self.model_tools.sync(
+                self.scales.clone(),
+                instruments,
+                self.host.active_book().cloned(),
+            );
+            let mut binding = aprint_pipeline::SessionBinding::default();
+            binding.sync(
+                self.scales.clone(),
+                self.instruments
+                    .iter()
+                    .map(|item| (item.instrument.name.clone(), item.instrument.scale.clone()))
+                    .collect(),
+                self.host.active_book().cloned(),
+            );
+            let host = aprint_pipeline::share(binding);
+            let instrument_name = instrument
+                .clone()
+                .or_else(|| self.selected_instrument.clone())
+                .unwrap_or_else(|| scale.name().to_string());
+            match aprint_pipeline::midi_import_graph(
+                name,
+                &scale,
+                &instrument_name,
+                &options,
+                &scan.notes,
+                &host,
+            ) {
+                Ok(graph) => {
+                    self.model_tools.open_graph(graph);
+                    self.status = crate::i18n::t().midi_import_model_opened.into();
+                }
+                Err(err) => {
+                    self.status =
+                        crate::i18n::fill(crate::i18n::t().could_not_import_midi, &[("err", &err)]);
+                }
+            }
+        }
+    }
+
+    fn run_midi_import(
+        &mut self,
+        name: &str,
+        data: &[u8],
+        scale: aprint_kernel::Scale,
+        instrument: Option<String>,
+        options: aprint_formats::MidiImportOptions,
+    ) {
+        match aprint_formats::import_midi_with(data, &scale, options) {
             Ok(imported) => {
                 let unmatched = imported.unmatched.len();
-                self.halt_audio();
-                self.open_document(imported.book, None);
-                self.selection.clear();
-                self.playhead_us = 0;
-                self.audition_holes.clear();
-                self.announce_book_instrument(format!(
-                    "Imported {name}. {unmatched} notes had no track."
-                ));
+                let leftover = imported.unmatched;
+                let mut book = imported.book;
+                book.set_title(crate::midi_import::book_title(name));
+                if let Some(instrument) = instrument.clone() {
+                    book.meta_mut().instrument_name = instrument;
+                }
+                let prefix = crate::i18n::fill(
+                    crate::i18n::t().imported_midi,
+                    &[("name", name), ("unmatched", &unmatched.to_string())],
+                );
+                if let Some(instrument) = instrument {
+                    self.open_generated_book(book, instrument, prefix);
+                } else {
+                    self.halt_audio();
+                    self.adopt_book_scale(&book);
+                    self.open_document(book, None);
+                    self.selection.clear();
+                    self.playhead_us = 0;
+                    self.audition_holes.clear();
+                    self.announce_book_instrument(prefix);
+                }
+                self.remember_unmatched(leftover);
             }
-            Err(err) => self.status = format!("Could not import MIDI: {err}"),
+            Err(err) => {
+                self.status = crate::i18n::fill(
+                    crate::i18n::t().could_not_import_midi,
+                    &[("err", &err.to_string())],
+                );
+            }
         }
     }
 
@@ -4224,6 +4699,9 @@ impl StudioApp {
         if let Some(id) = self.scroll_to.take() {
             self.scroll_hole_into_view(id, f64::from(book_size.y));
         }
+        if let Some(time) = self.scroll_us.take() {
+            self.scroll_time_into_view(time, f64::from(book_size.y));
+        }
         self.handle_pointer(ui, &response, book_origin, book_size);
         #[cfg(not(target_arch = "wasm32"))]
         self.prepare_strip(ui.ctx(), book_size);
@@ -4304,6 +4782,16 @@ impl StudioApp {
         let rect = hole_rect_mm(book.scale(), &hole);
         self.view.origin_x_mm = rect.x_mm - 48.0 / self.view.px_per_mm;
         self.view.origin_y_mm = rect.y_mm + rect.h_mm * 0.5 - (book_h * 0.5) / self.view.px_per_mm;
+    }
+
+    fn scroll_time_into_view(&mut self, time_us: i64, book_h: f64) {
+        let Some(book) = self.host.active_book() else {
+            return;
+        };
+        let x_mm = book.scale().time_to_mm(TimeUs(time_us.max(0))).0;
+        self.view.origin_x_mm = x_mm - 48.0 / self.view.px_per_mm;
+        let mid_y = book.scale().width().0 * 0.5;
+        self.view.origin_y_mm = mid_y - (book_h * 0.5) / self.view.px_per_mm;
     }
 
     fn handle_pointer(
@@ -5441,7 +5929,7 @@ impl eframe::App for StudioApp {
         #[cfg(not(target_arch = "wasm32"))]
         self.pdf_window(&ctx);
         self.new_book_window(&ctx);
-        self.import_window(&ctx);
+        self.midi_import_window(&ctx);
         self.preferences_window(&ctx);
         self.close_book_window(&ctx);
         self.instrument_editor_window(&ctx);
@@ -5511,9 +5999,7 @@ impl StudioApp {
                     name, book, path, ..
                 } => self.adopt_opened_book(&name, *book, path),
                 crate::files::Msg::Midi { name, bytes, .. } => {
-                    self.import_name = if name.is_empty() { "MIDI".into() } else { name };
-                    self.import_bytes = Some(bytes);
-                    self.import_open = true;
+                    self.accept_midi_file(name, bytes);
                 }
                 crate::files::Msg::Saved {
                     name,
@@ -5685,6 +6171,33 @@ fn issue_help(issue: &Issue) -> &'static str {
         IssueKind::InterleaveTooShort => text.issue_gap_help,
         IssueKind::OverlappingHole => text.issue_overlap_help,
     }
+}
+
+fn issue_fix_label(issue: &Issue) -> Option<&'static str> {
+    let text = crate::i18n::t();
+    match issue.kind {
+        IssueKind::OverlappingHole => Some(text.issue_reduce),
+        IssueKind::HoleTooSmall => Some(text.issue_lengthen),
+        IssueKind::InterleaveTooShort => Some(text.issue_widen_gap),
+    }
+}
+
+fn leftover_line(note: &aprint_formats::UnmatchedNote) -> String {
+    let text = crate::i18n::t();
+    let reason = match note.kind {
+        aprint_formats::MissKind::OutsideMidi => text.midi_miss_outside,
+        aprint_formats::MissKind::Percussion => text.midi_miss_percussion,
+        aprint_formats::MissKind::OutOfRange => text.midi_miss_range,
+        aprint_formats::MissKind::NotOnScale => text.midi_miss_scale,
+    };
+    crate::i18n::fill(
+        text.leftover_line,
+        &[
+            ("note", &editor_ui::note_text(note.midi)),
+            ("time", &format_minutes_seconds(note.start.0)),
+            ("reason", reason),
+        ],
+    )
 }
 
 /// Ivory card. The gap between perforation lanes stays this color.
@@ -6685,5 +7198,206 @@ mod tests {
             app.host.active_book().expect("book").hole_count(),
             before + 1
         );
+    }
+
+    #[test]
+    fn midi_import_reads_the_sample_and_opens_a_book() {
+        let root = aprint_repository::repository_data_dir();
+        let book = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../data/surprise-fox-concert/Surprise Fox - 52 Bruder 107 Concert.book");
+        let mut app = StudioApp::new(Host::new(), Some(root), Some(book), None);
+        assert_eq!(app.host.document_count(), 1);
+        app.begin_midi_import();
+        app.pending = None;
+        let midi = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../data/models/52-limonaire-example.mid");
+        let bytes = std::fs::read(&midi).expect("sample midi");
+        app.accept_midi_file(midi.display().to_string(), bytes.clone());
+        let draft = app.midi_import.as_ref().expect("import window");
+        assert!(!draft.needs_file());
+
+        let ctx = eframe::egui::Context::default();
+        crate::theme::install(&ctx);
+        let input = eframe::egui::RawInput {
+            screen_rect: Some(eframe::egui::Rect::from_min_size(
+                eframe::egui::Pos2::ZERO,
+                eframe::egui::vec2(1280.0, 800.0),
+            )),
+            ..Default::default()
+        };
+        let mut output = ctx.run_ui(input, |ui| {
+            app.midi_import_window(ui.ctx());
+        });
+        output.textures_delta.clear();
+        assert!(app.midi_import.is_some());
+
+        let instrument = app
+            .instruments
+            .iter()
+            .find(|item| item.instrument.name == "52 Limonaire Fournier")
+            .expect("limonaire");
+        let scale = instrument.instrument.scale.clone();
+        app.run_midi_import(
+            &midi.display().to_string(),
+            &bytes,
+            scale,
+            Some("52 Limonaire Fournier".into()),
+            aprint_formats::MidiImportOptions {
+                semitones: 0,
+                fold_octaves: true,
+                double_groups: Vec::new(),
+            },
+        );
+        assert_eq!(app.host.document_count(), 2);
+        let imported = app.host.active_book().expect("imported");
+        assert_eq!(imported.title(), "52-limonaire-example");
+        assert_eq!(imported.meta().instrument_name, "52 Limonaire Fournier");
+        assert_eq!(imported.hole_count(), 5);
+        assert!(app.status.contains("52-limonaire-example.mid"));
+        assert_eq!(app.active_unmatched_count(), 0);
+    }
+
+    #[test]
+    fn imported_unmatched_notes_stay_with_the_book_tab() {
+        let root = aprint_repository::repository_data_dir();
+        let book = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../data/surprise-fox-concert/Surprise Fox - 52 Bruder 107 Concert.book");
+        let mut app = StudioApp::new(Host::new(), Some(root), Some(book), None);
+        app.begin_midi_import();
+        app.pending = None;
+        let midi = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../data/models/52-limonaire-example.mid");
+        let bytes = std::fs::read(&midi).expect("sample midi");
+        let ctx = eframe::egui::Context::default();
+        crate::theme::install(&ctx);
+        let input = eframe::egui::RawInput {
+            screen_rect: Some(eframe::egui::Rect::from_min_size(
+                eframe::egui::Pos2::ZERO,
+                eframe::egui::vec2(1280.0, 800.0),
+            )),
+            ..Default::default()
+        };
+        let mut output = ctx.run_ui(input, |ui| {
+            app.midi_import_window(ui.ctx());
+        });
+        output.textures_delta.clear();
+        let instrument = app
+            .instruments
+            .iter()
+            .find(|item| item.instrument.name == "52 Limonaire Fournier")
+            .expect("limonaire");
+        let scale = instrument.instrument.scale.clone();
+        app.run_midi_import(
+            &midi.display().to_string(),
+            &bytes,
+            scale,
+            Some("52 Limonaire Fournier".into()),
+            aprint_formats::MidiImportOptions {
+                semitones: 0,
+                fold_octaves: false,
+                double_groups: Vec::new(),
+            },
+        );
+        let before = app.active_unmatched_count();
+        assert!(before > 0);
+        let first = app.active_unmatched()[0].clone();
+        app.look_at_unmatched(0);
+        assert_eq!(app.scroll_us, Some(first.start.0));
+        app.place_unmatched(0, aprint_formats::RecoverHow::Nearest);
+        assert_eq!(app.active_unmatched_count(), before - 1);
+    }
+
+    #[test]
+    fn reducing_an_overlap_shortens_the_hole() {
+        let mut app = StudioApp::new(Host::new(), None, None, None);
+        app.open_book_bytes("one.book", book_xml("").as_bytes(), None);
+        let track = TrackIndex(0);
+        let first = {
+            let book = app.host.active_book_mut().expect("book");
+            let first = book
+                .add_hole(Hole::new(track, TimeUs(0), TimeUs(1_000_000)))
+                .unwrap();
+            book.add_hole(Hole::new(track, TimeUs(800_000), TimeUs(400_000)))
+                .unwrap();
+            first
+        };
+        let issues = aprint_kernel::check(app.host.active_book().expect("book"));
+        let overlap = issues
+            .iter()
+            .find(|issue| {
+                issue.kind == aprint_kernel::IssueKind::OverlappingHole
+                    && issue.holes == vec![first]
+            })
+            .cloned()
+            .expect("overlap");
+        app.apply_issue_fix(&overlap);
+        let hole = app
+            .host
+            .active_book()
+            .and_then(|book| book.hole(first).copied())
+            .expect("kept");
+        assert!(hole.length.0 < 1_000_000);
+        assert!(aprint_kernel::check(app.host.active_book().expect("book"))
+            .iter()
+            .all(
+                |issue| issue.kind != aprint_kernel::IssueKind::OverlappingHole
+                    || issue.holes != vec![first]
+            ));
+    }
+
+    #[test]
+    fn leftover_and_issue_panels_draw_recovery_actions() {
+        let root = aprint_repository::repository_data_dir();
+        let book = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../data/surprise-fox-concert/Surprise Fox - 52 Bruder 107 Concert.book");
+        let mut app = StudioApp::new(Host::new(), Some(root), Some(book), None);
+        app.begin_midi_import();
+        app.pending = None;
+        let midi = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../data/models/52-limonaire-example.mid");
+        let bytes = std::fs::read(&midi).expect("sample midi");
+        let ctx = eframe::egui::Context::default();
+        crate::theme::install(&ctx);
+        let input = eframe::egui::RawInput {
+            screen_rect: Some(eframe::egui::Rect::from_min_size(
+                eframe::egui::Pos2::ZERO,
+                eframe::egui::vec2(1280.0, 800.0),
+            )),
+            ..Default::default()
+        };
+        let mut output = ctx.run_ui(input.clone(), |ui| {
+            app.midi_import_window(ui.ctx());
+        });
+        output.textures_delta.clear();
+        let instrument = app
+            .instruments
+            .iter()
+            .find(|item| item.instrument.name == "52 Limonaire Fournier")
+            .expect("limonaire");
+        app.run_midi_import(
+            &midi.display().to_string(),
+            &bytes,
+            instrument.instrument.scale.clone(),
+            Some("52 Limonaire Fournier".into()),
+            aprint_formats::MidiImportOptions {
+                semitones: 0,
+                fold_octaves: false,
+                double_groups: Vec::new(),
+            },
+        );
+        assert!(app.active_unmatched_count() > 0);
+        {
+            let book = app.host.active_book_mut().expect("book");
+            let track = TrackIndex(0);
+            book.add_hole(Hole::new(track, TimeUs(0), TimeUs(1_000_000)))
+                .unwrap();
+            book.add_hole(Hole::new(track, TimeUs(800_000), TimeUs(400_000)))
+                .unwrap();
+        }
+        let mut output = ctx.run_ui(input, |ui| {
+            app.side_panel(ui);
+        });
+        output.textures_delta.clear();
+        assert!(app.active_unmatched_count() > 0);
     }
 }

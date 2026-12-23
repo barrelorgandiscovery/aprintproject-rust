@@ -375,7 +375,16 @@ fn gather_inputs(
     let mut inputs = HashMap::new();
     for link in links {
         if let Some(value) = produced.get(&(link.from_node, link.from_port.clone())) {
-            inputs.insert(link.to_port.clone(), value.clone());
+            match (inputs.get(&link.to_port), value) {
+                (Some(Value::Holes(existing)), Value::Holes(more)) => {
+                    let mut merged = existing.clone();
+                    merged.extend(more.iter().copied());
+                    inputs.insert(link.to_port.clone(), Value::Holes(merged));
+                }
+                _ => {
+                    inputs.insert(link.to_port.clone(), value.clone());
+                }
+            }
         }
     }
     inputs

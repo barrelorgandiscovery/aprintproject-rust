@@ -1,0 +1,110 @@
+{
+  "instrument": {
+    "name": "52 Limonaire Fournier",
+    "bundle": "data/repository/52_limonaire_fournier_-226381177.instrumentbundle"
+  },
+  "corpus": [
+    {
+      "file": "bach-wtk1-prelude1-c-major.mid",
+      "title": "Bach, Prelude I BWV 846",
+      "source": "https://www.mutopiaproject.org/ftp/BachJS/BWV846/wtk1-prelude1/wtk1-prelude1.mid",
+      "license": "Public Domain"
+    },
+    {
+      "file": "bach-invention-01-c-major.mid",
+      "title": "Bach, Invention 1 BWV 772",
+      "source": "https://www.mutopiaproject.org/ftp/BachJS/BWV772/bach-invention-01/bach-invention-01.mid",
+      "license": "CC BY-SA 3.0"
+    },
+    {
+      "file": "bach-wtk1-prelude2-c-minor.mid",
+      "title": "Bach, Prelude II BWV 847",
+      "source": "https://www.mutopiaproject.org/ftp/BachJS/BWV847/bwv847a/bwv847a.mid",
+      "license": "Public Domain"
+    },
+    {
+      "file": "bach-minuet-g-major.mid",
+      "title": "Bach, Menuet en sol BWV Anh. 114",
+      "source": "https://www.mutopiaproject.org/ftp/BachJS/BWVAnh114/anna-magdalena-04/anna-magdalena-04.mid",
+      "license": "Public Domain"
+    },
+    {
+      "file": "bach-ich-ruf-zu-dir-bwv639.mid",
+      "title": "Bach, Ich ruf zu dir BWV 639",
+      "source": "https://www.mutopiaproject.org/ftp/BachJS/BWV639/Ich_ruf_zu_dir/Ich_ruf_zu_dir.mid",
+      "license": "Public Domain"
+    },
+    {
+      "file": "beethoven-fur-elise.mid",
+      "title": "Beethoven, Fur Elise WoO 59",
+      "source": "https://www.mutopiaproject.org/ftp/BeethovenLv/WoO59/fur_Elise_WoO59/fur_Elise_WoO59.mid",
+      "license": "Public Domain"
+    },
+    {
+      "file": "beethoven-ode-to-joy.mid",
+      "title": "Beethoven, Ode to Joy",
+      "source": "https://www.mutopiaproject.org/ftp/BeethovenLv/ode/ode.mid",
+      "license": "Public Domain"
+    },
+    {
+      "file": "mozart-alla-turca.mid",
+      "title": "Mozart, Rondo Alla Turca KV 331",
+      "source": "https://www.mutopiaproject.org/ftp/MozartWA/KV331/KV331_3_RondoAllaTurca/KV331_3_RondoAllaTurca.mid",
+      "license": "Public Domain"
+    },
+    {
+      "file": "mozart-eine-kleine-nachtmusik-1.mid",
+      "title": "Mozart, Eine kleine Nachtmusik I KV 525",
+      "source": "https://www.mutopiaproject.org/ftp/MozartWA/KV525/eine-kleine-nachtmusik-mvt1/eine-kleine-nachtmusik-mvt1.mid",
+      "license": "Public Domain"
+    },
+    {
+      "file": "chopin-prelude-op28-7.mid",
+      "title": "Chopin, Prelude Op. 28 No. 7",
+      "source": "https://www.mutopiaproject.org/ftp/ChopinFF/O28/Chop-28-7/Chop-28-7.mid",
+      "license": "Public Domain"
+    },
+    {
+      "file": "chopin-nocturne-op9-2.mid",
+      "title": "Chopin, Nocturne Op. 9 No. 2",
+      "source": "https://www.mutopiaproject.org/ftp/ChopinFF/O9/chopin_nocturne_op9_n2/chopin_nocturne_op9_n2.mid",
+      "license": "CC BY-SA 3.0"
+    },
+    {
+      "file": "satie-gymnopedie-1.mid",
+      "title": "Satie, Gymnopedie No. 1",
+      "source": "https://www.mutopiaproject.org/ftp/SatieE/gymnopedie_1/gymnopedie_1.mid",
+      "license": "Public Domain"
+    },
+    {
+      "file": "debussy-clair-de-lune.mid",
+      "title": "Debussy, Clair de lune",
+      "source": "https://www.mutopiaproject.org/ftp/DebussyC/L75/debussy_Ste_Bergamesq_Clair/debussy_Ste_Bergamesq_Clair.mid",
+      "license": "Public Domain"
+    },
+    {
+      "file": "joplin-maple-leaf-rag.mid",
+      "title": "Joplin, Maple Leaf Rag",
+      "source": "https://www.mutopiaproject.org/ftp/JoplinS/maple/maple.mid",
+      "license": "Public Domain"
+    },
+    {
+      "file": "pachelbel-canon-d.mid",
+      "title": "Pachelbel, Canon in D",
+      "source": "https://www.mutopiaproject.org/ftp/PachelbelJ/CanonInD/CanonInD.mid",
+      "license": "Public Domain"
+    },
+    {
+      "file": "traditional-greensleeves.mid",
+      "title": "Traditional, Greensleeves",
+      "source": "https://www.mutopiaproject.org/ftp/Traditional/greensleeves/greensleeves.mid",
+      "license": "Public Domain"
+    },
+    {
+      "file": "controle-52-limonaire-example.mid",
+      "title": "Controle projet, 52-limonaire-example",
+      "source": "data/models/52-limonaire-example.mid",
+      "license": "project fixture"
+    }
+  ]
+}

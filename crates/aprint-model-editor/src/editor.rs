@@ -181,6 +181,12 @@ impl ModelEditor {
         self.captures
     }
 
+    /// Replaces the graph with one built by the studio, without a file path.
+    pub fn load_graph(&mut self, graph: Graph) {
+        self.replace_graph(graph);
+        self.status = i18n::text(self.language).title.into();
+    }
+
     pub fn load_path(&mut self, path: &Path) -> Result<(), String> {
         let text = std::fs::read_to_string(path)
             .map_err(|err| format!("Could not read {}: {err}", path.display()))?;
