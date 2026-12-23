@@ -32,8 +32,7 @@ pub fn write_bookimage(path: &Path, tiles: &[BookTile]) -> Result<(), FormatErro
 /// How many `image_NNNN.jpg` entries the zip holds.
 pub fn bookimage_tile_count(path: &Path) -> Result<u32, FormatError> {
     let file = File::open(path)?;
-    let mut archive =
-        ZipArchive::new(file).map_err(|err| FormatError::message(err.to_string()))?;
+    let mut archive = ZipArchive::new(file).map_err(|err| FormatError::message(err.to_string()))?;
     let mut count = 0u32;
     for index in 0..archive.len() {
         let name = archive
@@ -54,8 +53,7 @@ pub fn bookimage_tile_count(path: &Path) -> Result<u32, FormatError> {
 /// Decodes `image_{index:04}.jpg`.
 pub fn read_bookimage_tile(path: &Path, index: u32) -> Result<BookTile, FormatError> {
     let file = File::open(path)?;
-    let mut archive =
-        ZipArchive::new(file).map_err(|err| FormatError::message(err.to_string()))?;
+    let mut archive = ZipArchive::new(file).map_err(|err| FormatError::message(err.to_string()))?;
     let name = tile_name(index as usize);
     let mut entry = archive
         .by_name(&name)
