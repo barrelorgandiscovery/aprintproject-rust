@@ -540,10 +540,20 @@ fn glyph_size() -> f32 {
     LINE_GAP * 3.4
 }
 
+/// Overview starts when an eighth is narrower than this, in points.
+pub const OVERVIEW_EIGHTH_PX: f32 = 28.0;
+
 fn overview_view(scale: &Scale, view: ViewTransform, crotchet_us: i64) -> bool {
     let eighth = TimeUs((crotchet_us / 2).max(1));
     let width = (scale.time_to_mm(eighth).0 * view.px_per_mm) as f32;
-    width < 9.0
+    width < OVERVIEW_EIGHTH_PX
+}
+
+/// Score zoom that keeps an eighth wide enough for the full reading.
+pub fn readable_px_per_mm(scale: &Scale, crotchet_us: i64) -> f64 {
+    let eighth = TimeUs((crotchet_us / 2).max(1));
+    let mm = scale.time_to_mm(eighth).0.max(0.1);
+    (f64::from(OVERVIEW_EIGHTH_PX) + 8.0) / mm
 }
 
 struct MarkSpan<'a> {
@@ -1342,5 +1352,26 @@ mod tests {
         let rows = mark_rows(&book, &score, view);
         assert_eq!(rows.len(), 2);
         assert_ne!(rows[0], rows[1]);
+    }
+
+    #[test]
+    fn overview_starts_when_an_eighth_is_narrower_than_the_reading_width() {
+        let book = book();
+        let scale = book.scale();
+        let crotchet = 500_000;
+        let eighth_mm = scale.time_to_mm(TimeUs(crotchet / 2)).0;
+        let narrow = ViewTransform {
+            origin_x_mm: 0.0,
+            origin_y_mm: 0.0,
+            px_per_mm: f64::from(OVERVIEW_EIGHTH_PX - 1.0) / eighth_mm,
+        };
+        let wide = ViewTransform {
+            origin_x_mm: 0.0,
+            origin_y_mm: 0.0,
+            px_per_mm: f64::from(OVERVIEW_EIGHTH_PX + 1.0) / eighth_mm,
+        };
+        assert!(overview_view(scale, narrow, crotchet));
+        assert!(!overview_view(scale, wide, crotchet));
+        assert!(readable_px_per_mm(scale, crotchet) > wide.px_per_mm);
     }
 }

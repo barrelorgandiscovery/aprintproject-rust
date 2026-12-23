@@ -59,11 +59,11 @@ The staff is one horizontal system, not a printed page. The width follows the bo
 
 Paint uses the egui painter on the wgpu surface. Count every staff line, clef, note head, stem, rest, bar line, label, and the playhead in the HUD shapes. Submit only the notes whose time meets the visible span, widened by the current drag, the same rule as the carton holes.
 
-The layout is rebuilt when the book changes, when the zoom changes, or when the strip is resized. Pan of the carton moves the same time origin on the score.
+The layout is rebuilt when the book changes, when the zoom changes, or when the strip is resized. Pan of the carton or the score moves the same time origin on both. The score keeps its own horizontal zoom, so the staff can show a few bars while the carton stays on a longer overview. The playhead stays on the same instant.
 
 Note heads, clefs, rests, accidentals, flags, and staccato dots are glyphs from the GUIDO `guido2.ttf` font. That is the symbol representation GUIDOLib uses. The C++ engine is not linked. The font license is recorded in [Libraries](02-libraries.md).
 
-The staff is drawn in ink. Stop colour stays on the carton. Clefs sit on their staff lines. When an eighth note is narrower than 9 points, the staff draws heads and bar lines only, so a long span stays a readable overview. The playhead and the click stay on the same instant as the carton.
+The staff is drawn in ink. Stop colour stays on the carton. Clefs sit on their staff lines. When an eighth note is narrower than 28 points, the staff draws heads and bar lines only, so a long span stays a readable overview. A closer score zoom restores stems, beams, rests, and sharps. The playhead and the click stay on the same instant as the carton.
 
 A book with no note holes leaves the strip with one sentence: there is no staff to draw, and the carton is unchanged.
 
