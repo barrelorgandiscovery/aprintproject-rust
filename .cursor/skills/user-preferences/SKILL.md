@@ -41,6 +41,8 @@ A single JSON object:
 
 `toolbar_exports` is whether Export Ogg, Export movie, and Export PDF sit on the book toolbar. A missing or unreadable value keeps them shown. The File menu keeps those commands either way.
 
+`recent_books`, `recent_instrument_folders`, and `recent_instruments` are arrays of path strings, newest first, at most ten. A missing or unreadable value is an empty list. A successful open or save on the desktop puts that path at the front.
+
 ## Rules
 
 - Read a known key with its own function. A missing key or a value of the wrong shape returns that setting's default. Leave the stored value as it is until a setter replaces it.

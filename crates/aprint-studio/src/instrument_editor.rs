@@ -85,6 +85,9 @@ pub struct InstrumentEditor {
     status: String,
     status_error: bool,
     confirm_open: bool,
+    /// Recent path waiting for a second click while the instrument is dirty.
+    #[cfg(not(target_arch = "wasm32"))]
+    pending_recent: Option<PathBuf>,
     /// Decoded picture for the general page. Dropped when the JPEG changes.
     picture_view: Option<PictureView>,
     #[cfg(not(target_arch = "wasm32"))]
@@ -102,6 +105,8 @@ impl InstrumentEditor {
         let mut editor = Self::from_document(document);
         editor.path = Some(path.to_path_buf());
         editor.status = format!("Opened {}", path.display());
+        #[cfg(not(target_arch = "wasm32"))]
+        crate::preferences::remember_instrument(path);
         Ok(editor)
     }
 
@@ -122,6 +127,8 @@ impl InstrumentEditor {
             status: "New instrument.".into(),
             status_error: false,
             confirm_open: false,
+            #[cfg(not(target_arch = "wasm32"))]
+            pending_recent: None,
             picture_view: None,
             #[cfg(not(target_arch = "wasm32"))]
             scale_pdf_open: false,
@@ -206,6 +213,8 @@ impl InstrumentEditor {
         let mut open = false;
         let mut save = false;
         let mut save_as = false;
+        #[cfg(not(target_arch = "wasm32"))]
+        let mut recent = None;
         let can_save = self.dirty || self.path.is_none();
         let (open_key, save_key) = Self::file_accelerators(ui, window);
         let text = crate::i18n::t();
@@ -230,6 +239,16 @@ impl InstrumentEditor {
                         .clicked()
                         {
                             open = true;
+                        }
+                        #[cfg(not(target_arch = "wasm32"))]
+                        if let Some(path) = editor_ui::recent_menu(
+                            ui,
+                            icons::BUNDLE,
+                            text.file_open_recent_instrument,
+                            text.recent_empty_instruments,
+                            &crate::preferences::recent_instruments(),
+                        ) {
+                            recent = Some(PathBuf::from(path));
                         }
                         if editor_ui::menu_command(
                             ui,
@@ -270,6 +289,10 @@ impl InstrumentEditor {
             );
         });
         self.apply_file_action(open || open_key, save || (save_key && can_save), save_as);
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(path) = recent {
+            self.open_recent(&path);
+        }
     }
 
     /// Open and Save when this editor owns the keyboard.
@@ -1254,6 +1277,10 @@ impl InstrumentEditor {
     fn touch(&mut self) {
         self.dirty = true;
         self.confirm_open = false;
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.pending_recent = None;
+        }
     }
 
     fn tell(&mut self, problem: bool, text: impl Into<String>) {
@@ -1261,13 +1288,58 @@ impl InstrumentEditor {
         self.status = text.into();
     }
 
+    /// Opens a bundle from the recent list. Unsaved edits need a second click
+    /// on that same path. A path that is gone leaves the list.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn open_recent(&mut self, path: &Path) {
+        if self.dirty && self.pending_recent.as_deref() != Some(path) {
+            self.confirm_open = true;
+            self.pending_recent = Some(path.to_path_buf());
+            self.tell(true, crate::i18n::t().unsaved_open_recent);
+            return;
+        }
+        self.confirm_open = false;
+        self.pending_recent = None;
+        if !path.is_file() {
+            if let Some(stored) = path.to_str() {
+                crate::preferences::forget_instrument(stored);
+            }
+            self.tell(
+                true,
+                crate::i18n::fill(
+                    crate::i18n::t().could_not_open_bundle,
+                    &[("err", crate::i18n::t().recent_missing)],
+                ),
+            );
+            return;
+        }
+        match Self::open(path) {
+            Ok(editor) => *self = editor,
+            Err(err) => {
+                let err = err.to_string();
+                self.tell(
+                    true,
+                    crate::i18n::fill(crate::i18n::t().could_not_open_bundle, &[("err", &err)]),
+                );
+            }
+        }
+    }
+
     fn open_dialog(&mut self) {
         if self.dirty && !self.confirm_open {
             self.confirm_open = true;
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                self.pending_recent = None;
+            }
             self.tell(true, crate::i18n::t().unsaved_open);
             return;
         }
         self.confirm_open = false;
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.pending_recent = None;
+        }
         let text = crate::i18n::t();
         let Some(path) = pick_file(
             text.dialog_open_instrument,
@@ -1317,6 +1389,8 @@ impl InstrumentEditor {
             .count();
         match write_instrument_document(path, &self.document) {
             Ok(()) => {
+                #[cfg(not(target_arch = "wasm32"))]
+                crate::preferences::remember_instrument(path);
                 self.path = Some(path.to_path_buf());
                 self.dirty = false;
                 self.saved = Some(path.to_path_buf());

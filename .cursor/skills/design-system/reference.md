@@ -140,6 +140,8 @@ Phosphor Regular, TrueType, MIT (`crates/aprint-studio/assets/icons/Phosphor.ttf
 | Redo | `REDO` | arrow-u-up-right | U+E08C |
 | Select all | `SELECT_ALL` | selection-all | U+E746 |
 | Select tool | `SELECT` | cursor | U+E1DC |
+| Select a time range | `SELECT_TIME` | columns | U+E546 |
+| Select a track range | `SELECT_TRACKS` | square-split-horizontal | U+E870 |
 | Clear selection | `CLEAR_SELECTION` | selection-slash | U+E69E |
 | Delete selection | `DELETE` | trash | U+E4A6 |
 | Copy | `COPY` | copy | U+E1CA |
@@ -176,6 +178,8 @@ Phosphor Regular, TrueType, MIT (`crates/aprint-studio/assets/icons/Phosphor.ttf
 | Pipe stops tab | `PIPE_STOPS` | faders | U+E2A0 |
 | Tracks tab | `TRACKS` | rows | U+E5A2 |
 | Score under the carton | `SCORE` | music-note | U+E33C |
+| Fold the score strip | `FOLD` | caret-down | U+E136 |
+| Unfold the score strip | `UNFOLD` | caret-up | U+E13C |
 | Octave up | `OCTAVE_UP` | arrow-up | U+E08E |
 | Octave down | `OCTAVE_DOWN` | arrow-down | U+E03E |
 | Pick notes | `PICK` | scissors | U+EAE0 |

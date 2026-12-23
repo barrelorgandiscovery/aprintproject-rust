@@ -187,6 +187,9 @@ catalog! {
     file_new_book: { en: "New book…", fr: "Nouveau carton d'orgue…", nl: "Nieuw boek…", de: "Neues Buch…" }
     file_import_midi: { en: "Import MIDI…", fr: "Importer un MIDI…", nl: "MIDI importeren…", de: "MIDI importieren…" }
     file_open_book: { en: "Open book…", fr: "Ouvrir un carton d'orgue…", nl: "Boek openen…", de: "Buch öffnen…" }
+    file_open_recent_book: { en: "Open recent book…", fr: "Ouvrir un carton d'orgue récent…", nl: "Recent boek openen…", de: "Zuletzt geöffnetes Buch öffnen…" }
+    recent_empty_books: { en: "No recent books.", fr: "Aucun carton d'orgue récent.", nl: "Geen recente boeken.", de: "Keine zuletzt geöffneten Bücher." }
+    recent_missing: { en: "That path is no longer there.", fr: "Ce chemin n'existe plus.", nl: "Dat pad bestaat niet meer.", de: "Dieser Pfad ist nicht mehr vorhanden." }
     file_save: { en: "Save", fr: "Enregistrer", nl: "Opslaan", de: "Speichern" }
     file_close: { en: "Close", fr: "Fermer", nl: "Sluiten", de: "Schließen" }
     close_book: { en: "Close this book", fr: "Fermer ce carton d'orgue", nl: "Dit boek sluiten", de: "Dieses Buch schließen" }
@@ -194,6 +197,8 @@ catalog! {
     close_discard: { en: "Discard", fr: "Abandonner", nl: "Verwerpen", de: "Verwerfen" }
     file_save_2010: { en: "Save as 2010…", fr: "Enregistrer au format 2010…", nl: "Opslaan als 2010…", de: "Als 2010 speichern…" }
     file_open_folder: { en: "Open instrument folder…", fr: "Ouvrir un dossier d'instruments…", nl: "Instrumentmap openen…", de: "Instrumentordner öffnen…" }
+    file_open_recent_folder: { en: "Open recent instrument folder…", fr: "Ouvrir un dossier d'instruments récent…", nl: "Recente instrumentmap openen…", de: "Zuletzt geöffneten Instrumentordner öffnen…" }
+    recent_empty_folders: { en: "No recent instrument folders.", fr: "Aucun dossier d'instruments récent.", nl: "Geen recente instrumentmappen.", de: "Keine zuletzt geöffneten Instrumentordner." }
     file_restore_scales: { en: "Restore shipped scales", fr: "Restaurer les gammes fournies", nl: "Meegeleverde schalen herstellen", de: "Mitgelieferte Skalen wiederherstellen" }
     file_preferences: { en: "Preferences…", fr: "Préférences…", nl: "Voorkeuren…", de: "Einstellungen…" }
     file_export_wav: { en: "Export WAV…", fr: "Exporter en WAV…", nl: "WAV exporteren…", de: "WAV exportieren…" }
@@ -308,6 +313,10 @@ catalog! {
     view_color_pitch: { en: "Color by pitch", fr: "Couleur par hauteur", nl: "Kleur per toonhoogte", de: "Farbe nach Tonhöhe" }
     view_score: { en: "Score", fr: "Partition", nl: "Partituur", de: "Partitur" }
     view_score_hover: { en: "Shows the staff score under the carton.", fr: "Montre la partition en portées sous le carton d'orgue.", nl: "Toont de notenbalk-partituur onder het boek.", de: "Zeigt die Notensystem-Partitur unter dem Buch." }
+    score_fold: { en: "Fold", fr: "Replier", nl: "Invouwen", de: "Einklappen" }
+    score_fold_hover: { en: "Folds the score and leaves the title.", fr: "Replie la partition et laisse le titre.", nl: "Vouwt de partituur in en laat de titel staan.", de: "Klappt die Partitur ein und lässt den Titel stehen." }
+    score_unfold: { en: "Unfold", fr: "Déplier", nl: "Uitvouwen", de: "Ausklappen" }
+    score_unfold_hover: { en: "Shows the staff score again.", fr: "Montre à nouveau la partition en portées.", nl: "Toont de notenbalk-partituur opnieuw.", de: "Zeigt die Notensystem-Partitur wieder." }
     score_hint: { en: "Same holes as the carton, drawn on staves. Select a note to select the hole.", fr: "Les mêmes trous que le carton, dessinés en portées. Choisissez une note pour sélectionner le trou.", nl: "Dezelfde gaten als het boek, getekend op notenbalken. Kies een noot om het gat te selecteren.", de: "Dieselben Löcher wie auf dem Buch, auf Notensystemen gezeichnet. Wählen Sie eine Note, um das Loch zu wählen." }
     score_empty: { en: "No staff to draw. The carton is unchanged.", fr: "Aucune portée à dessiner. Le carton d'orgue est inchangé.", nl: "Geen notenbalk om te tekenen. Het boek blijft ongewijzigd.", de: "Kein Notensystem zu zeichnen. Das Buch bleibt unverändert." }
     score_note_explain: { en: "{note}, {nuance}, hole {mm} mm.", fr: "{note}, {nuance}, trou {mm} mm.", nl: "{note}, {nuance}, gat {mm} mm.", de: "{note}, {nuance}, Loch {mm} mm." }
@@ -345,6 +354,8 @@ catalog! {
     create: { en: "Create", fr: "Créer", nl: "Maken", de: "Erzeugen" }
     punch: { en: "Punch", fr: "Poinçon", nl: "Pons", de: "Stanze" }
     select: { en: "Select", fr: "Sélection", nl: "Selecteren", de: "Auswählen" }
+    select_time: { en: "Time range", fr: "Plage de temps", nl: "Tijdsbereik", de: "Zeitbereich" }
+    select_tracks: { en: "Track range", fr: "Plage de pistes", nl: "Spoorbereik", de: "Spurbereich" }
     space: { en: "Space", fr: "Espace", nl: "Ruimte", de: "Abstand" }
     scale_tool: { en: "Scale", fr: "Échelle", nl: "Schalen", de: "Skalieren" }
     zoom_in: { en: "Zoom in", fr: "Zoom avant", nl: "Inzoomen", de: "Vergrößern" }
@@ -357,7 +368,9 @@ catalog! {
     tool_pan: { en: "Drag to move the view.", fr: "Glissez pour déplacer la vue.", nl: "Sleep om de weergave te verplaatsen.", de: "Ziehen, um die Ansicht zu verschieben." }
     tool_create: { en: "Drag along a track to add a hole. The other button cuts that span.", fr: "Glissez le long d'une piste pour ajouter un trou. L'autre bouton coupe cet intervalle.", nl: "Sleep langs een spoor om een gat toe te voegen. De andere knop knipt dat stuk weg.", de: "Entlang einer Spur ziehen, um ein Loch hinzuzufügen. Die andere Taste schneidet diese Spanne aus." }
     tool_punch: { en: "Click to punch a hole. The other button fulfills the craft on that span. + and − change the width.", fr: "Cliquez pour perforer un trou. L'autre bouton rebouche cette emprise. + et − changent la largeur.", nl: "Klik om een gat te ponsen. De andere knop dicht dat stuk. + en − wijzigen de breedte.", de: "Klicken, um ein Loch zu stanzen. Die andere Taste schließt diese Spanne. + und − ändern die Breite." }
-    tool_select: { en: "Drag a rectangle around the holes to select.", fr: "Glissez un rectangle autour des trous pour les sélectionner.", nl: "Sleep een rechthoek om de gaten om ze te selecteren.", de: "Ein Rechteck um die Löcher ziehen, um sie auszuwählen." }
+    tool_select: { en: "Drag a rectangle around the holes to select. Shift adds, Ctrl removes.", fr: "Glissez un rectangle autour des trous pour les sélectionner. Maj ajoute, Ctrl retire.", nl: "Sleep een rechthoek om de gaten om ze te selecteren. Shift voegt toe, Ctrl haalt weg.", de: "Ein Rechteck um die Löcher ziehen, um sie auszuwählen. Umschalt fügt hinzu, Strg entfernt." }
+    tool_select_time: { en: "Drag a time range to select the holes in it. Shift adds, Ctrl removes.", fr: "Glissez une plage de temps pour sélectionner les trous qu'elle contient. Maj ajoute, Ctrl retire.", nl: "Sleep een tijdsbereik om de gaten daarin te selecteren. Shift voegt toe, Ctrl haalt weg.", de: "Einen Zeitbereich ziehen, um die Löcher darin auszuwählen. Umschalt fügt hinzu, Strg entfernt." }
+    tool_select_tracks: { en: "Drag across tracks to select every hole on them. Shift adds, Ctrl removes.", fr: "Glissez sur des pistes pour sélectionner tous leurs trous. Maj ajoute, Ctrl retire.", nl: "Sleep over sporen om elk gat daarop te selecteren. Shift voegt toe, Ctrl haalt weg.", de: "Über Spuren ziehen, um jedes Loch darauf auszuwählen. Umschalt fügt hinzu, Strg entfernt." }
     tool_space: { en: "Drag to insert or close a gap. Holes at or after the press move.", fr: "Glissez pour insérer ou fermer un intervalle. Les trous à partir du point pressé se déplacent.", nl: "Sleep om een tussenruimte in te voegen of te sluiten. Gaten op of na het punt schuiven mee.", de: "Ziehen, um eine Lücke einzufügen oder zu schließen. Löcher ab der Druckstelle verschieben sich." }
     tool_scale: { en: "Drag to stretch every hole's start and length.", fr: "Glissez pour étirer le début et la longueur de chaque trou.", nl: "Sleep om het begin en de lengte van elk gat te rekken.", de: "Ziehen, um Anfang und Länge jedes Lochs zu strecken." }
     tool_play_at_time: { en: "Drag along the book to hear the holes open at that time. Release to stop.", fr: "Glissez le long du carton d'orgue pour entendre les trous ouverts à cet instant. Relâchez pour arrêter.", nl: "Sleep langs het boek om de gaten op dat tijdstip te horen. Laat los om te stoppen.", de: "Entlang des Buchs ziehen, um die dort offenen Löcher zu hören. Loslassen zum Stoppen." }
@@ -584,6 +597,8 @@ catalog! {
     purpose_scripts: { en: "Scripts kept in the bundle for MIDI import and export.", fr: "Scripts conservés dans le paquet pour l'import et l'export MIDI.", nl: "Scripts in de bundel voor MIDI-import en -export.", de: "Skripte im Bündel für MIDI-Import und -Export." }
 
     open: { en: "Open…", fr: "Ouvrir…", nl: "Openen…", de: "Öffnen…" }
+    file_open_recent_instrument: { en: "Open recent…", fr: "Ouvrir un récent…", nl: "Recent openen…", de: "Zuletzt geöffnetes öffnen…" }
+    recent_empty_instruments: { en: "No recent instruments.", fr: "Aucun instrument récent.", nl: "Geen recente instrumenten.", de: "Keine zuletzt geöffneten Instrumente." }
     save_ellipsis: { en: "Save…", fr: "Enregistrer…", nl: "Opslaan…", de: "Speichern…" }
     save_as: { en: "Save as…", fr: "Enregistrer sous…", nl: "Opslaan als…", de: "Speichern unter…" }
     hover_open_dirty: { en: "Unsaved edits. Click again after the warning to discard them.", fr: "Modifications non enregistrées. Cliquez encore après l'avertissement pour les abandonner.", nl: "Niet-opgeslagen wijzigingen. Klik nogmaals na de waarschuwing om ze te verwerpen.", de: "Ungespeicherte Änderungen. Nach der Warnung erneut klicken, um sie zu verwerfen." }
@@ -823,6 +838,7 @@ catalog! {
     picture_alt: { en: "Instrument picture", fr: "Image de l'instrument", nl: "Instrumentafbeelding", de: "Instrumentbild" }
 
     unsaved_open: { en: "This instrument has unsaved edits. Open again to discard them.", fr: "Cet instrument a des modifications non enregistrées. Ouvrez encore pour les abandonner.", nl: "Dit instrument heeft niet-opgeslagen wijzigingen. Open nogmaals om ze te verwerpen.", de: "Dieses Instrument hat ungespeicherte Änderungen. Erneut öffnen, um sie zu verwerfen." }
+    unsaved_open_recent: { en: "This instrument has unsaved edits. Choose that recent instrument again to discard them.", fr: "Cet instrument a des modifications non enregistrées. Choisissez encore cet instrument récent pour les abandonner.", nl: "Dit instrument heeft niet-opgeslagen wijzigingen. Kies dat recente instrument nogmaals om ze te verwerpen.", de: "Dieses Instrument hat ungespeicherte Änderungen. Wählen Sie dieses zuletzt geöffnete Instrument erneut, um sie zu verwerfen." }
     opened_path: { en: "Opened {path}", fr: "Ouvert : {path}", nl: "Geopend: {path}", de: "Geöffnet: {path}" }
     could_not_open_bundle: { en: "Could not open the bundle: {err}", fr: "Impossible d'ouvrir le paquet : {err}", nl: "Kan de bundel niet openen: {err}", de: "Konnte das Bündel nicht öffnen: {err}" }
     saved_bundle_omitted: { en: "Saved {path}. {omitted} samples without a range were left out of the file.", fr: "Enregistré : {path}. {omitted} échantillons sans étendue ont été laissés hors du fichier.", nl: "Opgeslagen: {path}. {omitted} samples zonder bereik zijn uit het bestand gelaten.", de: "Gespeichert: {path}. {omitted} Samples ohne Bereich wurden nicht in die Datei geschrieben." }

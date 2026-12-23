@@ -7,8 +7,8 @@
 use std::collections::HashSet;
 
 use aprint_kernel::{
-    clef_bottom_step, diatonic_step, note_nuance, percussion_step, score_lanes, Accidental, Book,
-    Clef, HoleId, Scale, StaffChord, StaffNote, StaffScore, TimeUs,
+    clef_bottom_step, diatonic_step, note_nuance, percussion_step, Accidental, Book, Clef, HoleId,
+    Scale, StaffChord, StaffNote, StaffScore, TimeUs,
 };
 use eframe::egui;
 
@@ -192,18 +192,6 @@ pub fn visible_time(scale: &Scale, view: ViewTransform, width_px: f32) -> (TimeU
     let t0 = scale.mm_to_time(aprint_kernel::Mm(left_mm.min(right_mm)));
     let t1 = scale.mm_to_time(aprint_kernel::Mm(left_mm.max(right_mm)));
     (t0, t1)
-}
-
-/// Hole ids whose tracks appear on the score and whose time meets `[t0, t1]`.
-pub fn visible_score_ids(book: &Book, t0: TimeUs, t1: TimeUs) -> Vec<HoleId> {
-    let start = TimeUs(t0.0.min(t1.0));
-    let end = t0.0.max(t1.0);
-    let length = TimeUs(end.saturating_sub(start.0).max(0));
-    let mut ids = Vec::new();
-    for lane in score_lanes(book.scale()) {
-        ids.extend(book.holes_intersecting(lane.track, start, length));
-    }
-    ids
 }
 
 /// Inputs for one staff paint.
@@ -1172,15 +1160,6 @@ mod tests {
         book.add_hole(Hole::new(TrackIndex(1), TimeUs(250_000), TimeUs(180_000)))
             .unwrap();
         book
-    }
-
-    #[test]
-    fn visible_ids_keep_only_holes_in_the_time_span() {
-        let book = book();
-        let ids = visible_score_ids(&book, TimeUs(0), TimeUs(50_000));
-        assert_eq!(ids.len(), 1);
-        let none = visible_score_ids(&book, TimeUs(800_000), TimeUs(900_000));
-        assert!(none.is_empty());
     }
 
     fn flatten(shape: &egui::Shape, out: &mut Vec<egui::Shape>) {
