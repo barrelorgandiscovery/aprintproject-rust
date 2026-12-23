@@ -146,6 +146,11 @@ impl Host {
         self.active_document().map(|doc| &doc.book)
     }
 
+    /// Book at `index`, including one that is open but not showing.
+    pub fn book(&self, index: usize) -> Option<&Book> {
+        self.documents.get(index).map(|doc| &doc.book)
+    }
+
     pub fn active_book_mut(&mut self) -> Option<&mut Book> {
         self.active_document_mut().map(|doc| &mut doc.book)
     }

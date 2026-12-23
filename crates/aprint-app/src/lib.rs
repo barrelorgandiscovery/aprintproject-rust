@@ -26,7 +26,8 @@ pub fn start_mcp(
     client: aprint_host::AgentClient,
     port: u16,
 ) -> Result<aprint_mcp::McpServer, String> {
-    aprint_mcp::McpServer::start_http(std::sync::Arc::new(client), port).map_err(|err| err.to_string())
+    aprint_mcp::McpServer::start_http(std::sync::Arc::new(client), port)
+        .map_err(|err| err.to_string())
 }
 
 #[cfg(test)]

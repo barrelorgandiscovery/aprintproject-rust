@@ -455,9 +455,10 @@ impl StudioApp {
         let Some(index) = args.get("index").and_then(Value::as_u64) else {
             return AgentReply::err("book.activate needs index");
         };
-        if !self.host.set_active(index as usize) {
+        if index as usize >= self.host.document_count() {
             return AgentReply::err("no book at that index");
         }
+        self.activate_document(index as usize);
         AgentReply::ok(self.session_json())
     }
 

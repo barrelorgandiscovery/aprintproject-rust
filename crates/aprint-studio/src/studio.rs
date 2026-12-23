@@ -194,6 +194,8 @@ struct DocumentView {
     selected_instrument: Option<String>,
     /// Rendered bank. Empty when this book has no playable instrument.
     soundfont: Option<Vec<u8>>,
+    /// Playhead of this book while it is not the one whose audio is running.
+    playhead_us: i64,
 }
 
 impl DocumentView {
@@ -210,6 +212,7 @@ impl DocumentView {
             instrument: None,
             selected_instrument: None,
             soundfont: None,
+            playhead_us: 0,
         }
     }
 }
@@ -396,6 +399,8 @@ struct StudioApp {
     import_bytes: Option<Vec<u8>>,
     pending_view: PendingView,
     playing: bool,
+    /// Open book whose rendered audio is running. Tab switches leave this unchanged.
+    playing_index: Option<usize>,
     scroll_to: Option<HoleId>,
     semitones: i32,
     transpose_open: bool,
@@ -543,6 +548,7 @@ impl StudioApp {
             import_bytes: None,
             pending_view,
             playing: false,
+            playing_index: None,
             scroll_to: None,
             semitones: 0,
             transpose_open: false,
@@ -1108,7 +1114,8 @@ impl StudioApp {
                     self.halt_audio();
                     self.status = text.stopped.into();
                 }
-                let can_rewind = can_play && !self.playing;
+                let viewing_playback = self.viewing_playback();
+                let can_rewind = can_play && !viewing_playback;
                 let rewind = finish_command(
                     editor_ui::enabled_command(
                         ui,
@@ -1119,7 +1126,7 @@ impl StudioApp {
                     labels,
                     text.rewind,
                 );
-                let rewind = if self.playing {
+                let rewind = if viewing_playback {
                     rewind.on_hover_text(text.rewind_while_playing)
                 } else if !can_play {
                     rewind.on_hover_text(text.open_book_first)
@@ -1147,7 +1154,7 @@ impl StudioApp {
             });
             bar.group(|ui| {
                 ui.monospace(&shown);
-                if self.playing {
+                if self.viewing_playback() {
                     ui.label(text.playing);
                 }
                 if let Some(title) = &title {
@@ -1589,18 +1596,29 @@ impl StudioApp {
             return;
         }
         if let Some(index) = activate {
-            if self.host.active_index() == Some(index) {
-                return;
-            }
-            self.remember_active_view();
-            self.cancel_audition();
-            self.host.set_active(index);
-            self.selection.clear();
-            self.gesture = Gesture::None;
-            self.playhead_us = 0;
-            self.restore_active_view();
-            self.announce_book_instrument(String::new());
+            self.activate_document(index);
         }
+    }
+
+    /// Shows `index` without changing playback.
+    ///
+    /// The rendered buffer stays with the book that started Play. The book now
+    /// on screen keeps its own playhead, so the switch does not make that other
+    /// tune look as if it were the one playing.
+    fn activate_document(&mut self, index: usize) {
+        if self.host.active_index() == Some(index) {
+            return;
+        }
+        if index >= self.host.document_count() {
+            return;
+        }
+        self.capture_playhead();
+        self.remember_active_view();
+        self.host.set_active(index);
+        self.selection.clear();
+        self.gesture = Gesture::None;
+        self.restore_active_view();
+        self.announce_book_instrument(String::new());
     }
 
     fn request_close_book(&mut self, index: usize) {
@@ -1619,8 +1637,13 @@ impl StudioApp {
             return;
         }
         let closing_active = self.host.active_index() == Some(index);
-        if closing_active {
+        let closing_playing = self.playing_index == Some(index);
+        if closing_playing {
             self.halt_audio();
+        } else if closing_active {
+            self.capture_playhead();
+        }
+        if closing_active {
             self.remember_active_view();
         }
         if !self.host.close_book(index) {
@@ -1628,6 +1651,11 @@ impl StudioApp {
         }
         if index < self.document_views.len() {
             self.document_views.remove(index);
+        }
+        if let Some(playing) = self.playing_index {
+            if playing > index {
+                self.playing_index = Some(playing - 1);
+            }
         }
         self.selection.clear();
         self.gesture = Gesture::None;
@@ -1679,9 +1707,7 @@ impl StudioApp {
             });
         if save {
             if self.host.active_index() != Some(index) {
-                self.remember_active_view();
-                self.host.set_active(index);
-                self.restore_active_view();
+                self.activate_document(index);
             }
             self.close_after_save = Some(index);
             self.close_confirm = None;
@@ -1715,6 +1741,7 @@ impl StudioApp {
             slot.instrument = self.instrument_for.clone();
             slot.selected_instrument = self.selected_instrument.clone();
             slot.soundfont = self.soundfont.clone();
+            slot.playhead_us = self.playhead_us;
         }
     }
 
@@ -1733,6 +1760,7 @@ impl StudioApp {
         self.instrument_for = slot.instrument.clone();
         self.selected_instrument = slot.selected_instrument.clone();
         self.soundfont = slot.soundfont.clone();
+        self.playhead_us = slot.playhead_us;
         self.bind_host_instrument();
     }
 
@@ -2068,6 +2096,9 @@ impl StudioApp {
             self.gesture = Gesture::None;
             self.audition_holes.clear();
         }
+        if self.playing {
+            self.halt_audio();
+        }
         let note = self.ensure_book_instrument();
         let from = TimeUs(playback_start_us(
             self.shown_us(),
@@ -2086,6 +2117,7 @@ impl StudioApp {
         match result {
             Ok(()) => {
                 self.playing = true;
+                self.playing_index = self.host.active_index();
                 self.status = match note {
                     InstrumentNote::Problem(msg) => format!("Playing. {msg}"),
                     InstrumentNote::Ready(name) => format!("Playing with {name}."),
@@ -2094,13 +2126,14 @@ impl StudioApp {
             }
             Err(err) => {
                 self.playing = false;
+                self.playing_index = None;
                 self.status = format!("Could not play: {err}");
             }
         }
     }
 
     fn rewind(&mut self) {
-        if self.playing || self.host.active_book().is_none() {
+        if self.viewing_playback() || self.host.active_book().is_none() {
             return;
         }
         self.cancel_audition();
@@ -2110,19 +2143,40 @@ impl StudioApp {
     }
 
     fn halt_audio(&mut self) {
-        if self.playing {
-            self.playhead_us = self.player.position().0.max(0);
-        }
+        self.capture_playhead();
         if matches!(self.gesture, Gesture::Audition) {
             self.gesture = Gesture::None;
             self.audition_holes.clear();
         }
         self.player.stop();
         self.playing = false;
+        self.playing_index = None;
+    }
+
+    /// True when the book on screen is the one whose audio is running.
+    fn viewing_playback(&self) -> bool {
+        self.playing && self.host.active_index() == self.playing_index
+    }
+
+    /// Stores the player clock on the book that started Play.
+    fn capture_playhead(&mut self) {
+        if !self.playing {
+            return;
+        }
+        let position = self.player.position().0.max(0);
+        if self.viewing_playback() {
+            self.playhead_us = position;
+            return;
+        }
+        if let Some(index) = self.playing_index {
+            if let Some(slot) = self.document_views.get_mut(index) {
+                slot.playhead_us = position;
+            }
+        }
     }
 
     fn shown_us(&self) -> i64 {
-        if self.playing {
+        if self.viewing_playback() {
             self.player.position().0
         } else {
             self.playhead_us
@@ -2140,8 +2194,8 @@ impl StudioApp {
             return;
         }
         let end = self
-            .host
-            .active_book()
+            .playing_index
+            .and_then(|index| self.host.book(index))
             .map(|book| book.length_us().0)
             .unwrap_or(0);
         if end <= 0 || self.player.position().0 >= end {
@@ -4157,7 +4211,7 @@ impl StudioApp {
                 self.pending_view = PendingView::None;
             }
         }
-        if self.playing {
+        if self.viewing_playback() {
             let score_w = if score_visible {
                 let _ = self.cached_staff();
                 self.ensure_score_zoom();
@@ -4284,6 +4338,20 @@ impl StudioApp {
             }
         }
         let middle = ui.input(|input| input.pointer.button_down(egui::PointerButton::Middle));
+        if tool_middle_pans(self.tool) && middle {
+            self.gesture = Gesture::None;
+            if response.dragged_by(egui::PointerButton::Middle) {
+                let delta = response.drag_delta();
+                let px = self.view.px_per_mm.max(1e-6);
+                self.view.origin_x_mm -= f64::from(delta.x) / px;
+                self.view.origin_y_mm -= f64::from(delta.y) / px;
+            }
+            if self.tool == Tool::Punch {
+                let pos = response.hover_pos().or(response.interact_pointer_pos());
+                self.punch_hover = self.book_mm(pos, book_origin);
+            }
+            return;
+        }
         if self.tool == Tool::PlayAtTime && !middle {
             self.pointer_audition(ui, response, book_origin);
             return;
@@ -5974,6 +6042,11 @@ fn tool_text(labels: crate::preferences::Preferences, label: &str) -> &str {
     }
 }
 
+/// Create and Punch keep the middle button free to move the carton.
+fn tool_middle_pans(tool: Tool) -> bool {
+    matches!(tool, Tool::Create | Tool::Punch)
+}
+
 fn tool_hint(tool: Tool) -> &'static str {
     let text = crate::i18n::t();
     match tool {
@@ -6315,6 +6388,37 @@ mod tests {
     }
 
     #[test]
+    fn create_and_punch_keep_the_middle_button_for_pan() {
+        assert!(super::tool_middle_pans(super::Tool::Create));
+        assert!(super::tool_middle_pans(super::Tool::Punch));
+        assert!(!super::tool_middle_pans(super::Tool::Pan));
+        assert!(!super::tool_middle_pans(super::Tool::Select));
+    }
+
+    #[test]
+    fn switching_books_keeps_the_tune_playing() {
+        let mut app = StudioApp::new(Host::new(), None, None, None);
+        app.open_book_bytes("one.book", book_xml("").as_bytes(), None);
+        app.open_book_bytes("two.book", book_xml("").as_bytes(), None);
+        app.playing = true;
+        app.playing_index = Some(1);
+        app.activate_document(0);
+        assert_eq!(app.host.active_index(), Some(0));
+        assert!(app.playing);
+        assert_eq!(app.playing_index, Some(1));
+        assert!(!app.viewing_playback());
+        app.playhead_us = 80_000;
+        assert_eq!(app.shown_us(), 80_000);
+        app.activate_document(1);
+        assert!(app.playing);
+        assert!(app.viewing_playback());
+        app.activate_document(0);
+        assert_eq!(app.playhead_us, 80_000);
+        assert_eq!(app.shown_us(), 80_000);
+        assert!(app.playing);
+    }
+
+    #[test]
     fn rewind_returns_the_playhead_to_the_start() {
         let mut app = StudioApp::new(Host::new(), None, None, None);
         app.open_book_bytes("tune.book", book_xml("").as_bytes(), None);
@@ -6326,6 +6430,7 @@ mod tests {
         assert_eq!(app.status, crate::i18n::t().rewound);
 
         app.playing = true;
+        app.playing_index = app.host.active_index();
         app.playhead_us = 250_000;
         app.pending_view = super::PendingView::None;
         app.rewind();
