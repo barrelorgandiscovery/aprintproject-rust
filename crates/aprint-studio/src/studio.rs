@@ -183,6 +183,10 @@ enum PendingView {
 #[derive(Debug)]
 struct DocumentView {
     transform: ViewTransform,
+    /// Horizontal zoom of the staff score, independent of the carton.
+    score_px_per_mm: f64,
+    /// Readable score zoom has been chosen for this book.
+    score_zoom_ready: bool,
     pending: PendingView,
     /// Instrument whose bank is loaded for this book, when one is.
     instrument: Option<String>,
@@ -200,6 +204,8 @@ impl DocumentView {
                 origin_y_mm: 0.0,
                 px_per_mm: 4.0,
             },
+            score_px_per_mm: 3.5,
+            score_zoom_ready: false,
             pending: PendingView::ShowStart,
             instrument: None,
             selected_instrument: None,
@@ -368,6 +374,12 @@ struct StudioApp {
     score_folded: bool,
     /// Height of the score strip, in points. Saved in preferences.
     score_height: f32,
+    /// Horizontal zoom of the staff score, in points per millimetre.
+    score_px_per_mm: f64,
+    /// Last score time width, used to keep the playhead on the staff.
+    score_width_px: f32,
+    /// Last carton width, used to compare the two time spans while playing.
+    carton_width_px: f32,
     /// Carton paint waiting to be joined with the score paint for the HUD.
     pending_paint: Option<(PaintLoad, Instant, egui::Rect)>,
     brief_index: Option<usize>,
@@ -514,6 +526,9 @@ impl StudioApp {
             show_score: crate::preferences::current().score_shown,
             score_folded: crate::preferences::current().score_folded,
             score_height: crate::preferences::current().score_height,
+            score_px_per_mm: 3.5,
+            score_width_px: 800.0,
+            carton_width_px: 800.0,
             pending_paint: None,
             brief_index: None,
             brief_title: String::new(),
@@ -1695,6 +1710,7 @@ impl StudioApp {
         };
         if let Some(slot) = self.document_views.get_mut(index) {
             slot.transform = self.view;
+            slot.score_px_per_mm = self.score_px_per_mm;
             slot.pending = self.pending_view;
             slot.instrument = self.instrument_for.clone();
             slot.selected_instrument = self.selected_instrument.clone();
@@ -1712,6 +1728,7 @@ impl StudioApp {
             return;
         };
         self.view = slot.transform;
+        self.score_px_per_mm = slot.score_px_per_mm;
         self.pending_view = slot.pending;
         self.instrument_for = slot.instrument.clone();
         self.selected_instrument = slot.selected_instrument.clone();
@@ -2455,6 +2472,7 @@ impl StudioApp {
 
     fn score_toolbar(&mut self, ui: &mut egui::Ui) {
         let text = crate::i18n::t();
+        let labels = crate::preferences::current();
         editor_ui::toolbar(ui, "score", |bar| {
             bar.group(|ui| {
                 ui.label(text.view_score);
@@ -2480,7 +2498,105 @@ impl StudioApp {
                     }
                 }
             });
+            if !self.score_folded {
+                bar.group(|ui| {
+                    if finish_command(
+                        editor_ui::command_button(
+                            ui,
+                            icons::ZOOM_IN,
+                            command_text(labels, text.zoom_in),
+                        ),
+                        labels,
+                        text.zoom_in,
+                    )
+                    .clicked()
+                    {
+                        self.score_px_per_mm = (self.score_px_per_mm * 1.25).min(80.0);
+                        self.mark_score_zoom_ready();
+                    }
+                    if finish_command(
+                        editor_ui::command_button(
+                            ui,
+                            icons::ZOOM_OUT,
+                            command_text(labels, text.zoom_out),
+                        ),
+                        labels,
+                        text.zoom_out,
+                    )
+                    .clicked()
+                    {
+                        self.score_px_per_mm = (self.score_px_per_mm / 1.25).max(0.05);
+                        self.mark_score_zoom_ready();
+                    }
+                });
+            }
         });
+    }
+
+    fn score_view(&self) -> ViewTransform {
+        ViewTransform {
+            origin_x_mm: self.view.origin_x_mm,
+            origin_y_mm: self.view.origin_y_mm,
+            px_per_mm: self.score_px_per_mm,
+        }
+    }
+
+    fn mark_score_zoom_ready(&mut self) {
+        if let Some(index) = self.host.active_index() {
+            if let Some(slot) = self.document_views.get_mut(index) {
+                slot.score_px_per_mm = self.score_px_per_mm;
+                slot.score_zoom_ready = true;
+            }
+        }
+    }
+
+    fn ensure_score_zoom(&mut self) {
+        let Some(index) = self.host.active_index() else {
+            return;
+        };
+        let ready = self
+            .document_views
+            .get(index)
+            .is_some_and(|slot| slot.score_zoom_ready);
+        if ready {
+            return;
+        }
+        let Some((_, _, score)) = self.staff_cache.as_ref() else {
+            return;
+        };
+        let Some(book) = self.host.active_book() else {
+            return;
+        };
+        self.score_px_per_mm =
+            crate::score_view::readable_px_per_mm(book.scale(), score.crotchet_us)
+                .clamp(0.05, 80.0);
+        if let Some(slot) = self.document_views.get_mut(index) {
+            slot.score_px_per_mm = self.score_px_per_mm;
+            slot.score_zoom_ready = true;
+        }
+    }
+
+    fn follow_score_playhead(&mut self) {
+        let (x_mm, length_mm) = {
+            let Some(book) = self.host.active_book() else {
+                return;
+            };
+            let scale = book.scale();
+            (
+                scale.time_to_mm(TimeUs(self.shown_us())).0,
+                scale.time_to_mm(book.length_us()).0,
+            )
+        };
+        let score_span = f64::from(self.score_width_px) / self.score_px_per_mm.max(1e-6);
+        let carton_span = f64::from(self.carton_width_px) / self.view.px_per_mm.max(1e-6);
+        if score_span + 1e-6 < carton_span {
+            self.view.origin_x_mm = follow_origin_x_mm(
+                x_mm,
+                length_mm,
+                f64::from(self.score_width_px),
+                self.score_px_per_mm,
+            );
+        }
     }
 
     fn set_score_folded(&mut self, folded: bool) {
@@ -2506,9 +2622,13 @@ impl StudioApp {
 
     fn score_canvas(&mut self, ui: &mut egui::Ui) -> crate::score_view::ScorePaint {
         let _ = self.cached_staff();
+        self.ensure_score_zoom();
+        if self.playing {
+            self.follow_score_playhead();
+        }
         let content_h = match (self.host.active_book(), self.staff_cache.as_ref()) {
             (Some(book), Some((_, _, score))) => {
-                crate::score_view::content_height(book, score, self.view)
+                crate::score_view::content_height(book, score, self.score_view())
             }
             _ => crate::score_view::MIN_HEIGHT,
         }
@@ -2533,7 +2653,9 @@ impl StudioApp {
             egui::Sense::click_and_drag(),
         );
         let rect = response.rect;
+        self.score_width_px = (rect.width() - crate::score_view::GUTTER_W).max(1.0);
         let playhead = self.shown_us();
+        let score_view = self.score_view();
         let paint = {
             let Some(book) = self.host.active_book() else {
                 return crate::score_view::ScorePaint::default();
@@ -2545,7 +2667,7 @@ impl StudioApp {
                     crate::score_view::ScoreDraw {
                         book,
                         score,
-                        view: self.view,
+                        view: score_view,
                         playhead_us: playhead,
                         selection: &self.selection,
                         color_by_stop: self.color_by_stop,
@@ -2559,7 +2681,7 @@ impl StudioApp {
                     crate::score_view::ScoreDraw {
                         book,
                         score: &score,
-                        view: self.view,
+                        view: score_view,
                         playhead_us: playhead,
                         selection: &self.selection,
                         color_by_stop: self.color_by_stop,
@@ -2572,25 +2694,30 @@ impl StudioApp {
             if scroll.abs() > 0.0 {
                 if let Some(pos) = response.hover_pos() {
                     let factor = (f64::from(scroll) * 0.001).exp();
+                    let mut view = self.score_view();
                     zoom_about(
-                        &mut self.view,
+                        &mut view,
                         f64::from(pos.x - rect.left() - crate::score_view::GUTTER_W),
                         0.0,
                         factor,
                     );
+                    self.view.origin_x_mm = view.origin_x_mm;
+                    self.score_px_per_mm = view.px_per_mm;
+                    self.mark_score_zoom_ready();
                 }
             }
         }
         let middle = ui.input(|input| input.pointer.button_down(egui::PointerButton::Middle));
         if middle && response.dragged() {
-            let dx = f64::from(response.drag_delta().x) / self.view.px_per_mm.max(1e-6);
+            let dx = f64::from(response.drag_delta().x) / self.score_px_per_mm.max(1e-6);
             self.view.origin_x_mm -= dx;
         }
         if self.tool == Tool::PlayAtTime && !middle {
             if let Some(pos) = response.interact_pointer_pos() {
                 if response.dragged() || response.clicked() {
                     if let Some(book) = self.host.active_book() {
-                        let time = crate::score_view::score_time(book, rect, self.view, pos.x);
+                        let time =
+                            crate::score_view::score_time(book, rect, self.score_view(), pos.x);
                         self.playhead_us = time.0.max(0);
                     }
                     if let Some(book) = self.host.active_book() {
@@ -2609,10 +2736,10 @@ impl StudioApp {
             if let Some(pos) = response.interact_pointer_pos() {
                 let hit = self.host.active_book().and_then(|book| {
                     if let Some((_, _, score)) = self.staff_cache.as_ref() {
-                        crate::score_view::hit_score(book, score, rect, self.view, pos)
+                        crate::score_view::hit_score(book, score, rect, self.score_view(), pos)
                     } else {
                         let score = aprint_kernel::staff_score(book);
-                        crate::score_view::hit_score(book, &score, rect, self.view, pos)
+                        crate::score_view::hit_score(book, &score, rect, self.score_view(), pos)
                     }
                 });
                 if let Some(id) = hit {
@@ -2634,7 +2761,8 @@ impl StudioApp {
                     }
                 } else if pos.x >= rect.left() + crate::score_view::GUTTER_W {
                     if let Some(book) = self.host.active_book() {
-                        let time = crate::score_view::score_time(book, rect, self.view, pos.x);
+                        let time =
+                            crate::score_view::score_time(book, rect, self.score_view(), pos.x);
                         self.playhead_us = time.0.max(0);
                     }
                     if !ui.input(|input| input.modifiers.shift) {
@@ -2648,7 +2776,7 @@ impl StudioApp {
                 if let Some(book) = self.host.active_book() {
                     if let Some((_, _, score)) = self.staff_cache.as_ref() {
                         if let Some(note) =
-                            crate::score_view::note_at(book, score, rect, self.view, pos)
+                            crate::score_view::note_at(book, score, rect, self.score_view(), pos)
                         {
                             response
                                 .on_hover_text(crate::score_view::note_explain(book, score, note));
@@ -2656,7 +2784,7 @@ impl StudioApp {
                     } else {
                         let score = aprint_kernel::staff_score(book);
                         if let Some(note) =
-                            crate::score_view::note_at(book, &score, rect, self.view, pos)
+                            crate::score_view::note_at(book, &score, rect, self.score_view(), pos)
                         {
                             response
                                 .on_hover_text(crate::score_view::note_explain(book, &score, note));
@@ -4025,6 +4153,7 @@ impl StudioApp {
         }
         let book_origin = rect.min + egui::vec2(0.0, RULER_H);
         let book_size = egui::vec2(rect.width(), (rect.height() - RULER_H).max(1.0));
+        self.carton_width_px = book_size.x;
         match self.pending_view {
             PendingView::None => {}
             PendingView::FitHeight => {
