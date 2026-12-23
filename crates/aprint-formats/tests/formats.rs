@@ -2,7 +2,9 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use aprint_formats::{
-    export_midi, import_midi, read_book, read_gamme, write_book, write_book_2010, write_gamme,
+    export_midi, fit_midi, import_midi, import_midi_with, rank_transpositions, read_book,
+    read_gamme, read_midi_notes, recover_place, scan_midi, write_book, write_book_2010,
+    write_gamme, MidiImportOptions, MissKind, RecoverHow,
 };
 use aprint_kernel::{
     midi_label, Book, Constraint, Event, Hole, Mm, PipeStop, PipeStopGroup, Scale, ScaleBuilder,
@@ -328,6 +330,8 @@ fn midi_round_trip_of_matched_holes() {
     let imported = import_midi(&data, &scale, 0).unwrap();
     assert_eq!(imported.unmatched.len(), 1);
     assert_eq!(imported.unmatched[0].midi, 62);
+    assert_eq!(imported.unmatched[0].channel, 0);
+    assert_eq!(imported.unmatched[0].kind, MissKind::OutOfRange);
     assert_eq!(imported.book.holes().len(), 1);
 
     let exported = export_midi(&imported.book).unwrap();
@@ -365,6 +369,191 @@ fn midi_semitones_and_percussion_channel() {
     assert_eq!(imported.book.holes()[0].1.track, TrackIndex(1));
     assert_eq!(imported.unmatched.len(), 1);
     assert_eq!(imported.unmatched[0].midi, 36);
+}
+
+#[test]
+fn midi_scan_lists_closed_notes_and_the_range() {
+    let data = tiny_midi(&[(0, 60, 0, 480), (0, 62, 480, 960)]);
+    let scan = scan_midi(&data).unwrap();
+    assert_eq!(scan.notes.len(), 2);
+    assert_eq!(scan.lowest, Some(60));
+    assert_eq!(scan.highest, Some(62));
+    assert_eq!(read_midi_notes(&data).unwrap(), scan.notes);
+    assert!(scan.duration.0 > 0);
+    assert_eq!(scan.channels, vec![0]);
+    assert_eq!(scan.percussion_notes, 0);
+}
+
+#[test]
+fn midi_fit_names_notes_outside_the_scale() {
+    let scale = base_builder(
+        "Midi",
+        vec![TrackDef::Note {
+            midi: 60,
+            pipe_stop_group: None,
+        }],
+    )
+    .build()
+    .unwrap();
+    let notes = read_midi_notes(&tiny_midi(&[(0, 60, 0, 480), (0, 62, 480, 960)])).unwrap();
+    let fit = fit_midi(&notes, &scale, MidiImportOptions::default());
+    assert_eq!(fit.matched, 1);
+    assert_eq!(fit.unmatched, 1);
+    assert_eq!(fit.pitches.len(), 1);
+    assert_eq!(fit.pitches[0].midi, 62);
+    assert_eq!(fit.pitches[0].kind, MissKind::OutOfRange);
+}
+
+#[test]
+fn midi_rank_prefers_the_shift_that_lands_on_the_scale() {
+    let scale = base_builder(
+        "Midi",
+        vec![TrackDef::Note {
+            midi: 60,
+            pipe_stop_group: None,
+        }],
+    )
+    .build()
+    .unwrap();
+    let notes = read_midi_notes(&tiny_midi(&[(0, 59, 0, 480)])).unwrap();
+    let ranked = rank_transpositions(&notes, &scale, 12);
+    assert_eq!(ranked[0].semitones, 1);
+    assert_eq!(ranked[0].matched, 1);
+}
+
+#[test]
+fn midi_octave_fold_places_the_same_pitch_class() {
+    let scale = base_builder(
+        "Midi",
+        vec![TrackDef::Note {
+            midi: 60,
+            pipe_stop_group: None,
+        }],
+    )
+    .build()
+    .unwrap();
+    let data = tiny_midi(&[(0, 72, 0, 480)]);
+    let plain = import_midi(&data, &scale, 0).unwrap();
+    assert_eq!(plain.unmatched.len(), 1);
+    let folded = import_midi_with(
+        &data,
+        &scale,
+        MidiImportOptions {
+            semitones: 0,
+            fold_octaves: true,
+            double_groups: Vec::new(),
+        },
+    )
+    .unwrap();
+    assert!(folded.unmatched.is_empty());
+    assert_eq!(folded.book.holes()[0].1.track, TrackIndex(0));
+}
+
+#[test]
+fn recover_place_folds_an_octave_then_falls_back_to_the_nearest_track() {
+    let scale = base_builder(
+        "Midi",
+        vec![
+            TrackDef::Note {
+                midi: 60,
+                pipe_stop_group: None,
+            },
+            TrackDef::Note {
+                midi: 64,
+                pipe_stop_group: None,
+            },
+        ],
+    )
+    .build()
+    .unwrap();
+    let folded = recover_place(&scale, 72, 0).expect("fold");
+    assert_eq!(folded.how, RecoverHow::FoldOctave);
+    assert_eq!(folded.midi, 60);
+    assert_eq!(folded.track, TrackIndex(0));
+    let nearest = recover_place(&scale, 62, 0).expect("nearest");
+    assert_eq!(nearest.how, RecoverHow::Nearest);
+    assert_eq!(nearest.midi, 60);
+    assert!(recover_place(&scale, 60, 0).is_none());
+}
+
+#[test]
+fn midi_doubling_punches_the_same_pitch_on_another_stop() {
+    let scale = base_builder(
+        "Double",
+        vec![
+            TrackDef::Note {
+                midi: 60,
+                pipe_stop_group: Some("CHANT".into()),
+            },
+            TrackDef::Note {
+                midi: 60,
+                pipe_stop_group: Some("CONTRECHAMP".into()),
+            },
+        ],
+    )
+    .pipe_stops(vec![
+        PipeStopGroup {
+            name: "CHANT".into(),
+            stops: Vec::new(),
+        },
+        PipeStopGroup {
+            name: "CONTRECHAMP".into(),
+            stops: Vec::new(),
+        },
+    ])
+    .build()
+    .unwrap();
+    let data = tiny_midi(&[(0, 60, 0, 480)]);
+    let plain = import_midi(&data, &scale, 0).unwrap();
+    assert_eq!(plain.book.holes().len(), 1);
+    let doubled = import_midi_with(
+        &data,
+        &scale,
+        MidiImportOptions {
+            semitones: 0,
+            fold_octaves: false,
+            double_groups: vec!["CONTRECHAMP".into()],
+        },
+    )
+    .unwrap();
+    assert_eq!(doubled.book.holes().len(), 2);
+}
+
+#[test]
+fn midi_rank_counts_bass_notes_on_the_bass_stop() {
+    let scale = base_builder(
+        "Bass",
+        vec![
+            TrackDef::Note {
+                midi: 48,
+                pipe_stop_group: Some("BASSE".into()),
+            },
+            TrackDef::Note {
+                midi: 60,
+                pipe_stop_group: Some("CHANT".into()),
+            },
+        ],
+    )
+    .pipe_stops(vec![
+        PipeStopGroup {
+            name: "BASSE".into(),
+            stops: Vec::new(),
+        },
+        PipeStopGroup {
+            name: "CHANT".into(),
+            stops: Vec::new(),
+        },
+    ])
+    .build()
+    .unwrap();
+    let notes = read_midi_notes(&tiny_midi(&[(0, 48, 0, 480), (0, 60, 0, 480)])).unwrap();
+    let fit = fit_midi(&notes, &scale, MidiImportOptions::default());
+    assert_eq!(fit.bass_notes, 1);
+    assert_eq!(fit.bass_on_bass, 1);
+    let ranked = rank_transpositions(&notes, &scale, 12);
+    assert!(ranked
+        .iter()
+        .any(|row| row.semitones == 0 && row.bass_on_bass == 1));
 }
 
 fn hole_keys(book: &Book) -> Vec<(u16, i64, i64)> {

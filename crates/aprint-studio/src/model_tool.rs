@@ -29,6 +29,14 @@ impl ModelTools {
             .push(aprint_model_editor::ModelEditor::new(share(bridge)));
     }
 
+    /// Opens an editor on a graph already built, for example a MIDI import.
+    pub fn open_graph(&mut self, graph: aprint_pipeline::Graph) {
+        let bridge = Bridge(Arc::clone(&self.binding));
+        let mut editor = aprint_model_editor::ModelEditor::new(share(bridge));
+        editor.load_graph(graph);
+        self.editors.push(editor);
+    }
+
     pub fn is_open(&self) -> bool {
         !self.editors.is_empty()
     }

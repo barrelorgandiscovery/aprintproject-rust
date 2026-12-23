@@ -1,0 +1,13 @@
+[package]
+name = "evaluation-import-strategies"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "GPL-3.0-or-later"
+
+[dependencies]
+aprint-formats = { path = "../crates/aprint-formats" }
+aprint-kernel = { path = "../crates/aprint-kernel" }
+aprint-repository = { path = "../crates/aprint-repository" }
+
+[workspace]

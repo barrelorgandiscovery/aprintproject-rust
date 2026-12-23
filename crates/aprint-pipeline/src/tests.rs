@@ -6,7 +6,7 @@ use aprint_kernel::{Book, Hole, Mm, Scale, TimeUs, TrackDef, TrackIndex};
 use crate::host::{OpenOutcome, PipelineHost};
 use crate::model::{connect, BlockName, DataType, Kind, LinkError};
 use crate::run::{check, run, Issue, Line};
-use crate::{book_change, midi_load, share, FolderHost, Graph};
+use crate::{book_change, midi_import_graph, midi_load, share, FolderHost, Graph};
 
 fn scale(name: &str, notes: &[u8]) -> Scale {
     Scale::builder(name)
@@ -546,6 +546,47 @@ fn distributor_splits_holes_by_track() {
     };
     assert_eq!(preview(low), Some("1 holes"));
     assert_eq!(preview(high), Some("1 holes"));
+}
+
+#[test]
+fn midi_import_graph_wires_fitting_notes_to_the_scale() {
+    let dir = std::env::temp_dir().join(format!("aprint-import-graph-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    let path = dir.join("notes.mid");
+    let bytes = midi_bytes();
+    std::fs::write(&path, &bytes).unwrap();
+    let duo = scale("duo", &[60, 62]);
+    let opened = Arc::new(Mutex::new(Vec::new()));
+    let host = share(Fake {
+        scales: vec![duo.clone()],
+        instruments: vec![("Organ".into(), duo.clone())],
+        opened: Arc::clone(&opened),
+        outcome: OpenOutcome::Shown,
+    });
+    let notes = aprint_formats::scan_midi(&bytes).unwrap().notes;
+    let graph = midi_import_graph(
+        &path.display().to_string(),
+        &duo,
+        "Organ",
+        &aprint_formats::MidiImportOptions::default(),
+        &notes,
+        &host,
+    )
+    .expect("graph");
+    let issues = check(&graph, &host);
+    assert!(issues.is_empty(), "{issues:?}");
+    let report = run(&graph, &host, &AtomicBool::new(false));
+    assert!(
+        !report
+            .lines
+            .iter()
+            .any(|line| matches!(line, Line::Failed { .. })),
+        "{:?}",
+        report.lines
+    );
+    let books = opened.lock().unwrap_or_else(|err| err.into_inner());
+    assert_eq!(books.len(), 1);
+    assert_eq!(books[0].0.holes().len(), 2);
 }
 
 #[test]
