@@ -1,8 +1,8 @@
 //! Staff score under the book carton.
 //!
-//! Time uses the same millimetre origin and zoom as the carton. Each staff is
-//! a pipe-stop group, plus percussion. Note heads keep the hole id so a click
-//! selects the same hole as the carton.
+//! Time uses the same millimetre origin as the carton. The staff zoom is its
+//! own. Each staff is a pipe-stop group, plus percussion. Note heads keep the
+//! hole id so a click selects the same hole as the carton.
 
 use std::collections::HashSet;
 

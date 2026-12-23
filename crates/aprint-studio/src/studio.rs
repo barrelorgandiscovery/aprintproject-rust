@@ -2576,7 +2576,7 @@ impl StudioApp {
         }
     }
 
-    fn follow_score_playhead(&mut self) {
+    fn follow_playhead(&mut self, carton_w_px: f64, score_w_px: Option<f64>) {
         let (x_mm, length_mm) = {
             let Some(book) = self.host.active_book() else {
                 return;
@@ -2587,16 +2587,10 @@ impl StudioApp {
                 scale.time_to_mm(book.length_us()).0,
             )
         };
-        let score_span = f64::from(self.score_width_px) / self.score_px_per_mm.max(1e-6);
-        let carton_span = f64::from(self.carton_width_px) / self.view.px_per_mm.max(1e-6);
-        if score_span + 1e-6 < carton_span {
-            self.view.origin_x_mm = follow_origin_x_mm(
-                x_mm,
-                length_mm,
-                f64::from(self.score_width_px),
-                self.score_px_per_mm,
-            );
-        }
+        let score = score_w_px.map(|width| (width, self.score_px_per_mm));
+        let (width_px, px_per_mm) =
+            crate::view::tighter_follow_view(carton_w_px, self.view.px_per_mm, score);
+        self.view.origin_x_mm = follow_origin_x_mm(x_mm, length_mm, width_px, px_per_mm);
     }
 
     fn set_score_folded(&mut self, folded: bool) {
@@ -2623,9 +2617,6 @@ impl StudioApp {
     fn score_canvas(&mut self, ui: &mut egui::Ui) -> crate::score_view::ScorePaint {
         let _ = self.cached_staff();
         self.ensure_score_zoom();
-        if self.playing {
-            self.follow_score_playhead();
-        }
         let content_h = match (self.host.active_book(), self.staff_cache.as_ref()) {
             (Some(book), Some((_, _, score))) => {
                 crate::score_view::content_height(book, score, self.score_view())
@@ -4082,14 +4073,14 @@ impl StudioApp {
 
     fn book_and_score(&mut self, ui: &mut egui::Ui) {
         if !self.show_score || self.host.active_book().is_none() {
-            self.canvas(ui);
+            self.canvas(ui, false);
             return;
         }
         if self.score_folded {
             let toolbar_h = ui.spacing().interact_size.y + f32::from(crate::theme::SPACE_SM);
             let carton_h = (ui.available_height() - toolbar_h).max(crate::score_view::MIN_CARTON);
             ui.allocate_ui(egui::vec2(ui.available_width(), carton_h), |ui| {
-                self.canvas(ui);
+                self.canvas(ui, false);
             });
             self.score_toolbar(ui);
             return;
@@ -4104,7 +4095,7 @@ impl StudioApp {
         );
         let carton_h = (total - score_h - toolbar_h - splitter).max(crate::score_view::MIN_CARTON);
         ui.allocate_ui(egui::vec2(ui.available_width(), carton_h), |ui| {
-            self.canvas(ui);
+            self.canvas(ui, true);
         });
         let split = ui.allocate_response(
             egui::vec2(ui.available_width(), splitter),
@@ -4133,7 +4124,7 @@ impl StudioApp {
         }
     }
 
-    fn canvas(&mut self, ui: &mut egui::Ui) {
+    fn canvas(&mut self, ui: &mut egui::Ui, score_visible: bool) {
         let (response, painter) =
             ui.allocate_painter(ui.available_size(), egui::Sense::click_and_drag());
         let rect = response.rect;
@@ -4167,7 +4158,14 @@ impl StudioApp {
             }
         }
         if self.playing {
-            self.follow_playhead(f64::from(book_size.x));
+            let score_w = if score_visible {
+                let _ = self.cached_staff();
+                self.ensure_score_zoom();
+                Some((f64::from(book_size.x) - f64::from(crate::score_view::GUTTER_W)).max(1.0))
+            } else {
+                None
+            };
+            self.follow_playhead(f64::from(book_size.x), score_w);
         }
         if let Some(id) = self.scroll_to.take() {
             self.scroll_hole_into_view(id, f64::from(book_size.y));
@@ -4240,20 +4238,6 @@ impl StudioApp {
         };
         self.view.px_per_mm = fit_height_px_per_mm(height_px, width_mm, FIT_MARGIN_MM);
         self.view.origin_y_mm = -FIT_MARGIN_MM;
-    }
-
-    fn follow_playhead(&mut self, book_w_px: f64) {
-        let (x_mm, length_mm) = {
-            let Some(book) = self.host.active_book() else {
-                return;
-            };
-            let scale = book.scale();
-            (
-                scale.time_to_mm(TimeUs(self.shown_us())).0,
-                scale.time_to_mm(book.length_us()).0,
-            )
-        };
-        self.view.origin_x_mm = follow_origin_x_mm(x_mm, length_mm, book_w_px, self.view.px_per_mm);
     }
 
     fn scroll_hole_into_view(&mut self, id: HoleId, book_h: f64) {
