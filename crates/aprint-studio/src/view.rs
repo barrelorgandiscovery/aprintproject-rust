@@ -250,6 +250,25 @@ pub fn fit_height_px_per_mm(canvas_h_px: f64, width_mm: f64, margin_mm: f64) -> 
     (canvas_h_px / (width_mm + 2.0 * margin_mm)).clamp(0.05, 500.0)
 }
 
+/// Width and zoom of the view that shows the least time.
+///
+/// The carton and the staff share one origin. During play that origin follows
+/// the tighter span, so the red bar stays on both.
+pub fn tighter_follow_view(
+    carton_w_px: f64,
+    carton_px_per_mm: f64,
+    score: Option<(f64, f64)>,
+) -> (f64, f64) {
+    let carton_span = carton_w_px.max(0.0) / px_per_mm(carton_px_per_mm);
+    if let Some((score_w_px, score_px_per_mm)) = score {
+        let score_span = score_w_px.max(0.0) / px_per_mm(score_px_per_mm);
+        if score_span < carton_span {
+            return (score_w_px, score_px_per_mm);
+        }
+    }
+    (carton_w_px, carton_px_per_mm)
+}
+
 /// Horizontal origin that keeps `x_mm` on screen while a long book is playing.
 ///
 /// The playing millimetre sits in the center once it has passed the first half of the window.
@@ -878,6 +897,16 @@ mod tests {
         assert!((at_end - 980.0).abs() < 1e-9);
         let short = follow_origin_x_mm(5.0, 10.0, width_px, px);
         assert!((short - -FIT_MARGIN_MM).abs() < 1e-9);
+    }
+
+    #[test]
+    fn follow_uses_the_view_that_shows_the_least_time() {
+        let carton = tighter_follow_view(800.0, 2.0, Some((800.0, 1.0)));
+        assert_eq!(carton, (800.0, 2.0));
+        let score = tighter_follow_view(800.0, 2.0, Some((700.0, 8.0)));
+        assert_eq!(score, (700.0, 8.0));
+        let alone = tighter_follow_view(800.0, 2.0, None);
+        assert_eq!(alone, (800.0, 2.0));
     }
 
     #[test]
