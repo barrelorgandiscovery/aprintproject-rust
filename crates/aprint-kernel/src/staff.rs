@@ -1,5 +1,7 @@
 //! Staff reading of a book: one staff per pipe-stop group, plus percussion.
 //!
+//! Note staves run from the highest mean pitch to the lowest. Percussion is last.
+//!
 //! The `.book` still stores holes. This model is derived for the score strip.
 //! Quantization belongs to the reading. It does not rewrite the holes.
 
@@ -321,7 +323,33 @@ fn staff_list(scale: &Scale) -> Vec<Staff> {
             tracks: drums,
         });
     }
+    staves.sort_by(|left, right| {
+        let left_drums = left.clef == Clef::Percussion;
+        let right_drums = right.clef == Clef::Percussion;
+        left_drums.cmp(&right_drums).then_with(|| {
+            staff_mean_midi(scale, right)
+                .partial_cmp(&staff_mean_midi(scale, left))
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })
+    });
     staves
+}
+
+fn staff_mean_midi(scale: &Scale, staff: &Staff) -> f32 {
+    let mut sum = 0u32;
+    let mut count = 0u32;
+    for track in &staff.tracks {
+        let Some(TrackDef::Note { midi, .. }) = scale.tracks().get(track.0 as usize) else {
+            continue;
+        };
+        sum = sum.saturating_add(u32::from(*midi));
+        count = count.saturating_add(1);
+    }
+    if count == 0 {
+        0.0
+    } else {
+        sum as f32 / count as f32
+    }
 }
 
 fn clef_for(highest: Option<MidiCode>) -> Clef {
@@ -856,5 +884,58 @@ mod tests {
         assert_eq!(score.chords[1].ticks, 24);
         assert_eq!(score.chords[0].beam, score.chords[1].beam);
         assert!(score.chords[0].beam.is_some());
+    }
+
+    #[test]
+    fn staves_run_from_high_mean_pitch_to_bass_then_percussion() {
+        let scale = ScaleBuilder::new("order")
+            .width(Mm(80.0))
+            .first_track_axis(Mm(5.0))
+            .track_width(Mm(2.0))
+            .intertrack(Mm(3.0))
+            .speed_mm_s(50.0)
+            .tracks(vec![
+                TrackDef::Note {
+                    midi: 40,
+                    pipe_stop_group: Some("BASSE".into()),
+                },
+                TrackDef::Note {
+                    midi: 60,
+                    pipe_stop_group: Some("ACCOMPAGNEMENT".into()),
+                },
+                TrackDef::Note {
+                    midi: 76,
+                    pipe_stop_group: Some("CHANT".into()),
+                },
+                TrackDef::Percussion {
+                    midi: 35,
+                    delay: None,
+                    length: None,
+                },
+            ])
+            .pipe_stops(vec![
+                crate::PipeStopGroup {
+                    name: "BASSE".into(),
+                    stops: vec![],
+                },
+                crate::PipeStopGroup {
+                    name: "ACCOMPAGNEMENT".into(),
+                    stops: vec![],
+                },
+                crate::PipeStopGroup {
+                    name: "CHANT".into(),
+                    stops: vec![],
+                },
+            ])
+            .build()
+            .expect("scale");
+        let book = Book::new(scale, "order");
+        let score = staff_score(&book);
+        let names: Vec<&str> = score
+            .staves
+            .iter()
+            .map(|staff| staff.name.as_str())
+            .collect();
+        assert_eq!(names, ["CHANT", "ACCOMPAGNEMENT", "BASSE", "Percussion"]);
     }
 }

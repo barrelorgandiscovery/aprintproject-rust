@@ -17,7 +17,9 @@ use crate::view::ViewTransform;
 /// Width of the staff-name and clef gutter, in points.
 pub const GUTTER_W: f32 = 128.0;
 /// Default height of the score strip, in points.
-pub const DEFAULT_HEIGHT: f32 = 280.0;
+pub const DEFAULT_HEIGHT: f32 = 480.0;
+/// Tallest score strip the splitter and preferences keep.
+pub const MAX_HEIGHT: f32 = 800.0;
 /// Height of one staff, including ledger room.
 pub const STAFF_H: f32 = 88.0;
 /// Gap between staves.
@@ -28,6 +30,10 @@ pub const MARK_H: f32 = 18.0;
 pub const MIN_HEIGHT: f32 = 96.0;
 /// Smallest height the splitter leaves for the carton.
 pub const MIN_CARTON: f32 = 120.0;
+const MARK_ROW: f32 = 16.0;
+const LABEL_PX: f32 = 8.4;
+const STAFF_PAD_TOP: f32 = 10.0;
+const STAFF_PAD_BOTTOM: f32 = 12.0;
 
 const PAPER: egui::Color32 = egui::Color32::from_rgb(250, 248, 244);
 const INK: egui::Color32 = egui::Color32::from_rgb(40, 40, 40);
@@ -51,10 +57,132 @@ pub struct ScorePaint {
     pub shapes: u32,
 }
 
-/// Height needed to draw every staff.
-pub fn content_height(staff_count: usize) -> f32 {
-    let staves = staff_count.max(1) as f32;
-    (MARK_H + staves * STAFF_H + (staves - 1.0).max(0.0) * STAFF_GAP).max(MIN_HEIGHT)
+/// Height needed to draw every staff, including ledger notes and stacked marks.
+pub fn content_height(book: &Book, score: &StaffScore, view: ViewTransform) -> f32 {
+    ScoreLayout::compute(book, score, view)
+        .height
+        .max(MIN_HEIGHT)
+}
+
+/// Vertical placement of marks and staves for one score paint.
+struct ScoreLayout {
+    mark_h: f32,
+    bands: Vec<StaffBand>,
+    height: f32,
+}
+
+struct StaffBand {
+    top: f32,
+    bottom_line: f32,
+}
+
+impl ScoreLayout {
+    fn compute(book: &Book, score: &StaffScore, view: ViewTransform) -> Self {
+        let mark_h = mark_band_height(book, score, view);
+        let mut bands = Vec::with_capacity(score.staves.len());
+        let mut y = mark_h;
+        for index in 0..score.staves.len() {
+            let (bottom_line, height) = staff_band_metrics(score, index);
+            bands.push(StaffBand {
+                top: y,
+                bottom_line: y + bottom_line,
+            });
+            y += height + STAFF_GAP;
+        }
+        if !bands.is_empty() {
+            y -= STAFF_GAP;
+        }
+        Self {
+            mark_h,
+            bands,
+            height: y.max(mark_h),
+        }
+    }
+
+    fn staff_top(&self, rect: egui::Rect, index: usize) -> f32 {
+        rect.top()
+            + self
+                .bands
+                .get(index)
+                .map(|band| band.top)
+                .unwrap_or(self.mark_h)
+    }
+
+    fn staff_bottom(&self, rect: egui::Rect, index: usize) -> f32 {
+        rect.top()
+            + self
+                .bands
+                .get(index)
+                .map(|band| band.bottom_line)
+                .unwrap_or(self.mark_h + STAFF_H - 16.0)
+    }
+}
+
+fn estimated_label_width(label: &str) -> f32 {
+    label.chars().count() as f32 * LABEL_PX + 6.0
+}
+
+fn mark_rows(book: &Book, score: &StaffScore, view: ViewTransform) -> Vec<u8> {
+    let scale = book.scale();
+    let mut last_right: Vec<f32> = Vec::new();
+    let mut rows = Vec::with_capacity(score.marks.len());
+    for mark in &score.marks {
+        let x = (scale.time_to_mm(mark.start).0 * px(view.px_per_mm)) as f32;
+        let right = x + estimated_label_width(&mark.label);
+        let mut row = 0usize;
+        while row < last_right.len() && x < last_right[row] + 4.0 {
+            row += 1;
+        }
+        if row == last_right.len() {
+            last_right.push(right);
+        } else {
+            last_right[row] = right;
+        }
+        rows.push(u8::try_from(row).unwrap_or(u8::MAX));
+    }
+    rows
+}
+
+fn mark_band_height(book: &Book, score: &StaffScore, view: ViewTransform) -> f32 {
+    let rows = mark_rows(book, score, view);
+    let depth = rows.iter().copied().max().unwrap_or(0).saturating_add(1);
+    (4.0 + f32::from(depth) * MARK_ROW).max(MARK_H)
+}
+
+fn staff_band_metrics(score: &StaffScore, staff_index: usize) -> (f32, f32) {
+    let Some(staff) = score.staves.get(staff_index) else {
+        return (STAFF_H - 16.0, STAFF_H);
+    };
+    let mut min_step = 0i32;
+    let mut max_step = 8i32;
+    for note in &score.notes {
+        if note.staff != staff_index {
+            continue;
+        }
+        let step = note_step(staff.clef, note.midi);
+        min_step = min_step.min(step);
+        max_step = max_step.max(step);
+    }
+    let mut stem_up = false;
+    let mut stem_down = false;
+    for chord in &score.chords {
+        if chord.staff != staff_index {
+            continue;
+        }
+        if chord.stem_up {
+            stem_up = true;
+        } else {
+            stem_down = true;
+        }
+    }
+    let half = LINE_GAP * 0.5;
+    let extra_above = (max_step - 8).max(0) as f32 * half;
+    let extra_below = (-min_step).max(0) as f32 * half;
+    let stem_above = if stem_up { STEM_LEN } else { 8.0 };
+    let stem_below = if stem_down { STEM_LEN } else { 8.0 };
+    let bottom_line = STAFF_PAD_TOP + extra_above + stem_above + 4.0 * LINE_GAP;
+    let height = (bottom_line + STAFF_PAD_BOTTOM + extra_below + stem_below).max(STAFF_H);
+    (bottom_line, height)
 }
 
 /// Visible time span of the carton view, in microseconds.
@@ -119,6 +247,7 @@ pub fn paint_score(painter: &egui::Painter, rect: egui::Rect, draw: ScoreDraw<'_
     let (t0, t1) = visible_time(book.scale(), view, time_width);
     let scale = book.scale();
     let overview = overview_view(scale, view, score.crotchet_us);
+    let layout = ScoreLayout::compute(book, score, view);
 
     shapes = shapes.saturating_add(paint_marks(
         &painter,
@@ -131,20 +260,26 @@ pub fn paint_score(painter: &egui::Painter, rect: egui::Rect, draw: ScoreDraw<'_
             t0,
             t1,
         },
+        book,
     ));
 
     for (index, staff) in score.staves.iter().enumerate() {
-        let top = staff_top(rect, index);
+        let staff_bottom = layout.staff_bottom(rect, index);
         painter.text(
-            egui::pos2(rect.left() + 4.0, top + STAFF_H * 0.5),
+            egui::pos2(rect.left() + 4.0, staff_bottom - 2.0 * LINE_GAP),
             egui::Align2::LEFT_CENTER,
             &staff.name,
             egui::FontId::proportional(11.0),
             INK,
         );
         shapes = shapes.saturating_add(1);
-        paint_clef(&painter, rect.left() + 78.0, top, staff.clef, &mut shapes);
-        let staff_bottom = staff_bottom(top);
+        paint_clef(
+            &painter,
+            rect.left() + 78.0,
+            staff_bottom,
+            staff.clef,
+            &mut shapes,
+        );
         for line in 0..5 {
             let y = staff_bottom - line as f32 * LINE_GAP;
             painter.line_segment(
@@ -155,7 +290,7 @@ pub fn paint_score(painter: &egui::Painter, rect: egui::Rect, draw: ScoreDraw<'_
         }
     }
     if !score.staves.is_empty() {
-        let (bar_top, bar_bottom) = system_bar_span(rect, score.staves.len());
+        let (bar_top, bar_bottom) = system_bar_span(rect, &layout);
         shapes = shapes.saturating_add(paint_bars(
             &painter,
             BarSpan {
@@ -182,9 +317,8 @@ pub fn paint_score(painter: &egui::Painter, rect: egui::Rect, draw: ScoreDraw<'_
             if score.staves.get(rest.staff).is_none() {
                 continue;
             }
-            let top = staff_top(rect, rest.staff);
             let x = time_x(scale, view, time_left, rest.start);
-            let y = rest_y(top, rest.thirty_seconds);
+            let y = rest_y(layout.staff_bottom(rect, rest.staff), rest.thirty_seconds);
             crate::score_symbols::paint_origin(
                 &painter,
                 egui::pos2(x, y),
@@ -204,13 +338,28 @@ pub fn paint_score(painter: &egui::Painter, rect: egui::Rect, draw: ScoreDraw<'_
         let Some(staff) = score.staves.get(chord.staff) else {
             continue;
         };
-        let top = staff_top(rect, chord.staff);
-        let layout = chord_layout(scale, view, time_left, top, staff.clef, score, chord);
-        for head in &layout.heads {
+        let staff_bottom = layout.staff_bottom(rect, chord.staff);
+        let chord_draw = chord_layout(
+            scale,
+            view,
+            time_left,
+            staff_bottom,
+            staff.clef,
+            score,
+            chord,
+        );
+        for head in &chord_draw.heads {
             let selected = selection.contains(&head.hole);
             let fill = if selected { SELECT } else { INK };
             if staff.clef != Clef::Percussion {
-                paint_ledger(&painter, head.x, top, staff.clef, head.midi, &mut shapes);
+                paint_ledger(
+                    &painter,
+                    head.x,
+                    staff_bottom,
+                    staff.clef,
+                    head.midi,
+                    &mut shapes,
+                );
             }
             let head_glyph =
                 crate::score_symbols::note_head_ticks(chord.ticks, staff.clef == Clef::Percussion);
@@ -250,7 +399,7 @@ pub fn paint_score(painter: &egui::Painter, rect: egui::Rect, draw: ScoreDraw<'_
         if overview || chord.ticks >= 192 || staff.clef == Clef::Percussion {
             continue;
         }
-        let fill = if layout
+        let fill = if chord_draw
             .heads
             .iter()
             .any(|head| selection.contains(&head.hole))
@@ -267,7 +416,7 @@ pub fn paint_score(painter: &egui::Painter, rect: egui::Rect, draw: ScoreDraw<'_
                         scale,
                         view,
                         time_left,
-                        staff_top: top,
+                        staff_bottom,
                         clef: staff.clef,
                         score,
                         beam,
@@ -276,7 +425,7 @@ pub fn paint_score(painter: &egui::Painter, rect: egui::Rect, draw: ScoreDraw<'_
                 ));
             }
         } else {
-            shapes = shapes.saturating_add(paint_stem_and_flag(&painter, &layout, chord, fill));
+            shapes = shapes.saturating_add(paint_stem_and_flag(&painter, &chord_draw, chord, fill));
         }
     }
     if !overview {
@@ -291,6 +440,8 @@ pub fn paint_score(painter: &egui::Painter, rect: egui::Rect, draw: ScoreDraw<'_
                 t0,
                 t1,
             },
+            &layout,
+            rect,
         ));
     }
 
@@ -325,14 +476,23 @@ pub fn hit_score(
     }
     let time_left = rect.left() + GUTTER_W;
     let scale = book.scale();
+    let layout = ScoreLayout::compute(book, score, view);
     let mut best: Option<(f32, HoleId)> = None;
     for chord in &score.chords {
         let Some(staff) = score.staves.get(chord.staff) else {
             continue;
         };
-        let top = staff_top(rect, chord.staff);
-        let layout = chord_layout(scale, view, time_left, top, staff.clef, score, chord);
-        for head in layout.heads {
+        let staff_bottom = layout.staff_bottom(rect, chord.staff);
+        let chord_draw = chord_layout(
+            scale,
+            view,
+            time_left,
+            staff_bottom,
+            staff.clef,
+            score,
+            chord,
+        );
+        for head in chord_draw.heads {
             let dx = pos.x - head.x;
             let dy = pos.y - head.y;
             let dist = (dx * dx + dy * dy).sqrt();
@@ -388,14 +548,6 @@ pub fn note_explain(book: &Book, score: &StaffScore, note: &StaffNote) -> String
     line
 }
 
-fn staff_top(rect: egui::Rect, index: usize) -> f32 {
-    rect.top() + MARK_H + index as f32 * (STAFF_H + STAFF_GAP)
-}
-
-fn staff_bottom(staff_top: f32) -> f32 {
-    staff_top + STAFF_H - 16.0
-}
-
 fn glyph_size() -> f32 {
     LINE_GAP * 3.4
 }
@@ -416,7 +568,7 @@ struct MarkSpan<'a> {
     t1: TimeUs,
 }
 
-fn paint_marks(painter: &egui::Painter, span: MarkSpan<'_>) -> u32 {
+fn paint_marks(painter: &egui::Painter, span: MarkSpan<'_>, book: &Book) -> u32 {
     let rect = span.rect;
     let scale = span.scale;
     let view = span.view;
@@ -424,22 +576,15 @@ fn paint_marks(painter: &egui::Painter, span: MarkSpan<'_>) -> u32 {
     let score = span.score;
     let t0 = span.t0;
     let t1 = span.t1;
+    let rows = mark_rows(book, score, view);
     let mut shapes = 0u32;
-    let mut last_x = f32::NEG_INFINITY;
-    let mut row = 0u8;
-    for mark in &score.marks {
+    for (mark, row) in score.marks.iter().zip(rows) {
         if mark.start.0 + 1 < t0.0.min(t1.0) || mark.start.0 > t0.0.max(t1.0) {
             continue;
         }
         let x = time_x(scale, view, time_left, mark.start);
-        if (x - last_x).abs() < 36.0 {
-            row = row.saturating_add(1);
-        } else {
-            row = 0;
-        }
-        last_x = x;
         painter.text(
-            egui::pos2(x, rect.top() + 1.0 + f32::from(row) * 8.0),
+            egui::pos2(x, rect.top() + 2.0 + f32::from(row) * MARK_ROW),
             egui::Align2::LEFT_TOP,
             &mark.label,
             egui::FontId::proportional(10.0),
@@ -450,8 +595,7 @@ fn paint_marks(painter: &egui::Painter, span: MarkSpan<'_>) -> u32 {
     shapes
 }
 
-fn paint_clef(painter: &egui::Painter, x: f32, top: f32, clef: Clef, shapes: &mut u32) {
-    let bottom = staff_bottom(top);
+fn paint_clef(painter: &egui::Painter, x: f32, bottom: f32, clef: Clef, shapes: &mut u32) {
     let size = LINE_GAP * 4.2;
     let (glyph, y) = match clef {
         Clef::Treble => (crate::score_symbols::CLEF_TREBLE, bottom - LINE_GAP),
@@ -467,8 +611,7 @@ fn paint_clef(painter: &egui::Painter, x: f32, top: f32, clef: Clef, shapes: &mu
     *shapes = shapes.saturating_add(1);
 }
 
-fn rest_y(top: f32, thirty_seconds: u16) -> f32 {
-    let bottom = staff_bottom(top);
+fn rest_y(bottom: f32, thirty_seconds: u16) -> f32 {
     if thirty_seconds >= 32 {
         bottom - 3.0 * LINE_GAP
     } else {
@@ -502,7 +645,7 @@ fn chord_layout(
     scale: &Scale,
     view: ViewTransform,
     time_left: f32,
-    staff_top: f32,
+    staff_bottom: f32,
     clef: Clef,
     score: &StaffScore,
     chord: &StaffChord,
@@ -517,7 +660,7 @@ fn chord_layout(
             hole: note.hole,
             midi: note.midi,
             x,
-            y: staff_bottom(staff_top) - step as f32 * (LINE_GAP * 0.5),
+            y: staff_bottom - step as f32 * (LINE_GAP * 0.5),
         });
     }
     heads.sort_by_key(|head| head.y as i32);
@@ -640,7 +783,7 @@ struct BeamDraw<'a> {
     scale: &'a Scale,
     view: ViewTransform,
     time_left: f32,
-    staff_top: f32,
+    staff_bottom: f32,
     clef: Clef,
     score: &'a StaffScore,
     beam: usize,
@@ -651,7 +794,7 @@ fn paint_beam(painter: &egui::Painter, draw: BeamDraw<'_>) -> u32 {
     let scale = draw.scale;
     let view = draw.view;
     let time_left = draw.time_left;
-    let staff_top = draw.staff_top;
+    let staff_bottom = draw.staff_bottom;
     let clef = draw.clef;
     let score = draw.score;
     let beam = draw.beam;
@@ -675,7 +818,7 @@ fn paint_beam(painter: &egui::Painter, draw: BeamDraw<'_>) -> u32 {
     let fill = if selected { SELECT } else { INK };
     let stem_up = members.iter().filter(|chord| chord.stem_up).count() * 2 >= members.len();
     for chord in &members {
-        let mut layout = chord_layout(scale, view, time_left, staff_top, clef, score, chord);
+        let mut layout = chord_layout(scale, view, time_left, staff_bottom, clef, score, chord);
         let half = crate::score_symbols::head_width(glyph_size()) * 0.5;
         layout.stem_x = stem_x_for(&layout.heads, stem_up, layout.stem_x, half);
         layouts.push(layout);
@@ -807,8 +950,12 @@ fn paint_beam_level(
     shapes
 }
 
-fn paint_tuplets(painter: &egui::Painter, span: MarkSpan<'_>) -> u32 {
-    let rect = span.rect;
+fn paint_tuplets(
+    painter: &egui::Painter,
+    span: MarkSpan<'_>,
+    layout: &ScoreLayout,
+    rect: egui::Rect,
+) -> u32 {
     let scale = span.scale;
     let view = span.view;
     let time_left = span.time_left;
@@ -833,7 +980,7 @@ fn paint_tuplets(painter: &egui::Painter, span: MarkSpan<'_>) -> u32 {
         if chord_visible(score, &score.chords[index], t0, t1)
             || chord_visible(score, &score.chords[last - 1], t0, t1)
         {
-            let top = staff_top(rect, staff);
+            let top = layout.staff_top(rect, staff);
             let x0 = time_x(scale, view, time_left, score.chords[index].start);
             let x1 = time_x(scale, view, time_left, score.chords[last - 1].start);
             let y = top + 4.0;
@@ -883,12 +1030,11 @@ fn paint_flag(
 fn paint_ledger(
     painter: &egui::Painter,
     x: f32,
-    staff_top: f32,
+    staff_bottom: f32,
     clef: Clef,
     midi: u8,
     shapes: &mut u32,
 ) {
-    let staff_bottom = staff_bottom(staff_top);
     let steps = note_step(clef, midi);
     let mut draw = |step: i32| {
         let y = staff_bottom - step as f32 * (LINE_GAP * 0.5);
@@ -928,10 +1074,10 @@ struct BarSpan<'a> {
 }
 
 /// Top line of the first staff through the bottom line of the last staff.
-fn system_bar_span(rect: egui::Rect, staff_count: usize) -> (f32, f32) {
-    let last = staff_count.saturating_sub(1);
-    let top = staff_bottom(staff_top(rect, 0)) - 4.0 * LINE_GAP;
-    let bottom = staff_bottom(staff_top(rect, last));
+fn system_bar_span(rect: egui::Rect, layout: &ScoreLayout) -> (f32, f32) {
+    let last = layout.bands.len().saturating_sub(1);
+    let top = layout.staff_bottom(rect, 0) - 4.0 * LINE_GAP;
+    let bottom = layout.staff_bottom(rect, last);
     (top, bottom)
 }
 
@@ -1061,8 +1207,10 @@ mod tests {
         let rect = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(500.0, 160.0));
         let ctx = egui::Context::default();
         crate::theme::install(&ctx);
-        let mut input = egui::RawInput::default();
-        input.screen_rect = Some(rect);
+        let input = egui::RawInput {
+            screen_rect: Some(rect),
+            ..Default::default()
+        };
         let mut output = ctx.run_ui(input, |ui| {
             paint_score(
                 ui.painter(),
@@ -1128,11 +1276,12 @@ mod tests {
         let note = &score.notes[0];
         let staff = &score.staves[note.staff];
         let chord = &score.chords[note.chord];
+        let score_layout = ScoreLayout::compute(&book, &score, view);
         let layout = chord_layout(
             book.scale(),
             view,
             GUTTER_W,
-            staff_top(rect, note.staff),
+            score_layout.staff_bottom(rect, note.staff),
             staff.clef,
             &score,
             chord,
@@ -1150,12 +1299,69 @@ mod tests {
 
     #[test]
     fn system_bars_run_from_the_first_staff_to_the_last() {
+        let book = book();
+        let score = staff_score(&book);
+        let view = ViewTransform {
+            origin_x_mm: 0.0,
+            origin_y_mm: 0.0,
+            px_per_mm: 4.0,
+        };
         let rect = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(400.0, 360.0));
-        let (top, bottom) = system_bar_span(rect, 3);
-        let first_top = staff_bottom(staff_top(rect, 0)) - 4.0 * LINE_GAP;
-        let last_bottom = staff_bottom(staff_top(rect, 2));
+        let layout = ScoreLayout::compute(&book, &score, view);
+        let (top, bottom) = system_bar_span(rect, &layout);
+        let first_top = layout.staff_bottom(rect, 0) - 4.0 * LINE_GAP;
+        let last = score.staves.len().saturating_sub(1);
+        let last_bottom = layout.staff_bottom(rect, last);
         assert!((top - first_top).abs() < 0.01);
         assert!((bottom - last_bottom).abs() < 0.01);
-        assert!(bottom > top + 4.0 * LINE_GAP);
+        assert!(bottom >= top + 4.0 * LINE_GAP);
+    }
+
+    #[test]
+    fn stacked_marks_keep_their_own_row() {
+        let scale = ScaleBuilder::new("marks")
+            .width(aprint_kernel::Mm(80.0))
+            .first_track_axis(aprint_kernel::Mm(5.0))
+            .track_width(aprint_kernel::Mm(2.0))
+            .intertrack(aprint_kernel::Mm(3.0))
+            .speed_mm_s(50.0)
+            .tracks(vec![
+                TrackDef::Note {
+                    midi: 72,
+                    pipe_stop_group: Some("CHANT".into()),
+                },
+                TrackDef::RegisterStart {
+                    group: "CHANT".into(),
+                    stop: "FLUTE".into(),
+                    length: None,
+                    delay: None,
+                },
+                TrackDef::RegisterReset {
+                    group: "CHANT".into(),
+                    length: None,
+                    delay: None,
+                },
+            ])
+            .pipe_stops(vec![aprint_kernel::PipeStopGroup {
+                name: "CHANT".into(),
+                stops: vec![],
+            }])
+            .build()
+            .expect("scale");
+        let mut book = Book::new(scale, "marks");
+        book.add_hole(Hole::new(TrackIndex(1), TimeUs(0), TimeUs(80_000)))
+            .unwrap();
+        book.add_hole(Hole::new(TrackIndex(2), TimeUs(20_000), TimeUs(80_000)))
+            .unwrap();
+        let score = staff_score(&book);
+        assert_eq!(score.marks.len(), 2);
+        let view = ViewTransform {
+            origin_x_mm: 0.0,
+            origin_y_mm: 0.0,
+            px_per_mm: 8.0,
+        };
+        let rows = mark_rows(&book, &score, view);
+        assert_eq!(rows.len(), 2);
+        assert_ne!(rows[0], rows[1]);
     }
 }

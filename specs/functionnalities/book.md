@@ -92,7 +92,7 @@ The script-console button sits on the editing toolbar once [F-46](scripts.md) ex
 
 ## Score
 
-The carton stays the manufacturing view. Under it, a score shows the same holes as a staff reading: time runs left to right, one staff per pipe-stop group, plus percussion. The studio paints that staff in Rust. GUIDOLib is not linked. The `.book` still stores holes, markers, tempo, and signature. The staff model is not saved. The conversion and the click mapping are [Staff score](../10-staff-score.md).
+The carton stays the manufacturing view. Under it, a score shows the same holes as a staff reading: time runs left to right, one staff per pipe-stop group from the highest mean pitch to the lowest, then percussion. The studio paints that staff in Rust. GUIDOLib is not linked. The `.book` still stores holes, markers, tempo, and signature. The staff model is not saved. The conversion and the click mapping are [Staff score](../10-staff-score.md).
 
 | Id | Function | Slice |
 |---|---|---|

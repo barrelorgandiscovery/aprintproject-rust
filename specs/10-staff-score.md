@@ -25,9 +25,9 @@ One system, scrolled with the carton. Time runs left to right. The playhead is t
 
 Staves, top to bottom:
 
-1. One staff per pipe-stop group that has note tracks, in the scale’s group order. A group whose notes sit below C4 uses a bass clef. Any other note group uses a treble clef.
-2. One percussion staff, when the scale has percussion tracks.
-3. Register holes are not notes. They appear as text marks above the system at their start time: the stop name, or `reset` and the group.
+1. One staff per pipe-stop group that has note tracks, ordered by the mean MIDI pitch of that group, highest first. Bass therefore sits under the higher voices. A group whose notes sit below C4 uses a bass clef. Any other note group uses a treble clef.
+2. One percussion staff, when the scale has percussion tracks, after every note staff.
+3. Register holes are not notes. They appear as text marks above the system at their start time: the stop name, or `reset` and the group. Marks that would overlap move to the next row.
 
 A note hole becomes one note head on the staff of its pipe-stop group. Heads that share a staff and a start share one chord stem. A hole whose track has no group goes on a staff named for the scale.
 
@@ -79,7 +79,7 @@ Play at time uses the time under the pointer, converted with the same tempo map 
 
 ## Arranging commands
 
-Octave up, octave down, pick notes, and ligature stay hole edits, one undo step each. After the edit, the staff model is rebuilt and drawn again. The commands do not edit a notation file.
+Octave up, octave down, pick notes, and ligature stay hole edits, one undo step each. They sit in the Edit menu. After the edit, the staff model is rebuilt and drawn again. The commands do not edit a notation file.
 
 The arrangement brief stays on **This book**. Markers stay the local cues.
 

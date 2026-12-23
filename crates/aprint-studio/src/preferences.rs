@@ -115,7 +115,7 @@ impl Edit<'_> {
     }
 
     pub fn set_score_height(&mut self, height: f32) {
-        let height = height.clamp(crate::score_view::MIN_HEIGHT, 480.0);
+        let height = height.clamp(crate::score_view::MIN_HEIGHT, crate::score_view::MAX_HEIGHT);
         self.doc
             .insert(KEY_SCORE_HEIGHT.into(), Value::from(f64::from(height)));
     }
@@ -273,7 +273,7 @@ fn read_score_height(doc: &Map<String, Value>) -> f32 {
             .map(|value| value as f32)
             .filter(|value| value.is_finite())
             .unwrap_or(crate::score_view::DEFAULT_HEIGHT)
-            .clamp(crate::score_view::MIN_HEIGHT, 480.0),
+            .clamp(crate::score_view::MIN_HEIGHT, crate::score_view::MAX_HEIGHT),
         _ => crate::score_view::DEFAULT_HEIGHT,
     }
 }
