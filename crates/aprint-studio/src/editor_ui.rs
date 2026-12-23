@@ -12,7 +12,7 @@ use crate::theme;
 /// A titled block. `hint` is one sentence under the title.
 pub fn section(ui: &mut egui::Ui, title: &str, hint: &str, body: impl FnOnce(&mut egui::Ui)) {
     fill_frame(ui, |ui| {
-        ui.strong(title);
+        ui.label(theme::section_title(title));
         if !hint.is_empty() {
             hint_line(ui, hint);
         }
@@ -102,14 +102,25 @@ pub fn enabled_command(
     ui.add_enabled(enabled, egui::Button::new(label))
 }
 
-/// One mode in a toolbar. The active mode uses the selection fill and the accent stroke.
+/// One mode in a toolbar. The active mode uses the accent fill and a white label.
 pub fn tool_button(ui: &mut egui::Ui, selected: bool, icon: char, label: &str) -> egui::Response {
-    let label = crate::icons::labeled(ui, icon, label);
-    ui.add(
-        egui::Button::new(label)
-            .selected(selected)
-            .corner_radius(egui::CornerRadius::same(2)),
-    )
+    let radius = egui::CornerRadius::same(theme::RADIUS);
+    if selected {
+        let label = crate::icons::labeled_color(ui, icon, label, egui::Color32::WHITE);
+        ui.add(
+            egui::Button::new(label)
+                .fill(theme::ACCENT)
+                .stroke(egui::Stroke::NONE)
+                .corner_radius(radius),
+        )
+    } else {
+        let label = crate::icons::labeled(ui, icon, label);
+        ui.add(
+            egui::Button::new(label)
+                .stroke(egui::Stroke::NONE)
+                .corner_radius(radius),
+        )
+    }
 }
 
 /// egui paints the toolbar separator in a slot of this width.
@@ -124,6 +135,7 @@ const SEPARATOR_SPACING: f32 = 6.0;
 /// Call [`Toolbar::group`] in the same order every frame.
 pub fn toolbar(ui: &mut egui::Ui, id_salt: &'static str, body: impl FnOnce(&mut Toolbar<'_>)) {
     ui.horizontal_wrapped(|ui| {
+        theme::toolbar_visuals(ui);
         ui.spacing_mut().item_spacing =
             egui::vec2(f32::from(theme::SPACE_SM), f32::from(theme::SPACE_SM));
         let mut bar = Toolbar {
@@ -195,7 +207,7 @@ impl Tabs<'_> {
         let text = crate::icons::labeled(self.ui, icon, label);
         let mut button = egui::Button::new(text)
             .stroke(egui::Stroke::NONE)
-            .corner_radius(egui::CornerRadius::same(2));
+            .corner_radius(egui::CornerRadius::same(theme::RADIUS));
         if selected {
             button = button.fill(theme::WINDOW);
         }
@@ -317,7 +329,7 @@ pub fn status_line(ui: &mut egui::Ui, text: &str, error: bool) {
     if error {
         ui.colored_label(ui.visuals().error_fg_color, text);
     } else {
-        ui.label(text);
+        ui.label(theme::status_text(text));
     }
 }
 

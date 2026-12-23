@@ -12,6 +12,7 @@ aprint-host.workspace = true
 aprint-formats.workspace = true
 aprint-playback.workspace = true
 aprint-repository.workspace = true
+aprint-theme.workspace = true
 anyhow.workspace = true
 serde_json = "1"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }

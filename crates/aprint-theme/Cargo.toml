@@ -1,0 +1,10 @@
+[package]
+name = "aprint-theme"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Shared light chrome for APrint windows"
+
+[dependencies]
+egui = "0.38"

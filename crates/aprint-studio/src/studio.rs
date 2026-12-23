@@ -916,6 +916,52 @@ impl StudioApp {
                         {
                             self.transpose_open = true;
                         }
+                        ui.separator();
+                        let can_arrange = self.host.active_book().is_some();
+                        if editor_ui::menu_command(
+                            ui,
+                            can_arrange,
+                            icons::OCTAVE_UP,
+                            text.score_octave_up,
+                            None,
+                        )
+                        .clicked()
+                        {
+                            self.octave(12);
+                        }
+                        if editor_ui::menu_command(
+                            ui,
+                            can_arrange,
+                            icons::OCTAVE_DOWN,
+                            text.score_octave_down,
+                            None,
+                        )
+                        .clicked()
+                        {
+                            self.octave(-12);
+                        }
+                        if editor_ui::menu_command(
+                            ui,
+                            can_arrange,
+                            icons::PICK,
+                            text.score_pick,
+                            None,
+                        )
+                        .clicked()
+                        {
+                            self.pick_selection();
+                        }
+                        if editor_ui::menu_command(
+                            ui,
+                            can_arrange,
+                            icons::LIGATURE,
+                            text.score_ligature,
+                            None,
+                        )
+                        .clicked()
+                        {
+                            self.ligature_selection();
+                        }
                     });
                     ui.menu_button(text.menu_tools, |ui| {
                         if editor_ui::command_button(ui, icons::INSTRUMENT, text.tools_instrument)
@@ -1035,6 +1081,16 @@ impl StudioApp {
                 {
                     self.play();
                 }
+                if finish_command(
+                    editor_ui::command_button(ui, icons::STOP, command_text(labels, text.stop)),
+                    labels,
+                    text.stop,
+                )
+                .clicked()
+                {
+                    self.halt_audio();
+                    self.status = text.stopped.into();
+                }
                 let can_rewind = can_play && !self.playing;
                 let rewind = finish_command(
                     editor_ui::enabled_command(
@@ -1056,18 +1112,6 @@ impl StudioApp {
                 if rewind.clicked() {
                     self.rewind();
                 }
-                if finish_command(
-                    editor_ui::command_button(ui, icons::STOP, command_text(labels, text.stop)),
-                    labels,
-                    text.stop,
-                )
-                .clicked()
-                {
-                    self.halt_audio();
-                    self.status = text.stopped.into();
-                }
-            });
-            bar.group(|ui| {
                 if finish_tool(
                     editor_ui::tool_button(
                         ui,
@@ -1183,11 +1227,7 @@ impl StudioApp {
             bar.group(|ui| {
                 for (tool, icon, label) in [
                     (Tool::Pan, icons::PAN, text.pan),
-                    (Tool::Create, icons::CREATE, text.create),
-                    (Tool::Punch, icons::PUNCH, text.punch),
                     (Tool::Select, icons::SELECT, text.select),
-                    (Tool::Space, icons::SPACE, text.space),
-                    (Tool::ScaleTimes, icons::STRETCH, text.scale_tool),
                 ] {
                     if finish_tool(
                         editor_ui::tool_button(
@@ -1205,8 +1245,6 @@ impl StudioApp {
                         self.tool = tool;
                     }
                 }
-            });
-            bar.group(|ui| {
                 if finish_tool(
                     editor_ui::tool_button(
                         ui,
@@ -1259,6 +1297,30 @@ impl StudioApp {
                 }
             });
             bar.group(|ui| {
+                for (tool, icon, label) in [
+                    (Tool::Create, icons::CREATE, text.create),
+                    (Tool::Punch, icons::PUNCH, text.punch),
+                    (Tool::Space, icons::SPACE, text.space),
+                    (Tool::ScaleTimes, icons::STRETCH, text.scale_tool),
+                ] {
+                    if finish_tool(
+                        editor_ui::tool_button(
+                            ui,
+                            self.tool == tool,
+                            icon,
+                            tool_text(labels, label),
+                        ),
+                        labels,
+                        label,
+                        tool_hint(tool),
+                    )
+                    .clicked()
+                    {
+                        self.tool = tool;
+                    }
+                }
+            });
+            bar.group(|ui| {
                 if show_accelerator(
                     finish_command(
                         editor_ui::command_button(
@@ -1293,6 +1355,29 @@ impl StudioApp {
                 {
                     self.redo();
                 }
+                let can_delete = !self.selection.is_empty();
+                let delete = show_accelerator(
+                    finish_command(
+                        editor_ui::enabled_command(
+                            ui,
+                            can_delete,
+                            icons::DELETE,
+                            command_text(labels, text.edit_delete),
+                        ),
+                        labels,
+                        text.edit_delete,
+                    ),
+                    text.edit_delete,
+                    &crate::accelerators::DELETE,
+                );
+                let delete = if can_delete {
+                    delete
+                } else {
+                    delete.on_disabled_hover_text(text.nothing_selected)
+                };
+                if delete.clicked() {
+                    self.delete_selection();
+                }
                 if show_accelerator(
                     finish_command(
                         editor_ui::command_button(
@@ -1326,10 +1411,7 @@ impl StudioApp {
                 {
                     self.script_desk.toggle();
                 }
-            });
-            #[cfg(not(target_arch = "wasm32"))]
-            if labels.toolbar_exports {
-                bar.group(|ui| {
+                if labels.toolbar_exports {
                     let can_export = self.host.active_book().is_some() && !self.file_dialog;
                     let blocked = |response: egui::Response| {
                         if self.file_dialog {
@@ -1392,8 +1474,8 @@ impl StudioApp {
                     if pdf.clicked() {
                         self.pdf_open = true;
                     }
-                });
-            }
+                }
+            });
         });
     }
 
@@ -2298,8 +2380,6 @@ impl StudioApp {
 
     fn score_toolbar(&mut self, ui: &mut egui::Ui) {
         let text = crate::i18n::t();
-        let labels = crate::preferences::current();
-        let can = self.host.active_book().is_some();
         editor_ui::toolbar(ui, "score", |bar| {
             bar.group(|ui| {
                 ui.label(text.view_score);
@@ -2308,64 +2388,6 @@ impl StudioApp {
                     ui.label(line);
                 } else {
                     editor_ui::hint_line(ui, text.score_select_note);
-                }
-            });
-            bar.group(|ui| {
-                if finish_command(
-                    editor_ui::enabled_command(
-                        ui,
-                        can,
-                        icons::OCTAVE_UP,
-                        command_text(labels, text.score_octave_up),
-                    ),
-                    labels,
-                    text.score_octave_up,
-                )
-                .clicked()
-                {
-                    self.octave(12);
-                }
-                if finish_command(
-                    editor_ui::enabled_command(
-                        ui,
-                        can,
-                        icons::OCTAVE_DOWN,
-                        command_text(labels, text.score_octave_down),
-                    ),
-                    labels,
-                    text.score_octave_down,
-                )
-                .clicked()
-                {
-                    self.octave(-12);
-                }
-                if finish_command(
-                    editor_ui::enabled_command(
-                        ui,
-                        can,
-                        icons::PICK,
-                        command_text(labels, text.score_pick),
-                    ),
-                    labels,
-                    text.score_pick,
-                )
-                .clicked()
-                {
-                    self.pick_selection();
-                }
-                if finish_command(
-                    editor_ui::enabled_command(
-                        ui,
-                        can,
-                        icons::LIGATURE,
-                        command_text(labels, text.score_ligature),
-                    ),
-                    labels,
-                    text.score_ligature,
-                )
-                .clicked()
-                {
-                    self.ligature_selection();
                 }
             });
         });
@@ -2388,11 +2410,14 @@ impl StudioApp {
     }
 
     fn score_canvas(&mut self, ui: &mut egui::Ui) -> crate::score_view::ScorePaint {
-        let staff_count = self
-            .cached_staff()
-            .map(|score| score.staves.len())
-            .unwrap_or(0);
-        let content_h = crate::score_view::content_height(staff_count).max(ui.available_height());
+        let _ = self.cached_staff();
+        let content_h = match (self.host.active_book(), self.staff_cache.as_ref()) {
+            (Some(book), Some((_, _, score))) => {
+                crate::score_view::content_height(book, score, self.view)
+            }
+            _ => crate::score_view::MIN_HEIGHT,
+        }
+        .max(ui.available_height());
         let mut paint = crate::score_view::ScorePaint::default();
         egui::ScrollArea::vertical()
             .id_salt("score-lanes")
@@ -2418,23 +2443,34 @@ impl StudioApp {
             let Some(book) = self.host.active_book() else {
                 return crate::score_view::ScorePaint::default();
             };
-            let score = self
-                .staff_cache
-                .as_ref()
-                .map(|(_, _, score)| score.clone())
-                .unwrap_or_else(|| aprint_kernel::staff_score(book));
-            crate::score_view::paint_score(
-                &painter,
-                rect,
-                crate::score_view::ScoreDraw {
-                    book,
-                    score: &score,
-                    view: self.view,
-                    playhead_us: playhead,
-                    selection: &self.selection,
-                    color_by_stop: self.color_by_stop,
-                },
-            )
+            if let Some((_, _, score)) = self.staff_cache.as_ref() {
+                crate::score_view::paint_score(
+                    &painter,
+                    rect,
+                    crate::score_view::ScoreDraw {
+                        book,
+                        score,
+                        view: self.view,
+                        playhead_us: playhead,
+                        selection: &self.selection,
+                        color_by_stop: self.color_by_stop,
+                    },
+                )
+            } else {
+                let score = aprint_kernel::staff_score(book);
+                crate::score_view::paint_score(
+                    &painter,
+                    rect,
+                    crate::score_view::ScoreDraw {
+                        book,
+                        score: &score,
+                        view: self.view,
+                        playhead_us: playhead,
+                        selection: &self.selection,
+                        color_by_stop: self.color_by_stop,
+                    },
+                )
+            }
         };
         if response.hovered() {
             let scroll = wheel_points(ui);
@@ -2477,13 +2513,12 @@ impl StudioApp {
         if response.clicked() {
             if let Some(pos) = response.interact_pointer_pos() {
                 let hit = self.host.active_book().and_then(|book| {
-                    let score = self
-                        .staff_cache
-                        .as_ref()
-                        .map(|(_, _, score)| score)
-                        .cloned()
-                        .unwrap_or_else(|| aprint_kernel::staff_score(book));
-                    crate::score_view::hit_score(book, &score, rect, self.view, pos)
+                    if let Some((_, _, score)) = self.staff_cache.as_ref() {
+                        crate::score_view::hit_score(book, score, rect, self.view, pos)
+                    } else {
+                        let score = aprint_kernel::staff_score(book);
+                        crate::score_view::hit_score(book, &score, rect, self.view, pos)
+                    }
                 });
                 if let Some(id) = hit {
                     let shift = ui.input(|input| input.modifiers.shift);
@@ -2516,16 +2551,21 @@ impl StudioApp {
         if response.hovered() {
             if let Some(pos) = response.hover_pos() {
                 if let Some(book) = self.host.active_book() {
-                    let score = self
-                        .staff_cache
-                        .as_ref()
-                        .map(|(_, _, score)| score)
-                        .cloned()
-                        .unwrap_or_else(|| aprint_kernel::staff_score(book));
-                    if let Some(note) =
-                        crate::score_view::note_at(book, &score, rect, self.view, pos)
-                    {
-                        response.on_hover_text(crate::score_view::note_explain(book, &score, note));
+                    if let Some((_, _, score)) = self.staff_cache.as_ref() {
+                        if let Some(note) =
+                            crate::score_view::note_at(book, score, rect, self.view, pos)
+                        {
+                            response
+                                .on_hover_text(crate::score_view::note_explain(book, score, note));
+                        }
+                    } else {
+                        let score = aprint_kernel::staff_score(book);
+                        if let Some(note) =
+                            crate::score_view::note_at(book, &score, rect, self.view, pos)
+                        {
+                            response
+                                .on_hover_text(crate::score_view::note_explain(book, &score, note));
+                        }
                     }
                 }
             }
@@ -3342,7 +3382,7 @@ impl StudioApp {
         let issues = self.host.active_book().map(check).unwrap_or_default();
         let title = crate::i18n::fill(text.issues_header, &[("n", &issues.len().to_string())]);
         if issues.is_empty() {
-            ui.strong(title);
+            ui.label(crate::theme::sidebar_heading(&title));
             return;
         }
         folding_section(ui, "book-issues", &title, text.issues_hint, |ui| {
@@ -3842,7 +3882,7 @@ impl StudioApp {
             .rect_filled(split.rect, 0.0, crate::theme::STROKE);
         if split.dragged() {
             self.score_height = (self.score_height - split.drag_delta().y)
-                .clamp(crate::score_view::MIN_HEIGHT, 480.0);
+                .clamp(crate::score_view::MIN_HEIGHT, crate::score_view::MAX_HEIGHT);
         }
         if split.drag_stopped() {
             let height = self.score_height;
@@ -4962,7 +5002,9 @@ impl eframe::App for StudioApp {
         self.poll_agent(&ctx);
         self.accept_drops(&ctx);
         self.refresh_title(&ctx);
-        egui::Panel::top("menu").show(ui, |ui| self.menus(ui));
+        egui::Panel::top("menu")
+            .frame(chrome_frame(ui))
+            .show(ui, |ui| self.menus(ui));
         if let Some(guide) = self.guide.clone() {
             egui::Panel::top("guide").show(ui, |ui| {
                 ui.label(crate::i18n::fill(
@@ -4971,8 +5013,12 @@ impl eframe::App for StudioApp {
                 ));
             });
         }
-        egui::Panel::top("tools").show(ui, |ui| self.toolbar(ui));
-        egui::Panel::top("transport").show(ui, |ui| self.transport(ui));
+        egui::Panel::top("tools")
+            .frame(chrome_frame(ui))
+            .show(ui, |ui| self.toolbar(ui));
+        egui::Panel::top("transport")
+            .frame(chrome_frame(ui))
+            .show(ui, |ui| self.transport(ui));
         if self.host.document_count() > 0 {
             let mut panel_frame = egui::Frame::side_top_panel(ui.style());
             panel_frame.inner_margin.bottom = 0;
@@ -4981,50 +5027,58 @@ impl eframe::App for StudioApp {
                 .frame(panel_frame)
                 .show(ui, |ui| self.book_tabs(ui));
         }
-        egui::Panel::bottom("status").show(ui, |ui| {
-            #[cfg(not(target_arch = "wasm32"))]
-            let fraction = self.export_fraction();
-            #[cfg(target_arch = "wasm32")]
-            let fraction: Option<f32> = None;
-            let Some(fraction) = fraction else {
-                ui.label(&self.status);
-                return;
-            };
-            let text = crate::i18n::t();
-            let status = self.status.clone();
-            ui.horizontal(|ui| {
-                ui.label(&status);
-                let percent = (fraction * 100.0).round().clamp(0.0, 100.0) as u32;
-                let label = crate::i18n::fill(text.export_percent, &[("n", &percent.to_string())]);
-                editor_ui::progress_bar(ui, fraction, &label);
-                ui.label(label);
+        egui::Panel::bottom("status")
+            .frame(chrome_frame(ui))
+            .show(ui, |ui| {
                 #[cfg(not(target_arch = "wasm32"))]
-                {
-                    let cancel = ui
-                        .add_enabled(!self.export_stopping, egui::Button::new(text.export_cancel));
-                    let cancel = if self.export_stopping {
-                        cancel.on_disabled_hover_text(text.export_cancel_pending)
-                    } else {
-                        cancel.on_hover_text(text.export_cancel_hover)
-                    };
-                    if cancel.clicked() {
-                        if let Some(flag) = &self.export_cancel {
-                            flag.store(true, Ordering::Relaxed);
+                let fraction = self.export_fraction();
+                #[cfg(target_arch = "wasm32")]
+                let fraction: Option<f32> = None;
+                let Some(fraction) = fraction else {
+                    ui.label(crate::theme::status_text(&self.status));
+                    return;
+                };
+                let text = crate::i18n::t();
+                let status = self.status.clone();
+                ui.horizontal(|ui| {
+                    ui.label(crate::theme::status_text(&status));
+                    let percent = (fraction * 100.0).round().clamp(0.0, 100.0) as u32;
+                    let label =
+                        crate::i18n::fill(text.export_percent, &[("n", &percent.to_string())]);
+                    editor_ui::progress_bar(ui, fraction, &label);
+                    ui.label(label);
+                    #[cfg(not(target_arch = "wasm32"))]
+                    {
+                        let cancel = ui.add_enabled(
+                            !self.export_stopping,
+                            egui::Button::new(text.export_cancel),
+                        );
+                        let cancel = if self.export_stopping {
+                            cancel.on_disabled_hover_text(text.export_cancel_pending)
+                        } else {
+                            cancel.on_hover_text(text.export_cancel_hover)
+                        };
+                        if cancel.clicked() {
+                            if let Some(flag) = &self.export_cancel {
+                                flag.store(true, Ordering::Relaxed);
+                            }
+                            self.export_stopping = true;
+                            self.status = text.export_cancelling.into();
                         }
-                        self.export_stopping = true;
-                        self.status = text.export_cancelling.into();
                     }
-                }
+                });
             });
-        });
         #[cfg(not(target_arch = "wasm32"))]
         self.script_window(&ctx);
         egui::Panel::right("side")
             .resizable(true)
             .min_size(260.0)
             .default_size(320.0)
+            .frame(chrome_frame(ui))
             .show(ui, |ui| self.side_panel(ui));
-        egui::CentralPanel::default().show(ui, |ui| self.book_and_score(ui));
+        egui::CentralPanel::default()
+            .frame(egui::Frame::central_panel(ui.style()).fill(crate::theme::WORKSPACE))
+            .show(ui, |ui| self.book_and_score(ui));
         self.transpose_window(&ctx);
         #[cfg(not(target_arch = "wasm32"))]
         self.movie_window(&ctx);
@@ -5226,7 +5280,7 @@ fn folding_section(
     body: impl FnOnce(&mut egui::Ui),
 ) {
     editor_ui::fill_frame(ui, |ui| {
-        egui::CollapsingHeader::new(egui::RichText::new(title).strong())
+        egui::CollapsingHeader::new(crate::theme::sidebar_heading(title))
             .id_salt(id)
             .default_open(true)
             .show(ui, |ui| {
@@ -5237,6 +5291,10 @@ fn folding_section(
                 body(ui);
             });
     });
+}
+
+fn chrome_frame(ui: &egui::Ui) -> egui::Frame {
+    egui::Frame::side_top_panel(ui.style()).fill(crate::theme::WINDOW)
 }
 
 fn fact_line(ui: &mut egui::Ui, label: &str, value: &str) {

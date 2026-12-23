@@ -7,6 +7,7 @@ members = [
   "crates/aprint-repository",
   "crates/aprint-host",
   "crates/aprint-cli",
+  "crates/aprint-theme",
   "crates/aprint-studio",
   "crates/aprint-app",
   "crates/aprint-pipeline",
@@ -34,6 +35,7 @@ aprint-formats = { path = "crates/aprint-formats" }
 aprint-playback = { path = "crates/aprint-playback" }
 aprint-repository = { path = "crates/aprint-repository" }
 aprint-host = { path = "crates/aprint-host" }
+aprint-theme = { path = "crates/aprint-theme" }
 aprint-studio = { path = "crates/aprint-studio" }
 aprint-app = { path = "crates/aprint-app" }
 aprint-pipeline = { path = "crates/aprint-pipeline" }

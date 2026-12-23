@@ -311,6 +311,7 @@ dependencies = [
  "aprint-kernel",
  "aprint-pipeline",
  "aprint-repository",
+ "aprint-theme",
  "clap",
  "eframe",
  "egui-snarl",
@@ -405,6 +406,7 @@ dependencies = [
  "aprint-recognize",
  "aprint-repository",
  "aprint-scan",
+ "aprint-theme",
  "aprint-video",
  "clap",
  "console_error_panic_hook",
@@ -419,6 +421,13 @@ dependencies = [
  "web-sys",
  "web-time",
  "wgpu",
+]
+
+[[package]]
+name = "aprint-theme"
+version = "0.1.0"
+dependencies = [
+ "egui",
 ]
 
 [[package]]
