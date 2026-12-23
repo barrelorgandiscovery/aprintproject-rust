@@ -36,23 +36,21 @@ A short film of this build. *Surprise Fox* plays with the carton above and the s
 
 ![Carousel of this version: carton and score, the organ in its bundle, the keyboard of recordings, and a graph of MIDI, book, and script](docs/images/features.gif)
 
-Four frames from this build. Carton and score share the playhead. The bundle keeps the organ’s picture with the scale and the samples. The Sounds page chooses the recording for each note. The model editor places a MIDI file, the book, and a script box on one graph.
+Four frames from this build. Carton and score share the playhead. The bundle keeps the organ’s picture with the scale and the samples. The Sounds page chooses the recording for each note. The model editor places a MIDI file, a script box, and a MIDI distributor on one graph.
 
 | Carton and score | The organ in its bundle |
 |---|---|
 | ![Carton above, staff score below, red playhead through both](docs/images/score.png) | ![52 Limonaire Fournier bundle: street organ photograph, paper width, pipe-stop bars](docs/images/instrument.png) |
-| Click a note and the hole is selected. Octave, pick, and ligature edit those holes. | Picture, scale, samples, drums, and scripts travel with the instrument. |
+| Click a note and the hole is selected. The score has its own zoom. Octave, pick, and ligature edit those holes. | Picture, scale, samples, drums, and scripts travel with the instrument. |
 
 | Recordings on the keyboard | MIDI, book, and script on one graph |
 |---|---|
-| ![Sounds page: piano keyboard mapping samples onto scale notes](docs/images/sounds.png) | ![Model editor: MIDI File Reading, Script Box, and Distributor on the graph](docs/images/model-graph.png) |
+| ![Sounds page: piano keyboard mapping samples onto scale notes](docs/images/sounds.png) | ![Model editor: MIDI File Reading, Script Box, and Midi Distributor on the graph](docs/images/model-graph.png) |
 | A sample covers a span of keys. Each note names its pipe stop. | Drag a box, link the pins, and turn MIDI into holes. |
 
 ![Surprise Fox on the 52 Limonaire carton, pipe-stop bands, red playhead at 0:03](docs/images/book.png)
 
-![Bokito on the same 52 Limonaire scale, reading line in the phrase](docs/images/bokito.png)
-
-The carton view alone: *Surprise Fox*, Tom Meijer’s book, and *Bokito*, chant, accompaniment, bass, and drums as colored bands.
+The carton view alone: *Surprise Fox*, Tom Meijer’s book, with chant, accompaniment, bass, and drums as colored bands.
 
 ## Why this domain needs its own studio
 
@@ -118,9 +116,7 @@ Barrel organ · street organ · orgue de Barbarie · draaiorgel · Drehorgel · 
 
 ![Surprise Fox on the 52 Limonaire scale. The reading line crosses a descending chant, with accompaniment, bass, and drums, and the side panel names the instrument that plays it.](docs/images/book.png)
 
-![Bokito on the same 52 Limonaire scale. The reading line sits in the phrase, through chant, accompaniment, bass, and drums.](docs/images/bokito.png)
-
-*Surprise Fox* is Tom Meijer’s 52-note book, the demonstration for this version. *Bokito* is on the same scale. Play is at 0:03, on the red line: that is the moment the instrument is reading. Chant, accompaniment, bass, and drums are the colored bands. The side of the window names the scale and what hearing uses, the 52 Limonaire Fournier bank, which is the synthesizer for that organ. The studio shows a view of the book. The creation stays Tom Meijer’s.
+*Surprise Fox* is Tom Meijer’s 52-note book, the demonstration for this version. Play is at 0:03, on the red line: that is the moment the instrument is reading. Chant, accompaniment, bass, and drums are the colored bands. The side of the window names the scale, the hearing bank, and the title, names, and arrangement brief stored with the book. Hearing uses the 52 Limonaire Fournier bank, which is the synthesizer for that organ. The studio shows a view of the book. The creation stays Tom Meijer’s.
 
 A book is a `.book` XML file (namespaces 2010, 2012, 2014, and 2016). A scale is a `.gamme` file, kept with the instrument’s picture and SoundFont in an `.instrumentbundle`. What the browser can do, and what stays on the desktop, is in [specs/online.md](specs/online.md). The steps for leaving the Java studio are in the [changelog](CHANGELOG.md).
 
@@ -156,13 +152,13 @@ The original studio classified those pixels with Fiji and Trainable Weka. This r
 
 | | In this build | Still ahead |
 |---|---|---|
-| Books | New book, open, save, and save as the 2010 namespace. Several books at once. Undo, copy, paste, delete, merge overlaps, transpose. Arrangement brief on **This book**. | |
-| View | Pan, zoom, fit, a time ruler, pipe-stop colors, the playhead. Staff score under the carton, sharing that playhead. | |
+| Books | New book, open, open recent, save, and save as the 2010 namespace. Several books at once. Undo, copy, paste, delete, merge overlaps, transpose. Title, names, and arrangement brief on **This book**. | |
+| View | Pan, zoom, fit, a time ruler, pipe-stop colors, the playhead. Staff score under the carton, sharing that playhead, with its own zoom. | |
 | Hearing | Play from the playhead, stop, and rewind. Import MIDI into a book. `aprint` and the File menu export WAV, Ogg, MIDI, a scrolling movie, and a PDF of the printed book. | |
 | Checks | Short holes, short gaps, and overlaps, listed beside the book. Choosing one shows those holes. | |
 | Instruments | Open a folder of bundles. Edit the scale, the picture, the sounds, the drums, and the scripts stored in the bundle. | The online warehouse that copies bundles down. |
 | Scripts | Lua on the open book, and the same engine in a model-editor script box. The [scripting guide](https://barrelorgandiscovery.github.io/aprintproject-rust/) is the reference. | |
-| Score | Staff reading of the holes. Octave up, octave down, pick notes, ligature. | Printed page layout of that staff. |
+| Score | Staff reading of the holes. Fold, zoom in, and zoom out on that staff. Octave up, octave down, pick notes, ligature. | Printed page layout of that staff. |
 | Model editor | A graph of boxes: MIDI in, a scale’s tracks, an open book, a script. | |
 | Recognition | A window that reads holes from a carton picture, trains on labels you paint, and can save a book. | |
 | Machines | | Punch and laser output, G-code, and the scan wizard that builds a strip from a camera or a film. |
@@ -192,10 +188,10 @@ The original is [APrint Studio](https://github.com/barrelorgandiscovery/aprintpr
 
 | | Original studio | This rewrite |
 |---|---|---|
-| Books | New book, open, save, save as 2010, several books at once | The same |
+| Books | New book, open, save, save as 2010, several books at once | The same, and open a recent book |
 | Editing | Create, cut, select, copy, paste, delete, space, scale, undo, redo | The same, and merge overlaps. Transpose is a command on the book; the original does that through MIDI import and a convert script |
 | Markers | Named markers, and a list that moves or copies a span | Ahead |
-| View | Pan, zoom, zoom to a rectangle, fit, time ruler, pipe-stop colors, pitch colors, measure | Pan, zoom, zoom to a rectangle, fit, ruler, pipe-stop colors, pitch colors. Staff score under the carton. Measure is ahead |
+| View | Pan, zoom, zoom to a rectangle, fit, time ruler, pipe-stop colors, pitch colors, measure | Pan, zoom, zoom to a rectangle, fit, ruler, pipe-stop colors, pitch colors. Staff score under the carton, with its own zoom. Measure is ahead |
 | Hearing | Play, a speed slider, stop, rewind, and a MIDI port | Play, stop, rewind, and play-at-time. The speed slider and a MIDI port are ahead |
 | Exchange | MIDI and KAR import. Export WAV, MIDI, Ogg, and a movie | MIDI import. `aprint` and the File menu export WAV, MIDI, Ogg, a movie, and a PDF of the printed book |
 | Checks | Short holes and short gaps. Overlaps come out of a MIDI import | Short holes, short gaps, and overlaps on the open book |
@@ -207,7 +203,7 @@ The original is [APrint Studio](https://github.com/barrelorgandiscovery/aprintpr
 | Print | Preview and print | PDF of the printed book, one page per slice, at 100% |
 | Search | Search the library and open a result | Ahead |
 | Agent | A local server, only when the process is started with it on | The same idea: `--mcp`, three tools, loopback port 9090 |
-| Help | Help, About, a defect report, a label translator | About. Help, reports, and the translator are ahead |
+| Help | Help, About, a defect report, a label translator | About, with Help and the language choice. Reports and the translator are ahead |
 | Languages | English, French, German, Italian, Spanish | English, French, Dutch, German |
 | Browser | A desktop application | A WebAssembly book window, with the shipped instruments, published on the project site |
 
@@ -221,7 +217,7 @@ The original is [APrint Studio](https://github.com/barrelorgandiscovery/aprintpr
 | `aprint-recognize` | Terminal player for a carton picture |
 | `aprint-recognize-gui` | The same recognition window as Tools → Recognition |
 
-Release archives for Linux (x86_64), Windows (x86_64), and macOS (Apple Silicon) are built by GitHub Actions. Pushing a tag `v*` (for example `v0.1.0`) also attaches those archives to a GitHub release. Each archive contains the five programs, this file, `LICENSE`, and `data/repository`.
+Release archives for Linux (x86_64), Windows (x86_64), and macOS (Apple Silicon) are built by GitHub Actions. Pushing a tag `v*` (for example `v0.2.0-beta.1`) also attaches those archives to a GitHub release. Each archive contains the five programs, this file, `LICENSE`, and `data/repository`.
 
 On Linux the studio links against ALSA (`libasound.so.2`), which is the usual desktop sound library.
 
