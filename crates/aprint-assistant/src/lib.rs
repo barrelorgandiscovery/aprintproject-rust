@@ -6,6 +6,7 @@ mod cursor;
 mod orchestrator;
 mod provider;
 mod rag;
+mod rig_client;
 mod speech;
 
 pub use client::{ping, ClientConfig, ClientError, ClientProgress};
