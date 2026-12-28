@@ -118,15 +118,20 @@ impl StudioApp {
         match target {
             "session" => AgentReply::ok(self.session_json()),
             "desk" => AgentReply::ok(self.desk_json()),
-            "catalog" => AgentReply::ok(catalog_json()),
-            "library" => AgentReply::ok(self.library_json()),
+            "catalog" => AgentReply::ok(catalog_query(args)),
+            "library" => {
+                self.ensure_instrument_library();
+                AgentReply::ok(self.library_json())
+            }
             "instrument" => self.query_instrument(args),
             "capabilities" => self.query_capabilities(args),
-            "help" => AgentReply::ok(help_json(
-                args.get("topic").and_then(Value::as_str).unwrap_or("help"),
-            )),
+            "help" => AgentReply::ok(help_json(help_topic(args))),
             "book" => match self.host.active_book() {
                 Some(book) => AgentReply::ok(book_json(book, self.host.is_dirty())),
+                None => AgentReply::err("no active book"),
+            },
+            "scale" => match self.host.active_book() {
+                Some(book) => AgentReply::ok(scale_json(book)),
                 None => AgentReply::err("no active book"),
             },
             "holes" => self.query_holes(args),
@@ -139,7 +144,9 @@ impl StudioApp {
                 })),
                 None => AgentReply::err("no active book"),
             },
-            other => AgentReply::err(format!("unknown query target {other}")),
+            other => AgentReply::err(format!(
+                "unknown query target {other}. Use session, desk, book, scale, holes, checks, library, instrument, capabilities, catalog, or help."
+            )),
         }
     }
 
@@ -161,13 +168,31 @@ impl StudioApp {
                 (None, None) => true,
             })
             .map(|(id, hole)| {
-                json!({
+                let mut row = json!({
                     "id": id.0,
                     "track": hole.track.0,
                     "start_us": hole.start.0,
                     "length_us": hole.length.0,
                     "selected": self.selection.contains(&id),
-                })
+                });
+                if let Some(object) = row.as_object_mut() {
+                    if let Some(track) = book.scale().tracks().get(hole.track.0 as usize) {
+                        match track {
+                            aprint_kernel::TrackDef::Note {
+                                midi,
+                                pipe_stop_group,
+                            } => {
+                                object.insert("midi".into(), json!(midi));
+                                object.insert("group".into(), json!(pipe_stop_group));
+                            }
+                            aprint_kernel::TrackDef::Percussion { midi, .. } => {
+                                object.insert("midi".into(), json!(midi));
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+                row
             })
             .collect();
         AgentReply::ok(json!({ "holes": holes }))
@@ -409,12 +434,21 @@ impl StudioApp {
     }
 
     fn cmd_new(&mut self, args: &Value) -> AgentReply {
+        self.ensure_instrument_library();
         let title = args
             .get("title")
             .and_then(Value::as_str)
             .unwrap_or("Untitled");
         let instrument = args.get("instrument").and_then(Value::as_str);
-        let scale = if let Some(name) = instrument {
+        let resolved = if let Some(name) = instrument {
+            match match_instrument_name(&self.instrument_names(), name) {
+                Ok(found) => Some(found),
+                Err(err) => return AgentReply::err(err),
+            }
+        } else {
+            None
+        };
+        let scale = if let Some(name) = resolved.as_deref() {
             self.instruments
                 .iter()
                 .find(|item| item.instrument.name == name)
@@ -427,10 +461,13 @@ impl StudioApp {
             })
         };
         let Some(scale) = scale else {
-            return AgentReply::err("book.new needs an instrument or an open folder");
+            return AgentReply::err(format!(
+                "book.new needs an instrument or an open folder. Default repository: {}",
+                default_repository().display()
+            ));
         };
-        if let Some(name) = instrument {
-            self.selected_instrument = Some(name.to_string());
+        if let Some(name) = resolved {
+            self.selected_instrument = Some(name);
         }
         self.open_document(Book::new(scale, title), None);
         self.selection.clear();
@@ -572,12 +609,25 @@ impl StudioApp {
     }
 
     fn cmd_library(&mut self, args: &Value) -> AgentReply {
-        let Some(path) = args.get("path").and_then(Value::as_str) else {
-            return AgentReply::err("library.open needs path");
+        let requested = args
+            .get("path")
+            .and_then(Value::as_str)
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(default_repository);
+        let path = match resolve_instrument_folder(&requested) {
+            Ok(path) => path,
+            Err(err) => return AgentReply::err(err),
         };
-        self.open_library(std::path::Path::new(path));
+        self.open_library(&path);
         if self.library.is_none() {
             return AgentReply::err(self.status.clone());
+        }
+        if self.instruments.is_empty() {
+            return AgentReply::err(format!(
+                "no instrument bundle in {}. Default repository: {}",
+                path.display(),
+                default_repository().display()
+            ));
         }
         AgentReply::ok(self.library_json())
     }
@@ -720,6 +770,8 @@ impl StudioApp {
 
     fn library_json(&self) -> Value {
         json!({
+            "repository": self.library.as_ref().map(|library| library.root().display().to_string()),
+            "default_repository": default_repository().display().to_string(),
             "instruments": self.instruments.iter().map(|item| {
                 let profile = item.instrument.scale.profile();
                 json!({
@@ -740,7 +792,7 @@ impl StudioApp {
         })
     }
 
-    fn query_instrument(&self, args: &Value) -> AgentReply {
+    fn query_instrument(&mut self, args: &Value) -> AgentReply {
         if let Some(editor) = self.instrument_window.as_ref() {
             if args.get("name").and_then(Value::as_str).is_none()
                 || args.get("name").and_then(Value::as_str) == Some(editor.name())
@@ -748,12 +800,17 @@ impl StudioApp {
                 return AgentReply::ok(instrument_document_json(editor));
             }
         }
-        let name = args
+        self.ensure_instrument_library();
+        let requested = args
             .get("name")
             .and_then(Value::as_str)
             .or(self.selected_instrument.as_deref());
-        let Some(name) = name else {
+        let Some(requested) = requested else {
             return AgentReply::err("no instrument is open or selected");
+        };
+        let name = match match_instrument_name(&self.instrument_names(), requested) {
+            Ok(name) => name,
+            Err(err) => return AgentReply::err(err),
         };
         let Some(item) = self
             .instruments
@@ -768,7 +825,7 @@ impl StudioApp {
         }
     }
 
-    fn query_capabilities(&self, args: &Value) -> AgentReply {
+    fn query_capabilities(&mut self, args: &Value) -> AgentReply {
         if self.instrument_window.is_some() && args.get("name").and_then(Value::as_str).is_none() {
             return self.query_instrument(args);
         }
@@ -1092,10 +1149,12 @@ impl StudioApp {
     }
 
     fn select_instrument_named(&mut self, name: &str) -> Result<(), String> {
+        self.ensure_instrument_library();
+        let found = match_instrument_name(&self.instrument_names(), name)?;
         let Some(item) = self
             .instruments
             .iter()
-            .find(|item| item.instrument.name == name)
+            .find(|item| item.instrument.name == found)
             .cloned()
         else {
             return Err(format!("unknown instrument {name}"));
@@ -1104,6 +1163,23 @@ impl StudioApp {
         self.working_scale = Some(item.instrument.scale.clone());
         self.host.set_instrument(Some(item.instrument));
         Ok(())
+    }
+
+    fn instrument_names(&self) -> Vec<String> {
+        self.instruments
+            .iter()
+            .map(|item| item.instrument.name.clone())
+            .collect()
+    }
+
+    fn ensure_instrument_library(&mut self) {
+        if !self.instruments.is_empty() {
+            return;
+        }
+        let path = default_repository();
+        if folder_has_instruments(&path) {
+            self.open_library(&path);
+        }
     }
 
     fn open_window_ids(&self) -> Vec<String> {
@@ -1199,6 +1275,53 @@ fn tool_name(tool: Tool) -> &'static str {
     }
 }
 
+fn scale_json(book: &Book) -> Value {
+    json!({
+        "name": book.scale().name(),
+        "tracks": scale_tracks(book),
+        "groups": book.scale().profile().group_names,
+    })
+}
+
+fn scale_tracks(book: &Book) -> Vec<Value> {
+    book.scale()
+        .tracks()
+        .iter()
+        .enumerate()
+        .map(|(index, track)| match track {
+            aprint_kernel::TrackDef::Note {
+                midi,
+                pipe_stop_group,
+            } => json!({
+                "index": index,
+                "kind": "note",
+                "midi": midi,
+                "group": pipe_stop_group,
+            }),
+            aprint_kernel::TrackDef::Percussion { midi, .. } => json!({
+                "index": index,
+                "kind": "percussion",
+                "midi": midi,
+            }),
+            aprint_kernel::TrackDef::RegisterStart { group, stop, .. } => json!({
+                "index": index,
+                "kind": "register_start",
+                "group": group,
+                "stop": stop,
+            }),
+            aprint_kernel::TrackDef::RegisterReset { group, .. } => json!({
+                "index": index,
+                "kind": "register_reset",
+                "group": group,
+            }),
+            aprint_kernel::TrackDef::Silent => json!({
+                "index": index,
+                "kind": "silent",
+            }),
+        })
+        .collect()
+}
+
 fn book_json(book: &Book, dirty: bool) -> Value {
     let profile = book.scale().profile();
     json!({
@@ -1208,6 +1331,7 @@ fn book_json(book: &Book, dirty: bool) -> Value {
         "length_us": book.length_us().0,
         "dirty": dirty,
         "tracks": book.scale().tracks().len(),
+        "track_map": scale_tracks(book),
         "author": book.meta().author,
         "arranger": book.meta().arranger,
         "genre": book.meta().genre,
@@ -1235,12 +1359,57 @@ fn book_json(book: &Book, dirty: bool) -> Value {
     })
 }
 
+fn help_topic(args: &Value) -> &str {
+    args.get("topic")
+        .and_then(Value::as_str)
+        .or_else(|| args.get("name").and_then(Value::as_str))
+        .unwrap_or("help")
+}
+
+fn catalog_query(args: &Value) -> Value {
+    let needle = args
+        .get("name")
+        .or_else(|| args.get("topic"))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|text| !text.is_empty());
+    let Some(needle) = needle else {
+        return catalog_json();
+    };
+    let needle = needle.to_ascii_lowercase();
+    Value::Array(
+        catalog_json()
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|item| {
+                let id = item.get("id").and_then(Value::as_str).unwrap_or("");
+                let label = item.get("label").and_then(Value::as_str).unwrap_or("");
+                id.to_ascii_lowercase().contains(&needle)
+                    || label.to_ascii_lowercase().contains(&needle)
+            })
+            .cloned()
+            .collect(),
+    )
+}
+
 fn help_json(topic: &str) -> Value {
     let text = match topic {
         "book" | "book.open" => {
             "command id book.open with args.path set to a .book file. query target library lists recent_books and books. args.name can pick a book whose file name or instrument matches, for example 52 Limonaire."
         }
-        "instruments" => "Open an instrument folder, then query instrument or capabilities. Build a scale with scale.set, scale.add_notes, and scale.add_group. Add WAV files with sample.add, map their key range, then instrument.save.",
+        "book.new" => {
+            "command id book.new with args.instrument set to a library instrument name, for example 52 Limonaire Fournier. A short name such as 52 Limonaire matches when it is unique. Optional args.title. If library.instruments is empty, the studio opens data/repository relative to the current directory."
+        }
+        "library" | "library.open" => {
+            "query target library lists instruments, recent_books, books, repository, and default_repository. If instruments is empty, the studio opens data/repository relative to the current directory. command library.open uses args.path, or that default folder when path is omitted."
+        }
+        "instrument.select" | "instrument.open" => {
+            "command instrument.select with args.name set to a library instrument. A short unique name is enough. Then query instrument or capabilities."
+        }
+        "instruments" | "instrument.new" => {
+            "Open an instrument folder, then query instrument or capabilities. Build a scale with scale.set, scale.add_notes, and scale.add_group. Add WAV files with sample.add, map their key range, then instrument.save. instrument.new starts a blank instrument; it does not load the repository."
+        }
         "scripts" => "Open the scripts window and run a Lua file on the open book.",
         "checks" => "query target checks lists short holes, short gaps, and overlaps. There is no target book.problems.",
         "view.score" | "score" => {
@@ -1249,9 +1418,87 @@ fn help_json(topic: &str) -> Value {
         "capabilities" => {
             "query target capabilities returns uncovered_notes. An empty list means every scale note has a sample."
         }
-        _ => "Read aprint://desk, then query, then command. Use view to show a window. book.open needs args.path or args.name. query library lists books.",
+        "edit.merge" => {
+            "command id edit.merge joins overlapping holes. Undo restores the book."
+        }
+        "hole.add" => {
+            "command id hole.add with args.track, args.start_us, and args.length_us. Undo restores the book."
+        }
+        "scale" | "holes" | "chords" | "fondamentale" => {
+            "query target scale lists every track with index, kind, midi, and group. query target holes lists holes with track, midi, start_us, and length_us. There is no target tracks, notes, groups, or fundamental."
+        }
+        "guide.highlight" => {
+            "command id guide.highlight with args.name set to a control, for example Create tool. Leave the book unchanged."
+        }
+        _ => "Read aprint://desk, then query, then command. Use view to show a window. book.new creates a book. book.open needs args.path or args.name. query library lists instruments and books. If instruments is empty, the default repository is data/repository relative to the current directory.",
     };
     json!({ "topic": topic, "text": text })
+}
+
+fn default_repository() -> std::path::PathBuf {
+    std::env::current_dir()
+        .unwrap_or_else(|_| std::path::PathBuf::from("."))
+        .join("data/repository")
+}
+
+fn folder_has_instruments(path: &std::path::Path) -> bool {
+    aprint_repository::Library::read(path)
+        .ok()
+        .and_then(|library| library.instruments().ok())
+        .is_some_and(|items| !items.is_empty())
+}
+
+fn resolve_instrument_folder(path: &std::path::Path) -> Result<std::path::PathBuf, String> {
+    if folder_has_instruments(path) {
+        return Ok(path.to_path_buf());
+    }
+    let nested = path.join("data/repository");
+    if folder_has_instruments(&nested) {
+        return Ok(nested);
+    }
+    Err(format!(
+        "no instrument bundle in {}. Default repository: {}",
+        path.display(),
+        default_repository().display()
+    ))
+}
+
+fn match_instrument_name(names: &[String], query: &str) -> Result<String, String> {
+    let query = query.trim();
+    if query.is_empty() {
+        return Err("instrument name is empty".into());
+    }
+    if let Some(name) = names.iter().find(|name| name.as_str() == query) {
+        return Ok(name.clone());
+    }
+    let lower = query.to_lowercase();
+    let exact: Vec<_> = names
+        .iter()
+        .filter(|name| name.to_lowercase() == lower)
+        .cloned()
+        .collect();
+    if exact.len() == 1 {
+        return Ok(exact[0].clone());
+    }
+    let partial: Vec<_> = names
+        .iter()
+        .filter(|name| {
+            let hay = name.to_lowercase();
+            hay.contains(&lower) || lower.contains(&hay)
+        })
+        .cloned()
+        .collect();
+    match partial.as_slice() {
+        [name] => Ok(name.clone()),
+        [] => Err(format!(
+            "unknown instrument {query}. Default repository: {}",
+            default_repository().display()
+        )),
+        many => Err(format!(
+            "several instruments match {query}: {}",
+            many.join(", ")
+        )),
+    }
 }
 
 fn recent_book_entries() -> Vec<Value> {
@@ -1609,7 +1856,10 @@ fn encode_png(image: &ColorImage) -> Result<Vec<u8>, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{collect_books, find_book, resolve_book_path};
+    use super::{
+        catalog_query, collect_books, find_book, help_json, match_instrument_name,
+        resolve_book_path, resolve_instrument_folder,
+    };
     use serde_json::json;
 
     #[test]
@@ -1632,5 +1882,53 @@ mod tests {
         .to_ascii_lowercase();
         assert!(hay.contains("52") && hay.contains("limonaire"), "{hay}");
         assert!(find_book("52 Limonaire").is_some());
+    }
+
+    #[test]
+    fn help_book_new_names_the_command() {
+        let help = help_json("book.new");
+        let text = help["text"].as_str().unwrap();
+        assert!(text.contains("book.new"), "{text}");
+        assert!(text.contains("args.instrument"), "{text}");
+    }
+
+    #[test]
+    fn help_scale_names_holes_and_midi() {
+        let help = help_json("chords");
+        let text = help["text"].as_str().unwrap();
+        assert!(text.contains("query target scale"), "{text}");
+        assert!(text.contains("midi"), "{text}");
+    }
+
+    #[test]
+    fn catalog_query_filters_by_name() {
+        let hits = catalog_query(&json!({ "name": "book.new" }));
+        let ids: Vec<_> = hits
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|item| item["id"].as_str())
+            .collect();
+        assert_eq!(ids, vec!["book.new"]);
+    }
+
+    #[test]
+    fn short_instrument_name_matches_when_unique() {
+        let names = vec![
+            "52 Limonaire Fournier".into(),
+            "61 Frati Knoebels Concert".into(),
+        ];
+        assert_eq!(
+            match_instrument_name(&names, "52 Limonaire").unwrap(),
+            "52 Limonaire Fournier"
+        );
+    }
+
+    #[test]
+    fn default_repository_folder_has_instruments() {
+        let root =
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data/repository");
+        let path = resolve_instrument_folder(&root).expect("repository");
+        assert!(path.ends_with("data/repository"), "{}", path.display());
     }
 }

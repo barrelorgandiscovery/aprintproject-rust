@@ -29,8 +29,12 @@ static SESSION: Mutex<Session> = Mutex::new(Session {
     agent_id: None,
 });
 
-/// True when `base_url` is the official Cursor API, or empty (the default).
+/// True when `base_url` is the official Cursor Cloud Agents API.
 pub fn uses_cloud_api(base_url: &str) -> bool {
+    let url = base_url.trim().trim_end_matches('/');
+    if url.is_empty() {
+        return false;
+    }
     let root = root_url(base_url);
     root.eq_ignore_ascii_case(DEFAULT_ROOT)
 }
@@ -624,9 +628,10 @@ mod tests {
 
     #[test]
     fn official_url_is_the_cloud_api() {
-        assert!(uses_cloud_api(""));
+        assert!(!uses_cloud_api(""));
         assert!(uses_cloud_api("https://api.cursor.com"));
         assert!(uses_cloud_api("https://api.cursor.com/v1"));
+        assert!(!uses_cloud_api("https://api.grok.com/v1"));
         assert!(!uses_cloud_api("http://127.0.0.1:8787/v1"));
     }
 

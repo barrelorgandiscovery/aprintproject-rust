@@ -65,7 +65,8 @@ impl Provider {
 
     pub fn default_model(self) -> &'static str {
         match self {
-            Provider::Off | Provider::Cursor | Provider::OpenAiCompat => "",
+            Provider::Off | Provider::OpenAiCompat => "",
+            Provider::Cursor => "grok-4.7",
             Provider::OpenAi => "gpt-4.1",
             Provider::Anthropic => "claude-sonnet-4-20250514",
             Provider::Gemini => "gemini-2.5-pro",
@@ -82,7 +83,7 @@ impl Provider {
             Provider::Gemini => "https://generativelanguage.googleapis.com/v1beta",
             Provider::Mistral => "https://api.mistral.ai/v1",
             Provider::Ollama => "http://127.0.0.1:11434/v1",
-            Provider::Cursor => "https://api.cursor.com",
+            Provider::Cursor => "https://api.grok.com/v1",
             Provider::OpenAiCompat => "",
         }
     }
@@ -104,6 +105,24 @@ impl Provider {
             Provider::OpenAi | Provider::Mistral | Provider::Ollama | Provider::OpenAiCompat
         )
     }
+
+    /// URL the studio should call. Cursor's old Cloud Agents address becomes
+    /// the OpenAI-compatible Grok endpoint.
+    pub fn resolved_base_url(self, stored: &str) -> String {
+        let stored = stored.trim().trim_end_matches('/');
+        if self == Provider::Cursor
+            && (stored.is_empty()
+                || stored.eq_ignore_ascii_case("https://api.cursor.com")
+                || stored.eq_ignore_ascii_case("https://api.cursor.com/v1"))
+        {
+            return self.default_base_url().to_string();
+        }
+        if stored.is_empty() {
+            self.default_base_url().to_string()
+        } else {
+            stored.to_string()
+        }
+    }
 }
 
 #[cfg(test)]
@@ -119,7 +138,12 @@ mod tests {
         assert!(Provider::from_code("claude").is_none());
         assert_eq!(
             Provider::Cursor.default_base_url(),
-            "https://api.cursor.com"
+            "https://api.grok.com/v1"
+        );
+        assert_eq!(Provider::Cursor.default_model(), "grok-4.7");
+        assert_eq!(
+            Provider::Cursor.resolved_base_url("https://api.cursor.com"),
+            "https://api.grok.com/v1"
         );
     }
 }

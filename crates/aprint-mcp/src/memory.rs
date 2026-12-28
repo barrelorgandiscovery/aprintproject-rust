@@ -91,14 +91,36 @@ fn query(state: &MemoryState, target: &str, args: &Value) -> AgentReply {
         "session" => AgentReply::ok(session_json(state)),
         "desk" => AgentReply::ok(desk_json(state)),
         "catalog" => AgentReply::ok(catalog_json()),
-        "library" => AgentReply::ok(json!({ "instruments": [], "scales": [] })),
-        "instrument" | "capabilities" => AgentReply::err("no instrument is open or selected"),
-        "help" => AgentReply::ok(json!({
-            "topic": args.get("topic").and_then(Value::as_str).unwrap_or("help"),
-            "text": "Read the desk, then run a catalog command."
+        "library" => AgentReply::ok(json!({
+            "instruments": [],
+            "scales": [],
+            "default_repository": "data/repository"
         })),
+        "instrument" | "capabilities" => AgentReply::err("no instrument is open or selected"),
+        "help" => {
+            let topic = args
+                .get("topic")
+                .or_else(|| args.get("name"))
+                .and_then(Value::as_str)
+                .unwrap_or("help");
+            let text = match topic {
+                "book.new" => "command id book.new with args.instrument.",
+                "library" | "library.open" => {
+                    "query library lists instruments. The default repository is data/repository."
+                }
+                _ => "Read the desk, then run a catalog command.",
+            };
+            AgentReply::ok(json!({ "topic": topic, "text": text }))
+        }
         "book" => match state.host.active_book() {
             Some(book) => AgentReply::ok(book_json(book)),
+            None => AgentReply::err("no active book"),
+        },
+        "scale" => match state.host.active_book() {
+            Some(book) => AgentReply::ok(json!({
+                "name": book.scale().name(),
+                "tracks": book.scale().tracks().len(),
+            })),
             None => AgentReply::err("no active book"),
         },
         "holes" => match state.host.active_book() {

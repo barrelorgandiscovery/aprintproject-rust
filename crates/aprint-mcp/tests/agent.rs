@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use aprint_host::AgentCall;
-use aprint_mcp::{port_is_free, AgentBackend, McpServer, MemoryAgent};
+use aprint_mcp::{port_is_free, AgentBackend, LocalMcp, McpServer, MemoryAgent};
 use serde_json::json;
 
 #[test]
@@ -97,6 +97,20 @@ fn http_server_answers_query_on_loopback() {
     assert!(body.contains("command"), "{body}");
     assert!(body.contains("view"), "{body}");
     server.stop();
+}
+
+#[test]
+fn local_channel_answers_query_without_http() {
+    let agent = Arc::new(MemoryAgent::with_overlapping_book());
+    let mcp = LocalMcp::start(agent).expect("internal MCP");
+    let desk = mcp
+        .call_tool("query", &json!({ "target": "desk" }))
+        .expect("desk");
+    assert!(desk.contains("studio"), "{desk}");
+    let book = mcp
+        .call_tool("query", &json!({ "target": "book" }))
+        .expect("book");
+    assert!(book.contains("holes"), "{book}");
 }
 
 #[test]

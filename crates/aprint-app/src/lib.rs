@@ -20,6 +20,12 @@ pub fn load_extensions(host: &mut aprint_host::Host) {
     let _ = host;
 }
 
+/// Starts the in-process MCP channel used by the studio assistant.
+#[cfg(feature = "mcp")]
+pub fn start_local_mcp(client: aprint_host::AgentClient) -> Result<aprint_mcp::LocalMcp, String> {
+    aprint_mcp::LocalMcp::start(std::sync::Arc::new(client)).map_err(|err| err.to_string())
+}
+
 /// Starts the MCP listener. The studio drains the matching inbox on the UI thread.
 #[cfg(feature = "mcp")]
 pub fn start_mcp(
@@ -29,6 +35,9 @@ pub fn start_mcp(
     aprint_mcp::McpServer::start_http(std::sync::Arc::new(client), port)
         .map_err(|err| err.to_string())
 }
+
+#[cfg(feature = "mcp")]
+pub use aprint_mcp::LocalMcp;
 
 #[cfg(test)]
 mod tests {

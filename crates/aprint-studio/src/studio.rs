@@ -227,6 +227,7 @@ pub fn run(
     book: Option<PathBuf>,
     agent: Option<aprint_host::AgentInbox>,
     agent_client: Option<aprint_host::AgentClient>,
+    local_mcp: Option<aprint_app::LocalMcp>,
 ) -> eframe::Result<()> {
     // One frame queued keeps the book view responsive.
     let options = eframe::NativeOptions {
@@ -246,6 +247,7 @@ pub fn run(
                 book,
                 agent,
                 agent_client,
+                local_mcp,
             )))
         }),
     )
@@ -399,6 +401,8 @@ struct StudioApp {
     #[cfg(not(target_arch = "wasm32"))]
     draft_ai_send_holes: bool,
     #[cfg(not(target_arch = "wasm32"))]
+    draft_ai_max_steps: u64,
+    #[cfg(not(target_arch = "wasm32"))]
     ai_test_status: Option<String>,
     gesture: Gesture,
     /// Playhead in microseconds when playback is stopped. Playback uses the player clock.
@@ -473,6 +477,8 @@ struct StudioApp {
     #[cfg(not(target_arch = "wasm32"))]
     agent_client: Option<aprint_host::AgentClient>,
     #[cfg(not(target_arch = "wasm32"))]
+    local_mcp: Option<aprint_app::LocalMcp>,
+    #[cfg(not(target_arch = "wasm32"))]
     agent_wake_armed: bool,
     #[cfg(not(target_arch = "wasm32"))]
     recognition: Option<crate::recognition::TrainerApp>,
@@ -517,6 +523,7 @@ impl StudioApp {
         book: Option<PathBuf>,
         agent: Option<aprint_host::AgentInbox>,
         agent_client: Option<aprint_host::AgentClient>,
+        #[cfg(not(target_arch = "wasm32"))] local_mcp: Option<aprint_app::LocalMcp>,
     ) -> Self {
         #[cfg(target_arch = "wasm32")]
         let _ = agent_client;
@@ -585,6 +592,8 @@ impl StudioApp {
             #[cfg(not(target_arch = "wasm32"))]
             draft_ai_send_holes: false,
             #[cfg(not(target_arch = "wasm32"))]
+            draft_ai_max_steps: 24,
+            #[cfg(not(target_arch = "wasm32"))]
             ai_test_status: None,
             gesture: Gesture::None,
             playhead_us: 0,
@@ -643,6 +652,8 @@ impl StudioApp {
             assistant_desk: crate::assistant_desk::AssistantDesk::new(),
             #[cfg(not(target_arch = "wasm32"))]
             agent_client,
+            #[cfg(not(target_arch = "wasm32"))]
+            local_mcp,
             #[cfg(not(target_arch = "wasm32"))]
             agent_wake_armed: false,
             #[cfg(not(target_arch = "wasm32"))]
@@ -1618,12 +1629,8 @@ impl StudioApp {
             self.draft_ai_provider = crate::preferences::ai_provider();
             self.draft_ai_model = crate::preferences::ai_model();
             self.draft_ai_base_url = crate::preferences::ai_base_url();
-            if self.draft_ai_base_url.is_empty() {
-                if let Some(provider) =
-                    aprint_assistant::Provider::from_code(&self.draft_ai_provider)
-                {
-                    self.draft_ai_base_url = provider.default_base_url().to_string();
-                }
+            if let Some(provider) = aprint_assistant::Provider::from_code(&self.draft_ai_provider) {
+                self.draft_ai_base_url = provider.resolved_base_url(&self.draft_ai_base_url);
             }
             if self.draft_ai_model.is_empty() {
                 if let Some(provider) =
@@ -1635,6 +1642,7 @@ impl StudioApp {
             self.draft_ai_key = crate::ai_secrets::api_key(&self.draft_ai_provider);
             self.draft_ai_send_book = crate::preferences::ai_send_book_summary();
             self.draft_ai_send_holes = crate::preferences::ai_send_hole_list();
+            self.draft_ai_max_steps = crate::preferences::ai_max_steps() as u64;
             self.ai_test_status = None;
         }
         self.preferences_open = true;
@@ -1725,6 +1733,7 @@ impl StudioApp {
                                 edit.set_ai_base_url(&self.draft_ai_base_url);
                                 edit.set_ai_send_book_summary(self.draft_ai_send_book);
                                 edit.set_ai_send_hole_list(self.draft_ai_send_holes);
+                                edit.set_ai_max_steps(self.draft_ai_max_steps);
                             }
                         });
                         #[cfg(not(target_arch = "wasm32"))]
@@ -1855,6 +1864,10 @@ impl StudioApp {
                     &mut self.draft_ai_send_holes,
                     text.preferences_assistant_holes,
                 );
+                ui.add_space(f32::from(crate::theme::SPACE_SM));
+                ui.label(text.preferences_assistant_max_steps);
+                ui.add(egui::DragValue::new(&mut self.draft_ai_max_steps).range(4..=64));
+                editor_ui::hint_line(ui, text.preferences_assistant_max_steps_hint);
                 ui.add_space(f32::from(crate::theme::SPACE_SM));
                 if ui.button(text.preferences_assistant_test).clicked() {
                     self.ai_test_status = Some(test_assistant_connection(
@@ -6213,8 +6226,7 @@ impl eframe::App for StudioApp {
                     .min_size(220.0)
                     .frame(chrome_frame(ui))
                     .show(ui, |ui| {
-                        self.assistant_desk
-                            .show_docked(ui, self.agent_client.clone());
+                        self.assistant_desk.show_docked(ui, self.local_mcp.clone());
                     });
             }
         }
@@ -6223,7 +6235,7 @@ impl eframe::App for StudioApp {
         #[cfg(not(target_arch = "wasm32"))]
         {
             self.assistant_desk
-                .show_window(&ctx, self.agent_client.clone());
+                .show_window(&ctx, self.local_mcp.clone());
             if self.assistant_desk.take_open_preferences() {
                 self.open_preferences_page(PreferencesPage::Assistant);
             }
@@ -7102,10 +7114,7 @@ fn test_assistant_connection(
     if model.is_empty() {
         model = provider.default_model().to_string();
     }
-    let mut base_url = base_url.to_string();
-    if base_url.is_empty() {
-        base_url = provider.default_base_url().to_string();
-    }
+    let base_url = provider.resolved_base_url(base_url);
     let config = aprint_assistant::ClientConfig {
         provider,
         model,
@@ -7147,7 +7156,7 @@ mod tests {
     #[test]
     fn preferred_instrument_name_loads_the_repository_bundle() {
         let root = aprint_repository::repository_data_dir();
-        let mut app = StudioApp::new(Host::new(), Some(root), None, None, None);
+        let mut app = StudioApp::new(Host::new(), Some(root), None, None, None, None);
         let xml = book_xml("Ariston 24 touches");
         app.open_book_bytes("tune.book", xml.as_bytes(), None);
         assert_eq!(app.instrument_for.as_deref(), Some("Ariston 24 touches"));
@@ -7194,12 +7203,12 @@ mod tests {
         std::fs::create_dir_all(&dir).expect("scratch");
         let path = dir.join("plain.book");
         std::fs::write(&path, book_xml("")).expect("write");
-        let app = StudioApp::new(Host::new(), None, Some(path.clone()), None, None);
+        let app = StudioApp::new(Host::new(), None, Some(path.clone()), None, None, None);
         assert_eq!(app.host.active_path(), Some(path.as_path()));
         assert!(app.status.starts_with("Opened "), "{}", app.status);
 
         let missing = dir.join("missing.book");
-        let app = StudioApp::new(Host::new(), None, Some(missing.clone()), None, None);
+        let app = StudioApp::new(Host::new(), None, Some(missing.clone()), None, None, None);
         assert!(app.host.active_book().is_none());
         assert!(
             app.status.contains(&missing.display().to_string()),
@@ -7222,7 +7231,7 @@ mod tests {
 
     #[test]
     fn each_book_tab_keeps_its_view() {
-        let mut app = StudioApp::new(Host::new(), None, None, None, None);
+        let mut app = StudioApp::new(Host::new(), None, None, None, None, None);
         app.open_book_bytes("one.book", book_xml("").as_bytes(), None);
         app.view.origin_x_mm = 120.0;
         app.view.origin_y_mm = 8.0;
@@ -7267,7 +7276,7 @@ mod tests {
 
     #[test]
     fn switching_books_keeps_the_tune_playing() {
-        let mut app = StudioApp::new(Host::new(), None, None, None, None);
+        let mut app = StudioApp::new(Host::new(), None, None, None, None, None);
         app.open_book_bytes("one.book", book_xml("").as_bytes(), None);
         app.open_book_bytes("two.book", book_xml("").as_bytes(), None);
         app.playing = true;
@@ -7290,7 +7299,7 @@ mod tests {
 
     #[test]
     fn rewind_returns_the_playhead_to_the_start() {
-        let mut app = StudioApp::new(Host::new(), None, None, None, None);
+        let mut app = StudioApp::new(Host::new(), None, None, None, None, None);
         app.open_book_bytes("tune.book", book_xml("").as_bytes(), None);
         app.playhead_us = 250_000;
         app.view.origin_x_mm = 80.0;
@@ -7530,7 +7539,7 @@ mod tests {
 
     #[test]
     fn arrange_commands_use_only_the_selection() {
-        let mut app = StudioApp::new(Host::new(), None, None, None, None);
+        let mut app = StudioApp::new(Host::new(), None, None, None, None, None);
         app.open_book_bytes("arrange.book", arrange_book_xml().as_bytes(), None);
         let before = app.host.active_book().expect("book").hole_count();
         assert_eq!(before, 2);
@@ -7562,7 +7571,7 @@ mod tests {
         let root = aprint_repository::repository_data_dir();
         let book = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../data/samples/52-bruder-107-concert.book");
-        let mut app = StudioApp::new(Host::new(), Some(root), Some(book), None, None);
+        let mut app = StudioApp::new(Host::new(), Some(root), Some(book), None, None, None);
         assert_eq!(app.host.document_count(), 1);
         app.begin_midi_import();
         app.pending = None;
@@ -7619,7 +7628,7 @@ mod tests {
         let root = aprint_repository::repository_data_dir();
         let book = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../data/samples/52-bruder-107-concert.book");
-        let mut app = StudioApp::new(Host::new(), Some(root), Some(book), None, None);
+        let mut app = StudioApp::new(Host::new(), Some(root), Some(book), None, None, None);
         app.begin_midi_import();
         app.pending = None;
         let midi = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -7666,7 +7675,7 @@ mod tests {
 
     #[test]
     fn reducing_an_overlap_shortens_the_hole() {
-        let mut app = StudioApp::new(Host::new(), None, None, None, None);
+        let mut app = StudioApp::new(Host::new(), None, None, None, None, None);
         app.open_book_bytes("one.book", book_xml("").as_bytes(), None);
         let track = TrackIndex(0);
         let first = {
@@ -7707,7 +7716,7 @@ mod tests {
         let root = aprint_repository::repository_data_dir();
         let book = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../data/samples/52-bruder-107-concert.book");
-        let mut app = StudioApp::new(Host::new(), Some(root), Some(book), None, None);
+        let mut app = StudioApp::new(Host::new(), Some(root), Some(book), None, None, None);
         app.begin_midi_import();
         app.pending = None;
         let midi = PathBuf::from(env!("CARGO_MANIFEST_DIR"))

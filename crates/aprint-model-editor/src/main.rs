@@ -35,6 +35,23 @@ fn main() -> ExitCode {
     ExitCode::SUCCESS
 }
 
+/// Standalone model editor. It does not open a book window.
+#[derive(Parser)]
+#[command(name = "aprint-model-editor", about = "APrint model editor")]
+struct Args {
+    /// Folder of scales and instruments.
+    #[arg(long, value_name = "DIR")]
+    repository: Option<PathBuf>,
+
+    /// Interface language: `en`, `fr`, `nl`, or `de`.
+    #[arg(long, value_name = "CODE")]
+    language: Option<String>,
+
+    /// `.model` file to open.
+    #[arg(value_name = "FILE")]
+    model: Option<PathBuf>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -75,21 +92,4 @@ mod tests {
         assert!(args.repository.is_some());
         assert_eq!(args.language.as_deref(), Some("fr"));
     }
-}
-
-/// Standalone model editor. It does not open a book window.
-#[derive(Parser)]
-#[command(name = "aprint-model-editor", about = "APrint model editor")]
-struct Args {
-    /// Folder of scales and instruments.
-    #[arg(long, value_name = "DIR")]
-    repository: Option<PathBuf>,
-
-    /// Interface language: `en`, `fr`, `nl`, or `de`.
-    #[arg(long, value_name = "CODE")]
-    language: Option<String>,
-
-    /// `.model` file to open.
-    #[arg(value_name = "FILE")]
-    model: Option<PathBuf>,
 }

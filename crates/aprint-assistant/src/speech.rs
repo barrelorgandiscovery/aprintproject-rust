@@ -202,7 +202,9 @@ mod tests {
         let wav = vec![0_u8; 64];
         let anthropic = transcribe(&config(Provider::Anthropic), &wav, "fr").unwrap_err();
         assert_eq!(anthropic.to_string(), "speech unsupported");
-        let cursor = transcribe(&config(Provider::Cursor), &wav, "fr").unwrap_err();
+        let mut cursor = config(Provider::Cursor);
+        cursor.base_url = "https://api.cursor.com".into();
+        let cursor = transcribe(&cursor, &wav, "fr").unwrap_err();
         assert_eq!(cursor.to_string(), "speech unsupported");
     }
 
