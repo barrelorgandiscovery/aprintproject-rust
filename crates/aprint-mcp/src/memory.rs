@@ -2,7 +2,9 @@
 
 use std::sync::Mutex;
 
-use aprint_host::{catalog_json, command_known, AgentCall, AgentReply, Host};
+use aprint_host::{
+    catalog_json, chord_voicing, command_known, music_json, AgentCall, AgentReply, Host,
+};
 use aprint_kernel::{
     check, merge_overlaps, Book, Hole, HoleId, ScaleBuilder, TimeUs, TrackDef, TrackIndex,
 };
@@ -97,6 +99,12 @@ fn query(state: &MemoryState, target: &str, args: &Value) -> AgentReply {
             "default_repository": "data/repository"
         })),
         "instrument" | "capabilities" => AgentReply::err("no instrument is open or selected"),
+        "music" => match state.host.active_book() {
+            Some(book) => AgentReply::ok(music_json(book, args)),
+            None => AgentReply::err("no active book"),
+        },
+        "tuning" => AgentReply::err("tuning needs a studio desk"),
+        "midi" | "midi_fit" => AgentReply::err("midi needs a studio desk"),
         "help" => {
             let topic = args
                 .get("topic")
@@ -125,7 +133,10 @@ fn query(state: &MemoryState, target: &str, args: &Value) -> AgentReply {
         },
         "holes" => match state.host.active_book() {
             Some(book) => AgentReply::ok(json!({
-                "holes": book.holes().into_iter().map(|(id, hole)| json!({
+                "holes": book.holes().into_iter().filter(|(id, _)| {
+                    args.get("selected").and_then(Value::as_bool) != Some(true)
+                        || state.selection.contains(&id.0)
+                }).map(|(id, hole)| json!({
                     "id": id.0,
                     "track": hole.track.0,
                     "start_us": hole.start.0,
@@ -176,6 +187,14 @@ fn command(state: &mut MemoryState, id: &str, args: &Value) -> AgentReply {
                 Err(err) => AgentReply::err(err),
             }
         }
+        "chord.voice" => match state.host.active_book() {
+            Some(book) => match chord_voicing(book, args) {
+                Ok(voiced) => AgentReply::ok(voiced.body),
+                Err(err) => AgentReply::err(err),
+            },
+            None => AgentReply::err("no active book"),
+        },
+        "play.preview" => AgentReply::err("play.preview needs a studio desk"),
         "edit.undo" => match state.host.undo() {
             Ok(()) => AgentReply::ok(desk_json(state)),
             Err(err) => AgentReply::err(err.to_string()),

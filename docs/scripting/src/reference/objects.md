@@ -56,7 +56,7 @@ Returns the number of holes as an integer. There is no `notes[i]` and no iterato
 
 ## book
 
-Created by [`book_read`](functions.md) or [`book_active`](functions.md), or received on a `book` input. Four methods.
+Created by [`book_read`](functions.md) or [`book_active`](functions.md), or received on a `book` input. Six methods.
 
 ### `title`
 
@@ -83,6 +83,22 @@ book:holes()
 Returns a Lua array of hole values, index 1 first, ordered by track, then start, then id. `ipairs` walks it. This is not the holes value from [`book_holes`](functions.md), which only has `count()`.
 
 A script box can call this today.
+
+### `tempos`
+
+```lua
+book:tempos()
+```
+
+Returns a Lua array of tables, in time order. `start` is microseconds. `crotchet` is microseconds per quarter. A book without a tempo event returns an empty array: give the script a tempo parameter for that case.
+
+### `signatures`
+
+```lua
+book:signatures()
+```
+
+Returns a Lua array of tables, in time order. `start` is microseconds. `numerator` and `denominator` are the time signature, so 6 and 8 are 6/8. A book without a time signature returns an empty array.
 
 ### `scale`
 

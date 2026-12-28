@@ -1241,3 +1241,81 @@ fn note_off(delta: u32, channel: midly::num::u4, key: u8) -> midly::TrackEvent<'
         },
     }
 }
+
+#[test]
+fn a_graph_in_json_says_what_does_not_fit() {
+    use crate::{graph_from_json, graph_json};
+    use serde_json::json;
+
+    let host = share(FolderHost::default());
+    let script = crate::basic_script();
+    let boxes = json!([
+        { "id": "file", "kind": "terminal", "data": "file", "text": "tune.mid" },
+        { "id": "midi", "kind": "midi_file" },
+        { "id": "box", "kind": "script", "source": script },
+    ]);
+    let links = json!([{ "from": "file.value", "to": "midi.file" }]);
+    let graph = graph_from_json(&boxes, &links, &host).expect("graph");
+    let shown = graph_json(&graph, &host);
+    assert_eq!(shown["boxes"].as_array().map(Vec::len), Some(3));
+    assert_eq!(shown["links"].as_array().map(Vec::len), Some(1));
+    assert!(graph.nodes()[1].x > graph.nodes()[0].x);
+
+    for (links, expected) in [
+        (
+            json!([{ "from": "file.value", "to": "midi.nothing" }]),
+            "port",
+        ),
+        (
+            json!([{ "from": "file.value", "to": "other.file" }]),
+            "other",
+        ),
+        (
+            json!([{ "from": "file.value", "to": "box.in" }]),
+            "types differ",
+        ),
+        (json!([{ "from": "file", "to": "midi.file" }]), "box.port"),
+    ] {
+        let err = graph_from_json(&boxes, &links, &host).unwrap_err();
+        assert!(err.contains(expected), "{err}");
+    }
+    let broken = json!([{ "id": "box", "kind": "script", "source": "function run(" }]);
+    assert!(graph_from_json(&broken, &json!([]), &host)
+        .unwrap_err()
+        .contains("box box"));
+}
+
+#[test]
+fn a_book_script_reads_the_tempo_and_the_time_signature() {
+    let (_, host) = fake(OpenOutcome::Shown);
+    let mut book = Book::new(scale("duo", &[60, 62]), "tune");
+    let source = r#"
+        function run(book)
+            local tempos, meters = book:tempos(), book:signatures()
+            if #tempos == 0 then return { replace_holes = {} } end
+            local bar = tempos[1].crotchet * 4 * meters[1].numerator // meters[1].denominator
+            return { replace_holes = { hole(0, tempos[1].start + bar, 1000) } }
+        end
+    "#;
+    let empty = crate::run_book_script(source, &book, &[], None, &[], &host).expect("run");
+    assert!(matches!(empty.effect, crate::BookEffect::ReplaceHoles(holes) if holes.is_empty()));
+
+    book.add_event(
+        TimeUs(0),
+        aprint_kernel::Event::Tempo {
+            crotchet: TimeUs(500_000),
+        },
+    );
+    book.add_event(
+        TimeUs(0),
+        aprint_kernel::Event::Signature {
+            numerator: 6,
+            denominator: 8,
+        },
+    );
+    let ran = crate::run_book_script(source, &book, &[], None, &[], &host).expect("run");
+    let crate::BookEffect::ReplaceHoles(holes) = ran.effect else {
+        panic!("holes");
+    };
+    assert_eq!(holes[0].start, TimeUs(1_500_000));
+}

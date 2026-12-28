@@ -56,7 +56,7 @@ Geeft het aantal gaten als geheel getal terug. Er is geen `notes[i]` en geen ite
 
 ## book
 
-Gemaakt door [`book_read`](functions.md) of [`book_active`](functions.md), of ontvangen op een ingang `book`. Vier methoden.
+Gemaakt door [`book_read`](functions.md) of [`book_active`](functions.md), of ontvangen op een ingang `book`. Zes methoden.
 
 ### `title`
 
@@ -83,6 +83,22 @@ book:holes()
 Geeft een Lua-array van gatwaarden terug, index 1 eerst, geordend op spoor, dan begin, dan id. `ipairs` loopt hem af. Dit is niet de holes-waarde van [`book_holes`](functions.md), die alleen `count()` heeft.
 
 Een scriptvak kan dit vandaag aanroepen.
+
+### `tempos`
+
+```lua
+book:tempos()
+```
+
+Geeft een Lua-array van tabellen terug, in tijdsvolgorde. `start` zijn microseconden. `crotchet` zijn microseconden per kwartnoot. Een boek zonder tempogebeurtenis geeft een lege array terug: geef het script voor dat geval een tempoparameter.
+
+### `signatures`
+
+```lua
+book:signatures()
+```
+
+Geeft een Lua-array van tabellen terug, in tijdsvolgorde. `start` zijn microseconden. `numerator` en `denominator` zijn de maatsoort, dus 6 en 8 zijn 6/8. Een boek zonder maatsoort geeft een lege array terug.
 
 ### `scale`
 

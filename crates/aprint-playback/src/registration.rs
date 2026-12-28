@@ -185,7 +185,7 @@ impl Registration {
         channels
     }
 
-    fn stops_before(&self, at: i64) -> &BTreeSet<(String, String)> {
+    pub(crate) fn stops_before(&self, at: i64) -> &BTreeSet<(String, String)> {
         static EMPTY: BTreeSet<(String, String)> = BTreeSet::new();
         self.sections
             .iter()
@@ -210,7 +210,7 @@ fn flatten(latched: &BTreeMap<String, BTreeSet<String>>) -> BTreeSet<(String, St
         .collect()
 }
 
-fn delay_us(scale: &Scale, delay: Option<Mm>) -> i64 {
+pub(crate) fn delay_us(scale: &Scale, delay: Option<Mm>) -> i64 {
     delay.map(|mm| scale.mm_to_time(mm).0).unwrap_or(0)
 }
 

@@ -20,13 +20,13 @@ pub use bookxml::{read_book, write_book, write_book_2010};
 pub use error::FormatError;
 pub use gamme::{read_gamme, write_gamme};
 pub use midi::{
-    bass_group_name, double_targets, export_midi, fit_midi, import_midi, import_midi_with,
-    rank_transpositions, read_midi_notes, recover_place, scale_coverage, scan_midi, DoubleTarget,
-    GroupCoverage, MidiFit, MidiImport, MidiImportOptions, MidiNote, MidiScan, MissKind, NotePlace,
-    RecoverHow, RecoverPlace, ScaleCoverage, TransposeFit, UnmatchedNote, UnmatchedPitch,
+    double_targets, export_midi, fit_midi, import_midi, import_midi_with, rank_transpositions,
+    read_midi_notes, recover_place, scale_coverage, scan_midi, DoubleTarget, GroupCoverage,
+    MidiFit, MidiImport, MidiImportOptions, MidiNote, MidiScan, MissKind, NotePlace, RecoverHow,
+    RecoverPlace, ScaleCoverage, TransposeFit, UnmatchedNote, UnmatchedPitch,
 };
 
-pub use aprint_kernel::{Book, Scale, TimeUs, TrackIndex};
+pub use aprint_kernel::{bass_group_name, Book, Scale, TimeUs, TrackIndex};
 
 pub(crate) use aprint_kernel::{
     midi_code, midi_label, BookMeta, Constraint, Event, Hole, Mm, PipeStop, PipeStopGroup,

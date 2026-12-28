@@ -57,7 +57,7 @@ French: ajoute un trou.
 
 French: joue, lecture, arrête.
 
-`command` `play.start` or `play.stop`. Hearing needs an instrument with samples. A silent book is not a missing hole.
+`command` `play.start` or `play.stop`. To hear chords or holes that are not in the book, `command` `play.preview`. Hearing needs an instrument with samples. A silent book is not a missing hole.
 
 ## Select an instrument and read capabilities
 
@@ -81,16 +81,62 @@ French: montre l'outil, dessiner un trou moi-même.
 
 `command` `guide.highlight` with the control name, for example `Create tool`. Leave the book unchanged. Say how to do the gesture.
 
+## Work on the selection
+
+French: la sélection, ce passage, ces notes, ces pistes, ici.
+
+1. Read `selected` in the desk: bars, `dragged` time or tracks, groups, and the number of holes. If it is null, ask the person to select a passage or tracks.
+2. `query` target `holes` with `args.selected` true for the notes, or `query` target `music` with the `start_us` and `end_us` of the passage for the harmony.
+3. To change it, `command` `script.run` with a script that returns `replace_selection`, first with `args.dry_run` true. To fill an empty passage, `chord.voice` with its `start_us`, then `hole.add_many` after the person chooses.
+4. Name the place in the reply: the bars, the time, or the tracks.
+
+`edit.transpose` moves the whole book. To transpose the selection, use a script.
+
 ## Analyze holes or add chords
 
-French: fondamentale, accords, analyse, ajoute les bons accords.
+French: fondamentale, accords, analyse, ajoute les bons accords, arrangement.
 
-1. `query` target `holes` once. Each hole has `track`, `midi`, `start_us`, and `length_us`.
-2. `query` target `scale` once. Each track has `index`, `kind`, `midi`, and `group`.
-3. If the person asked to add chords, `command` `hole.add` for each needed note on an existing track.
-4. Reply with the fundamental and what changed. Say that Undo restores the book.
+1. `query` target `music` once: tempo, time signature, estimated key, and the chord of each bar. Add `start_us` and `end_us` for the notes of a range. To analyse only, stop here and reply.
+2. `command` `chord.voice` with `args.chords` for each option. It places the chords on existing tracks and says what the scale leaves out.
+3. Offer `command` `play.preview` with the same chords so the person can hear them. Ask which option to keep.
+4. After the person chooses, `command` `hole.add_many` once with the `holes` that `chord.voice` returned. Say that Undo restores the book.
 
-There is no query target `tracks`, `notes`, `groups`, `fundamental`, or `chord`. Use `scale` and `holes`.
+There is no query target `tracks`, `notes`, `groups`, `fundamental`, or `chord`. Use `music`, `scale`, and `holes`. Do not add holes before the person chooses.
+
+## Remove, shorten, move, or join holes
+
+French: allège, supprime des notes, raccourcis, détache, décale, étale les attaques, modifie le carton avec un script.
+
+1. Write a Lua book script, or take the closest one from the scripting notes. Set its parameters to the groups and the millimetres of this scale.
+2. `command` `script.run` with `args.source`, `args.parameters`, and `args.dry_run` true. Compare `before` and `after`.
+3. When the person asked for the change, `command` `script.run` again without `dry_run`. Otherwise show the counts and ask.
+4. Report the holes and checks before and after. Say that Undo restores the book.
+
+Do not send long lists of hole ids. Do not say the book changed when `changed` is false.
+
+## Transform with the model editor
+
+French: éditeur de modèle, model editor, graphe, boîte de script, transformation.
+
+`command` `model.build` with a script box linked to an `open_book` box, then `command` `model.run`. The open book stays as it is and a new book opens. `query` target `model` reads the graph.
+
+## Import MIDI
+
+French: importer un MIDI, ouvrir un mid, transposition.
+
+1. `command` `midi.scan` with `args.path` or `args.name`.
+2. `command` `midi.fit` with the same file and `args.instrument`.
+3. Show notes, range, key, coverage, ranked transpositions, and unmatched pitches.
+4. Propose the best transposition so the person can import and then work the book.
+5. After they accept, `command` `midi.import` with `args.confirm` true and the accepted `args.semitones`.
+
+Do not import on the first turn. `midi.import` without confirm returns `needs_confirm`.
+
+## Export
+
+French: exporter WAV, Ogg, PDF, film, MIDI.
+
+`command` `export.wav`, `export.ogg`, `export.pdf`, `export.movie`, or `export.midi`. Optional `args.path`. Show title, instrument, format, and the written path. An existing file returns `needs_confirm`. Ask, then call again with `confirm` true.
 
 ## List the library
 

@@ -43,6 +43,8 @@ A single JSON object:
 
 `recent_books`, `recent_instrument_folders`, and `recent_instruments` are arrays of path strings, newest first, at most ten. A missing or unreadable value is an empty list. A successful open or save on the desktop puts that path at the front.
 
+`last_book_folder`, `last_midi_folder`, and `last_export_folder` are the folders of the last book opened or saved, the last MIDI file imported, and the last WAV, Ogg, movie, or PDF exported through the desktop file window, as path strings. A missing or unreadable value, or a folder that is gone, lets the system pick the starting folder.
+
 `ai_max_steps` is how many tool rounds the assistant may take before it must answer. A missing or unreadable value is 24. The stored number is clamped to 4 through 64.
 
 `assistant_shown` is whether the assistant panel is open. A missing or unreadable value keeps the panel shown. The panel still stays closed at startup while the assistant is off.

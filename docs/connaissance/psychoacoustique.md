@@ -2,6 +2,8 @@
 
 Relecture : à faire.
 
+## La psychoacoustique au service de l’arrangement
+
 **Culture associée à l’arrangement.** Cette page ne parle pas d’abord de l’orgue de Barbarie. Elle part du fonctionnement de l’audition et en tire des idées pour mieux arranger, quel que soit l’instrument mécanique. Ce sont des pistes à essayer, pas des règles du métier.
 
 Un orgue mécanique ouvre une note d’un coup et la tient sans nuance. Il n’a pas de toucher. L’oreille, elle, donne beaucoup d’importance aux débuts de sons. C’est pourquoi un carton exact peut sonner dur.

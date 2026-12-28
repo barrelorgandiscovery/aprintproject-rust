@@ -18,7 +18,7 @@ Un carton n’est pas une partition jouée à deux mains. C’est un programme :
 
 ### Relire une page
 
-L’assistant d’APrint Studio lit ces pages directement, sauf [Sources](sources.md) et, pour l’instant, [Psychoacoustique](psychoacoustique.md).
+L’assistant d’APrint Studio lit ces pages directement. La page [Sources](sources.md) est la seule qu’il ne lit pas.
 
 1. Corrigez le texte dans la page.
 2. Remplacez en haut `Relecture : à faire.` par `Relecture : faite, nom, date.`

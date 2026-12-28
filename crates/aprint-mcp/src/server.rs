@@ -23,18 +23,28 @@ pub struct AprintMcp {
 
 #[derive(Debug, Deserialize, rmcp::schemars::JsonSchema)]
 pub struct QueryArgs {
-    /// session, desk, book, scale, holes, checks, library, instrument, capabilities, catalog, or help
+    /// session, desk, book, scale, holes, music, checks, library, instrument, capabilities, tuning, midi, midi_fit, model, catalog, or help
     pub target: String,
     #[serde(default)]
     pub book: Option<usize>,
     #[serde(default)]
     pub start_us: Option<i64>,
+    /// Pipe-stop group, for holes
+    #[serde(default)]
+    pub group: Option<String>,
+    /// True for only the selected holes, for holes
+    #[serde(default)]
+    pub selected: Option<bool>,
     #[serde(default)]
     pub end_us: Option<i64>,
     #[serde(default)]
     pub name: Option<String>,
     #[serde(default)]
     pub topic: Option<String>,
+    #[serde(default)]
+    pub path: Option<String>,
+    #[serde(default)]
+    pub instrument: Option<String>,
 }
 
 #[derive(Debug, Deserialize, rmcp::schemars::JsonSchema)]
@@ -89,7 +99,7 @@ impl AprintMcp {
 impl AprintMcp {
     /// Read the session, desk, book, holes, checks, library, catalog, or help.
     #[tool(
-        description = "Read the studio. target is session, desk, book, scale, holes, checks, library, instrument, capabilities, catalog, or help. scale lists tracks with midi and group. holes include midi. catalog and help accept name or topic."
+        description = "Read the studio. target is session, desk, book, scale, holes, music, checks, library, instrument, capabilities, tuning, midi, midi_fit, model, catalog, or help. scale lists tracks with midi and group. holes include midi, and selected true lists only the selected ones. desk has selected: the time, bars, tracks, and groups of the selection. music gives tempo, time signature, estimated key, and the chord of each bar, with the notes by group when start_us or end_us is set. tuning measures the recordings of an instrument in cents. midi and midi_fit need path or name. model reads the graph of the model editor. catalog and help accept name or topic; help topic lua gives the script rules."
     )]
     fn query(&self, Parameters(args): Parameters<QueryArgs>) -> Result<CallToolResult, McpError> {
         self.invoke(AgentCall::Query {
@@ -97,16 +107,20 @@ impl AprintMcp {
             args: json!({
                 "book": args.book,
                 "start_us": args.start_us,
+                "group": args.group,
+                "selected": args.selected,
                 "end_us": args.end_us,
                 "name": args.name,
                 "topic": args.topic,
+                "path": args.path,
+                "instrument": args.instrument,
             }),
         })
     }
 
     /// Run one catalog command. Same ids as the menus.
     #[tool(
-        description = "Run one catalog command id. book.new needs args.instrument. book.open needs args.path or args.name. library.open uses args.path or data/repository. Other examples: edit.merge, instrument.select, play.start."
+        description = "Run one catalog command id. book.new needs args.instrument. book.open needs args.path or args.name. midi.fit ranks transpositions. midi.import needs confirm after the person accepts. export.wav writes a file. hole.add_many adds holes in one undo. script.run runs Lua on the open book: args.source or args.name, args.parameters, args.dry_run. chord.voice puts args.chords, such as Dm7 and G7, on playable tracks and writes nothing. play.preview plays args.chords or args.holes without writing them. model.build opens a graph from args.boxes and args.links, model.run runs it. Other examples: edit.merge, instrument.select, play.start."
     )]
     fn command(
         &self,
@@ -148,7 +162,7 @@ impl ServerHandler for AprintMcp {
         .with_server_info(Implementation::from_build_env())
         .with_protocol_version(ProtocolVersion::V_2024_11_05)
         .with_instructions(
-            "APrint Studio agent. Read aprint://desk, then query, then command. Use view to show the person a window or a highlight. Tools: query, command, view. query help with topic book.new, library, or instrument.select. If library.instruments is empty, query library opens data/repository relative to the current directory."
+            "APrint Studio agent. Read aprint://desk, then query, then command. Use view to show the person a window or a highlight. Tools: query, command, view. query help with topic book.new, library, midi.fit, or export.wav. If library.instruments is empty, query library opens data/repository relative to the current directory. A dirty close, an overwrite, or midi.import returns needs_confirm unless confirm is true. Propose the best MIDI transposition before importing."
                 .to_string(),
         )
     }
@@ -224,6 +238,18 @@ impl ServerHandler for AprintMcp {
                     "open-library",
                     "Open the instrument repository and list instruments",
                 ),
+                prompt(
+                    "import-midi-fit",
+                    "Scan a MIDI file, rank transpositions, and propose the best shift",
+                ),
+                prompt(
+                    "export-book",
+                    "Export the open book and name the written path",
+                ),
+                prompt(
+                    "arrange-under-scale",
+                    "Propose playable arrangements under the scale constraints",
+                ),
             ],
             ..Default::default()
         })
@@ -241,11 +267,17 @@ impl ServerHandler for AprintMcp {
             "check-book" => {
                 "Call query with target checks. If there is an issue, command view.scroll to that hole, then explain the constraint in millimetres."
             }
-            "import-midi" => {
-                "Ask which instrument to use. Open or import only after the person names the file. Report notes that hit no track."
+            "import-midi" | "import-midi-fit" => {
+                "Ask which file and instrument if they are missing. command midi.scan, then midi.fit. Show notes, range, coverage, ranked transpositions, and unmatched pitches. Propose the best transposition so the person can import and then work the book. Do not import until they accept. Then midi.import with confirm true."
+            }
+            "export-book" => {
+                "Ask the format if it is missing: wav, ogg, midi, pdf, or movie. command the matching export id. Show title, instrument, format, and path. If needs_confirm, ask before confirm true."
+            }
+            "arrange-under-scale" => {
+                "query music for the key and the chord of each bar. command chord.voice to place chords on existing tracks. Offer play.preview so the person can hear an option. Ask which option to keep. After the person chooses, hole.add_many once with the holes chord.voice returned. Remind that undo restores the book."
             }
             "edit-selection" => {
-                "Read the selection from the desk. Propose one edit, run it with command, and remind the person that undo restores the book."
+                "Read selected from the desk: the passage or the tracks the person dragged, with the bars and the groups. query holes with selected true gives the notes. Propose one edit, run it with command, and remind the person that undo restores the book."
             }
             "create-book" => {
                 "query library. If instruments is empty, the studio opens data/repository. command book.new with args.instrument set to the matching library name. Then query book and reply with the title and instrument."

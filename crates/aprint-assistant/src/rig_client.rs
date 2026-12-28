@@ -11,7 +11,7 @@ use rig_core::providers::gemini::GeminiConfig;
 use rig_core::providers::ollama::OllamaConfig;
 use rig_core::providers::openai::wire::{MISTRAL, OPENAI};
 use rig_core::providers::openai::OpenAIConfig;
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use crate::client::{
     trim_slash, ChatMessage, ClientConfig, ClientError, ModelTurn, ToolCall, ToolSpec,
@@ -38,11 +38,36 @@ async fn complete_async(
 ) -> Result<ModelTurn, ClientError> {
     let model = dyn_model(config)?;
     let request = completion_request(messages, tools)?;
+    let Some(effort) = reasoning_effort(config.provider) else {
+        return call(&model, request).await;
+    };
+    let short = request
+        .clone()
+        .additional_params(json!({ "reasoning_effort": effort }));
+    match call(&model, short).await {
+        // A model without this setting refuses the whole request.
+        Err(err) if err.to_string().to_lowercase().contains("reasoning") => {
+            call(&model, request).await
+        }
+        answer => answer,
+    }
+}
+
+async fn call(
+    model: &DynModel<Completion>,
+    request: CompletionRequest,
+) -> Result<ModelTurn, ClientError> {
     let response = model
         .call(request)
         .await
         .map_err(|err| ClientError::Message(err.to_string()))?;
     Ok(model_turn(&response))
+}
+
+/// A turn is many short rounds, and without this Grok thinks for up to a minute
+/// before each one. The other providers keep their own setting.
+fn reasoning_effort(provider: Provider) -> Option<&'static str> {
+    (provider == Provider::Cursor).then_some("low")
 }
 
 fn dyn_model(config: &ClientConfig) -> Result<DynModel<Completion>, ClientError> {

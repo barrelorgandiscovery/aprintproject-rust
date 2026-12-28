@@ -56,7 +56,7 @@ Renvoie le nombre de trous comme un entier. Il n'y a pas de `notes[i]` ni d'ité
 
 ## book
 
-Créé par [`book_read`](functions.md) ou [`book_active`](functions.md), ou reçu sur une entrée `book`. Quatre méthodes.
+Créé par [`book_read`](functions.md) ou [`book_active`](functions.md), ou reçu sur une entrée `book`. Six méthodes.
 
 ### `title`
 
@@ -83,6 +83,22 @@ book:holes()
 Renvoie un tableau Lua de valeurs trou, l'indice 1 en premier, ordonné par piste, puis début, puis id. `ipairs` le parcourt. Ce n'est pas la valeur holes de [`book_holes`](functions.md), qui n'a que `count()`.
 
 Une boîte de script peut l'appeler aujourd'hui.
+
+### `tempos`
+
+```lua
+book:tempos()
+```
+
+Renvoie un tableau Lua de tables, dans l'ordre du temps. `start` est des microsecondes. `crotchet` est des microsecondes par noire. Un carton sans événement de tempo renvoie un tableau vide : donnez au script un paramètre de tempo pour ce cas.
+
+### `signatures`
+
+```lua
+book:signatures()
+```
+
+Renvoie un tableau Lua de tables, dans l'ordre du temps. `start` est des microsecondes. `numerator` et `denominator` sont la métrique, donc 6 et 8 font 6/8. Un carton sans métrique renvoie un tableau vide.
 
 ### `scale`
 

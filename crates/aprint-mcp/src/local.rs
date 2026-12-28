@@ -15,7 +15,7 @@ use crate::server::AprintMcp;
 use crate::AgentBackend;
 
 /// How long a blocking tool call waits for the in-process server.
-const CALL_TIMEOUT: Duration = Duration::from_secs(12);
+const CALL_TIMEOUT: Duration = Duration::from_secs(120);
 
 enum Job {
     Call {

@@ -36,11 +36,11 @@ The model does not walk widgets and does not click pixels. It uses:
 
 | Surface | Role |
 |---|---|
-| `query` | Read the session, desk, book, holes, checks, library, catalog, or help |
+| `query` | Read the session, desk, book, holes, checks, library, MIDI fit, catalog, or help |
 | `command` | Run one catalog id, for example `edit.merge` or `window.scripts` |
 | `view` | Show the desk, optionally with a PNG of a named window, and highlight a control |
 | Resources | `aprint://session`, `aprint://desk`, `aprint://library`, `aprint://commands`, `aprint://docs/help` |
-| Prompts | `explain-desk`, `check-book`, `import-midi`, `edit-selection` |
+| Prompts | `explain-desk`, `check-book`, `import-midi`, `edit-selection`, `create-book`, `open-library`, `import-midi-fit`, `export-book`, `arrange-under-scale` |
 
 A missing book is an error. A dirty close or an overwrite returns `needs_confirm` unless the call sets `confirm`.
 
@@ -174,13 +174,25 @@ Hearing needs an instrument. The fixture book used for the pictures names no ins
 | `hole.add` | Add one hole: `track`, `start_us`, `length_us` |
 | `edit.merge` | Merge overlapping holes, one undo step |
 | `edit.undo` / `edit.redo` | Undo stack |
-| `edit.select_all` | Select every hole |
+| `edit.select_all` | Select every hole. `query` `desk` answers `selected`: holes, time, bars, tracks, groups, and in `dragged` the passage or the tracks that were dragged. `query` `holes` with `selected: true` lists only these holes |
 | `view.fit` | Fit the paper height |
 | `view.tool` | `create`, `select`, `select_time`, `select_tracks`, `pan`, … |
 | `play.start` / `play.stop` | Transport |
+| `play.preview` | Play `chords` or `holes` that are not in the book, 30 seconds at most. `with_book` adds the book under them, `stops` chooses the registers. Writes nothing |
 | `window.scripts` / `window.model` | Open those windows |
 | `guide.highlight` | Banner naming a control |
-| `script.run` | Run a repository script by `name`, or `source` |
+| `script.run` | Run a Lua script on the open book, from the library by `name`, or from `source`. `parameters` is an object, `hole_ids` sets the selection, and `dry_run` counts without editing. The reply gives holes and checks before and after, and `changed` |
+| `model.build` | Open a new model editor on a graph of `boxes` and `links` |
+| `model.script` | Replace the source of a script box: `box` is an id from `query` `model`, with `source` |
+| `model.run` | Run the graph of the editor opened last. The result opens as a new book |
+| `midi.scan` / `midi.fit` / `midi.import` | Read a MIDI file, rank transpositions, import after confirm |
+| `export.wav` / `export.ogg` / `export.midi` / `export.pdf` / `export.movie` | Write the open book |
+| `hole.add_many` | Add several holes as one undo step |
+
+Each edit of the open book (`edit.*`, `hole.*`) also returns `changed`, `before`, and `after`, with the holes, the checks, and the shortest hole. When nothing changed, `changed` is false and `note` says why. `edit.delete`, `edit.copy`, `edit.ligature`, `edit.pick`, and the octave commands take `hole_ids`, which sets the selection first.
+
+`query` `holes` takes `start_us`, `end_us`, and `group`. `query` `checks` gives the track, the MIDI note, and the time of each finding. The checker counts two holes that meet end to end as an overlap; `touch_only` tells them from holes that cover each other.
+| `chord.voice` | Place chord symbols such as `Dm7` on existing tracks. Returns `holes` and the tones the scale leaves out. Writes nothing |
 
 `query` with `target: "catalog"` returns the full list.
 

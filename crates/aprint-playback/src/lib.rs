@@ -15,9 +15,11 @@ mod ogg;
 mod player;
 #[cfg(target_arch = "wasm32")]
 mod player_web;
+mod preview;
 mod registration;
 mod render;
 mod synth;
+mod tuning;
 mod wav;
 
 pub use audition::notes_at;
@@ -29,7 +31,9 @@ pub use ogg::{render_ogg, render_ogg_with};
 pub use player::AudioPlayer;
 #[cfg(target_arch = "wasm32")]
 pub use player_web::AudioPlayer;
+pub use preview::{open_stops, preview_book, PreviewPlan, MAX_PREVIEW_US};
 pub use registration::PresetMap;
+pub use tuning::{sample_pitch, SamplePitch, FAR_CENTS, NEAR_CENTS};
 pub use wav::{render_pcm, render_pcm_with, render_wav, render_wav_with};
 
 /// Stereo sample rate used by [`render_wav`] and [`AudioPlayer`].
