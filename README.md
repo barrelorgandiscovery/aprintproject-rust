@@ -4,25 +4,21 @@ See a barrel-organ book the way the instrument reads it: holes on the carton, a 
 
 This Pierre Louis version is a new generation of APrint Studio. Features are implemented and tested with AI.
 
-The demonstration book is *Surprise Fox*, arranged by Tom Meijer, the Dutch originator of this creation. APrint Studio shows a view of his book. The holes, the arrangement, and the music are his.
+Open a `.book` from your own collection. Music pieces are not published in this repository.
 
 **Try it in the browser, with nothing to install:** [https://barrelorgandiscovery.github.io/aprintproject-rust/studio/](https://barrelorgandiscovery.github.io/aprintproject-rust/studio/)
-
-<video controls poster="docs/images/surprise-fox.jpg" src="docs/images/surprise-fox.mp4"></video>
-
-*Surprise Fox* on a 52-note Limonaire, scrolling while the organ plays. Tom Meijer arranged the book. The studio is the view: carton, score, and the red line.
 
 <video controls poster="docs/images/new-features.jpg" src="docs/images/new-features.mp4"></video>
 
 New features in this generation: the carton and the staff score share the red playhead, the instrument bundle keeps the organ’s picture with its scale and samples, and the model editor turns a MIDI file into a 52 Limonaire book on a wired graph. The same book window runs in the browser.
 
-![Surprise Fox on a 52 Limonaire: the carton of holes above, the staff score of those same holes below, and the red playhead through both.](docs/images/score.png)
+![A 52 Limonaire book: the carton of holes above, the staff score of those same holes below, and the red playhead through both.](docs/images/score.png)
 
-*Surprise Fox* on a 52-note Limonaire. The carton is the strip the organ reads. The staff under it is the same holes, one staff per pipe stop, plus percussion. The red line is the moment being played.
+A 52-note Limonaire book. The carton is the strip the organ reads. The staff under it is the same holes, one staff per pipe stop, plus percussion. The red line is the moment being played.
 
 A synthesizer plays notes. A sequencer stores MIDI events. APrint keeps the `.book` a barrel organ, street organ, or fairground organ will play: paper speed in millimetres per second, pipe stops, register holes, and the gaps a punch needs. Import MIDI, arrange the holes, hear the Limonaire samples, then export WAV, a scrolling movie, or a PDF at 1 mm = 1 mm.
 
-This repository is the next APrint Studio, written in Rust. The Java studio people already use is [APrint Studio](https://github.com/barrelorgandiscovery/aprintproject). The association site is [barrel-organ-discovery.org](https://www.barrel-organ-discovery.org). The same books and instrument bundles open here. Punching machines and the online instrument warehouse are still ahead. Start the desktop studio with `--mcp` to let an LLM host read the open books and windows; the [MCP tutorial](docs/mcp/README.md) lists the prompts. The optional in-studio assistant is described in the [assistant guide](docs/assistant/README.md). The crate layout, MCP channel, and preference storage are in the [implementation notes](docs/implementation/README.md).
+This repository is the next APrint Studio, written in Rust. The Java studio people already use is [APrint Studio](https://github.com/barrelorgandiscovery/aprintproject). The association site is [barrel-organ-discovery.org](https://www.barrel-organ-discovery.org). The same books and instrument bundles open here. Punching machines and the online instrument warehouse are still ahead. Start the desktop studio with `--mcp` to let an LLM host read the open books and windows; the [MCP tutorial](docs/mcp/README.md) lists the prompts. The optional in-studio assistant is described in the [assistant guide](docs/assistant/README.md) and [assistant configuration](docs/assistant/configuration.md). MCP for a person at the desk is in [Utiliser MCP](docs/mcp/utilisateur.md). The crate layout, MCP channel, and preference storage are in the [implementation notes](docs/implementation/README.md).
 
 The interface is English, French, Dutch, and German. Open source, GNU GPL v3.0 or later. See [License](#license).
 
@@ -32,7 +28,7 @@ Copyright (C) 2026 Patrice Freydiere.
 
 <video controls poster="docs/images/new-features.jpg" src="docs/images/new-features.mp4"></video>
 
-A short film of this build. *Surprise Fox* plays with the carton above and the staff score below. Then the 52 Limonaire Fournier bundle, and the model editor graph that reads a MIDI file onto that scale.
+A short film of this build. A book plays with the carton above and the staff score below. Then the 52 Limonaire Fournier bundle, and the model editor graph that reads a MIDI file onto that scale.
 
 ![Carousel of this version: carton and score, the organ in its bundle, the keyboard of recordings, and a graph of MIDI, book, and script](docs/images/features.gif)
 
@@ -48,9 +44,9 @@ Four frames from this build. Carton and score share the playhead. The bundle kee
 | ![Sounds page: piano keyboard mapping samples onto scale notes](docs/images/sounds.png) | ![Model editor: MIDI File Reading, Script Box, and Midi Distributor on the graph](docs/images/model-graph.png) |
 | A sample covers a span of keys. Each note names its pipe stop. | Drag a box, link the pins, and turn MIDI into holes. |
 
-![Surprise Fox on the 52 Limonaire carton, pipe-stop bands, red playhead at 0:03](docs/images/book.png)
+![A 52 Limonaire carton, pipe-stop bands, red playhead at 0:03](docs/images/book.png)
 
-The carton view alone: *Surprise Fox*, Tom Meijer’s book, with chant, accompaniment, bass, and drums as colored bands.
+The carton view alone: chant, accompaniment, bass, and drums as colored bands.
 
 ## Why this domain needs its own studio
 
@@ -82,16 +78,16 @@ The book stays the file the organ plays. The score is how a musician reads that 
 
 Paste this when you publish the repository, a release, or a film of the studio.
 
-**Title.** APrint Studio — a view of Tom Meijer’s Surprise Fox
+**Title.** APrint Studio — carton, score, and the organ’s own sound
 
-**One line.** A new generation of APrint Studio, tested and built with AI. The film is *Surprise Fox*, Tom Meijer’s book. The studio shows a view of that creation.
+**One line.** A new generation of APrint Studio, tested and built with AI. The studio shows the carton, the staff score, and the red playhead.
 
 **Description.**
 
 ```
 APrint Studio is the barrel-organ workshop: carton, staff score, and the instrument’s own samples. This Pierre Louis version is a new generation, tested and built with AI.
 
-The demonstration is Surprise Fox, arranged by Tom Meijer, the Dutch originator of this book. The software shows a view of his creation: the carton the organ reads, the staff of those same holes, and the Limonaire samples.
+Open a book. The software shows the carton the organ reads, the staff of those same holes, and the Limonaire samples.
 
 A synthesizer plays notes. A sequencer stores MIDI. This studio keeps the book the organ reads — paper speed, pipe stops, register holes — and draws those holes as a score under the carton.
 
@@ -101,22 +97,22 @@ https://barrelorgandiscovery.github.io/aprintproject-rust/studio/
 Source:
 https://github.com/barrelorgandiscovery/aprintproject-rust
 
-Open Surprise Fox. Press Play. The red line is the moment the organ is reading. Import MIDI. Arrange octaves, picked notes, and ligatures. Export WAV or a scrolling movie.
+Open a book. Press Play. The red line is the moment the organ is reading. Import MIDI. Arrange octaves, picked notes, and ligatures. Export WAV or a scrolling movie.
 
 Barrel organ · street organ · orgue de Barbarie · draaiorgel · Drehorgel · book music
 ```
 
-**Suggested chapters for a screen film of Surprise Fox.** 0:00 Open Tom Meijer’s book. 0:12 Carton and red line. 0:28 Staff score under the book. 0:45 Hear the 52 Limonaire. 1:05 The arrangement as holes. 1:25 Export the movie of that same book.
+**Suggested chapters for a screen film of the studio.** 0:00 Open a book. 0:12 Carton and red line. 0:28 Staff score under the book. 0:45 Hear the 52 Limonaire. 1:05 The arrangement as holes. 1:25 Export the movie of that same book.
 
-**GitHub About.** A new generation of APrint Studio, tested and built with AI. Demonstration: Surprise Fox, Tom Meijer’s book. The studio shows a view of that creation.
+**GitHub About.** A new generation of APrint Studio, tested and built with AI. Carton, staff score, and the organ’s own samples.
 
 **GitHub topics.** `barrel-organ` `street-organ` `book-music` `mechanical-organ` `midi` `rust` `webassembly` `soundfont`
 
 ## A book on the scale
 
-![Surprise Fox on the 52 Limonaire scale. The reading line crosses a descending chant, with accompaniment, bass, and drums, and the side panel names the instrument that plays it.](docs/images/book.png)
+![A 52 Limonaire book. The reading line crosses a descending chant, with accompaniment, bass, and drums, and the side panel names the instrument that plays it.](docs/images/book.png)
 
-*Surprise Fox* is Tom Meijer’s 52-note book, the demonstration for this version. Play is at 0:03, on the red line: that is the moment the instrument is reading. Chant, accompaniment, bass, and drums are the colored bands. The side of the window names the scale, the hearing bank, and the title, names, and arrangement brief stored with the book. Hearing uses the 52 Limonaire Fournier bank, which is the synthesizer for that organ. The studio shows a view of the book. The creation stays Tom Meijer’s.
+A 52-note book on the Limonaire scale. Play is at 0:03, on the red line: that is the moment the instrument is reading. Chant, accompaniment, bass, and drums are the colored bands. The side of the window names the scale, the hearing bank, and the title, names, and arrangement brief stored with the book. Hearing uses the 52 Limonaire Fournier bank, which is the synthesizer for that organ.
 
 A book is a `.book` XML file (namespaces 2010, 2012, 2014, and 2016). A scale is a `.gamme` file, kept with the instrument’s picture and SoundFont in an `.instrumentbundle`. What the browser can do, and what stays on the desktop, is in [specs/online.md](specs/online.md). The steps for leaving the Java studio are in the [changelog](CHANGELOG.md).
 
@@ -252,7 +248,7 @@ cargo run --release -p aprint-studio -- --repository data/repository --language 
 A path on the command line opens that file. A file manager can pass it on double-click. A `.book` opens in the studio. An `.instrumentbundle` opens in the instrument editor.
 
 ```bash
-cargo run --release -p aprint-studio -- --repository data/repository data/52-surprise-fox.book
+cargo run --release -p aprint-studio -- --repository data/repository piece.book
 ```
 
 The command-line tool is `aprint`. A release archive names that program `aprint`. From this directory the same arguments follow `cargo run --release -p aprint-cli --`. `aprint help export-movie` lists every movie flag.
@@ -268,14 +264,14 @@ The command-line tool is `aprint`. A release archive names that program `aprint`
 `export-movie` writes a film of the book scrolling while it plays, at 25 frames per second, from the start through the book length plus 3 seconds. A `.mp4` is AV1 video and Opus audio. A `.mov` is JPEG frames and 16-bit PCM. The soundtrack is the same as the WAV export. Silence fills the picture when the sound is shorter, and the last frame holds when the sound is longer. The picture defaults to 600 by 400 pixels. `--width` and `--height` set the size, from 16 to 4096 pixels. An MP4 needs an even width and height. Holes and the playhead are always drawn. The time ruler, track lines, and markers start on. `--no-ruler`, `--no-track-lines`, and `--no-markers` leave those out. `--pipe-stops`, `--barlines`, `--tempo`, `--registration`, and `--errors` draw those layers.
 
 ```bash
-cargo run --release -p aprint-cli -- check data/52-surprise-fox.book
-cargo run --release -p aprint-cli -- export-midi data/52-surprise-fox.book surprise-fox.mid
-cargo run --release -p aprint-cli -- export-wav data/52-surprise-fox.book surprise-fox.wav --sf2 instrument.sf2
-cargo run --release -p aprint-cli -- export-ogg data/52-surprise-fox.book surprise-fox.ogg --sf2 instrument.sf2
-cargo run --release -p aprint-cli -- export-movie data/52-surprise-fox.book surprise-fox.mp4 --sf2 instrument.sf2
-cargo run --release -p aprint-cli -- export-movie data/52-surprise-fox.book surprise-fox.mov --width 1280 --height 720 --pipe-stops --no-ruler
-cargo run --release -p aprint-cli -- export-pdf data/52-surprise-fox.book surprise-fox.pdf
-cargo run --release -p aprint-cli -- export-pdf data/52-surprise-fox.book surprise-fox.pdf --paper a3 --landscape
+cargo run --release -p aprint-cli -- check piece.book
+cargo run --release -p aprint-cli -- export-midi piece.book piece.mid
+cargo run --release -p aprint-cli -- export-wav piece.book piece.wav --sf2 instrument.sf2
+cargo run --release -p aprint-cli -- export-ogg piece.book piece.ogg --sf2 instrument.sf2
+cargo run --release -p aprint-cli -- export-movie piece.book piece.mp4 --sf2 instrument.sf2
+cargo run --release -p aprint-cli -- export-movie piece.book piece.mov --width 1280 --height 720 --pipe-stops --no-ruler
+cargo run --release -p aprint-cli -- export-pdf piece.book piece.pdf
+cargo run --release -p aprint-cli -- export-pdf piece.book piece.pdf --paper a3 --landscape
 cargo run --release -p aprint-cli -- export-scale-pdf crates/aprint-repository/assets/demo.gamme demo.pdf
 ```
 
