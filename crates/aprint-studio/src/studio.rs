@@ -351,6 +351,7 @@ fn log_selected_wgpu(cc: &eframe::CreationContext<'_>) {
 enum PreferencesPage {
     Labels,
     Toolbar,
+    Startup,
     Assistant,
 }
 
@@ -386,6 +387,8 @@ struct StudioApp {
     draft_tool_labels: bool,
     #[cfg(not(target_arch = "wasm32"))]
     draft_toolbar_exports: bool,
+    #[cfg(not(target_arch = "wasm32"))]
+    draft_reload_last_instrument_folder: bool,
     #[cfg(not(target_arch = "wasm32"))]
     draft_ai_enabled: bool,
     #[cfg(not(target_arch = "wasm32"))]
@@ -578,6 +581,8 @@ impl StudioApp {
             #[cfg(not(target_arch = "wasm32"))]
             draft_toolbar_exports: true,
             #[cfg(not(target_arch = "wasm32"))]
+            draft_reload_last_instrument_folder: true,
+            #[cfg(not(target_arch = "wasm32"))]
             draft_ai_enabled: false,
             #[cfg(not(target_arch = "wasm32"))]
             draft_ai_provider: "off".into(),
@@ -684,6 +689,8 @@ impl StudioApp {
             focus_window: "studio".into(),
             splash: crate::splash::Splash::start(),
         };
+        #[cfg(not(target_arch = "wasm32"))]
+        let repository = crate::preferences::startup_instrument_folder(repository);
         if let Some(path) = repository {
             app.open_library(&path);
         }
@@ -1625,6 +1632,8 @@ impl StudioApp {
         #[cfg(not(target_arch = "wasm32"))]
         {
             self.draft_toolbar_exports = labels.toolbar_exports;
+            self.draft_reload_last_instrument_folder =
+                crate::preferences::reload_last_instrument_folder();
             self.draft_ai_enabled = crate::preferences::ai_enabled();
             self.draft_ai_provider = crate::preferences::ai_provider();
             self.draft_ai_model = crate::preferences::ai_model();
@@ -1685,6 +1694,16 @@ impl StudioApp {
                         }
                         if tabs
                             .tab(
+                                self.preferences_page == PreferencesPage::Startup,
+                                icons::FOLDER,
+                                text.preferences_startup,
+                            )
+                            .clicked()
+                        {
+                            self.preferences_page = PreferencesPage::Startup;
+                        }
+                        if tabs
+                            .tab(
                                 self.preferences_page == PreferencesPage::Assistant,
                                 icons::ASSISTANT,
                                 text.preferences_assistant,
@@ -1701,6 +1720,7 @@ impl StudioApp {
                         .show(ui, |ui| match self.preferences_page {
                             PreferencesPage::Labels => self.preferences_labels(ui),
                             PreferencesPage::Toolbar => self.preferences_toolbar(ui),
+                            PreferencesPage::Startup => self.preferences_startup(ui),
                             PreferencesPage::Assistant => self.preferences_assistant(ui),
                         });
                 }
@@ -1714,6 +1734,9 @@ impl StudioApp {
                         #[cfg(not(target_arch = "wasm32"))]
                         let exports = self.draft_toolbar_exports;
                         let current = crate::preferences::current();
+                        #[cfg(not(target_arch = "wasm32"))]
+                        let was_on = crate::preferences::ai_enabled()
+                            && crate::preferences::ai_provider() != "off";
                         crate::preferences::update(|edit| {
                             if commands != current.command_labels {
                                 edit.set_command_labels(commands);
@@ -1725,6 +1748,10 @@ impl StudioApp {
                             if exports != current.toolbar_exports {
                                 edit.set_toolbar_exports(exports);
                             }
+                            #[cfg(not(target_arch = "wasm32"))]
+                            edit.set_reload_last_instrument_folder(
+                                self.draft_reload_last_instrument_folder,
+                            );
                             #[cfg(not(target_arch = "wasm32"))]
                             {
                                 edit.set_ai_enabled(self.draft_ai_enabled);
@@ -1742,9 +1769,10 @@ impl StudioApp {
                                 &self.draft_ai_provider,
                                 &self.draft_ai_key,
                             );
-                            if self.draft_ai_enabled && self.draft_ai_provider != "off" {
+                            let now_on = self.draft_ai_enabled && self.draft_ai_provider != "off";
+                            if now_on && !was_on {
                                 self.assistant_desk.open();
-                            } else {
+                            } else if !now_on && was_on {
                                 self.assistant_desk.close();
                             }
                         }
@@ -1788,6 +1816,31 @@ impl StudioApp {
                     &mut self.draft_toolbar_exports,
                     text.preferences_toolbar_exports,
                 );
+            },
+        );
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn preferences_startup(&mut self, ui: &mut egui::Ui) {
+        let text = crate::i18n::t();
+        editor_ui::section(
+            ui,
+            text.preferences_startup,
+            text.preferences_startup_hint,
+            |ui| {
+                ui.checkbox(
+                    &mut self.draft_reload_last_instrument_folder,
+                    text.preferences_reload_last_instrument_folder,
+                );
+                if let Some(path) = crate::preferences::recent_instrument_folders().first() {
+                    editor_ui::hint_line(
+                        ui,
+                        &crate::i18n::fill(
+                            text.preferences_last_instrument_folder,
+                            &[("path", path)],
+                        ),
+                    );
+                }
             },
         );
     }

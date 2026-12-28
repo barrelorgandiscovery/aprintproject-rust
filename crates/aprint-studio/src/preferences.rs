@@ -32,10 +32,12 @@ const KEY_COMMAND_LABELS: &str = "command_labels";
 const KEY_TOOL_LABELS: &str = "tool_labels";
 const KEY_REFERENCE_EDGE: &str = "reference_edge";
 const KEY_TOOLBAR_EXPORTS: &str = "toolbar_exports";
+const KEY_RELOAD_LAST_INSTRUMENT_FOLDER: &str = "reload_last_instrument_folder";
 const KEY_SCORE_SHOWN: &str = "score_shown";
 const KEY_SCORE_FOLDED: &str = "score_folded";
 const KEY_SCORE_HEIGHT: &str = "score_height";
 const KEY_AI_ENABLED: &str = "ai_enabled";
+const KEY_ASSISTANT_SHOWN: &str = "assistant_shown";
 const KEY_AI_PROVIDER: &str = "ai_provider";
 const KEY_AI_MODEL: &str = "ai_model";
 const KEY_AI_BASE_URL: &str = "ai_base_url";
@@ -146,6 +148,13 @@ impl Edit<'_> {
             .insert(KEY_SCORE_FOLDED.into(), Value::Bool(folded));
     }
 
+    pub fn set_reload_last_instrument_folder(&mut self, reload: bool) {
+        self.doc.insert(
+            KEY_RELOAD_LAST_INSTRUMENT_FOLDER.into(),
+            Value::Bool(reload),
+        );
+    }
+
     pub fn set_score_height(&mut self, height: f32) {
         let height = height.clamp(crate::score_view::MIN_HEIGHT, crate::score_view::MAX_HEIGHT);
         self.doc
@@ -154,6 +163,11 @@ impl Edit<'_> {
 
     pub fn set_ai_enabled(&mut self, enabled: bool) {
         self.doc.insert(KEY_AI_ENABLED.into(), Value::Bool(enabled));
+    }
+
+    pub fn set_assistant_shown(&mut self, shown: bool) {
+        self.doc
+            .insert(KEY_ASSISTANT_SHOWN.into(), Value::Bool(shown));
     }
 
     pub fn set_ai_provider(&mut self, provider: &str) {
@@ -322,6 +336,11 @@ pub fn ai_enabled() -> bool {
     read_flag_or(&lock().doc, KEY_AI_ENABLED, false)
 }
 
+/// Whether the assistant panel is open. Missing means shown, once the assistant is on.
+pub fn assistant_shown() -> bool {
+    read_flag_or(&lock().doc, KEY_ASSISTANT_SHOWN, true)
+}
+
 /// Stored provider code. Missing or unknown reads as `off`.
 pub fn ai_provider() -> String {
     read_code(&lock().doc, KEY_AI_PROVIDER, "off")
@@ -377,6 +396,27 @@ pub fn recent_books() -> Vec<String> {
 #[cfg(not(target_arch = "wasm32"))]
 pub fn recent_instrument_folders() -> Vec<String> {
     read_recent(&lock().doc, KEY_RECENT_INSTRUMENT_FOLDERS)
+}
+
+/// Reload the last instrument folder at startup. Missing means reload.
+pub fn reload_last_instrument_folder() -> bool {
+    read_flag_or(&lock().doc, KEY_RELOAD_LAST_INSTRUMENT_FOLDER, true)
+}
+
+/// Folder to open at startup. `--repository` wins. Otherwise the newest
+/// recent instrument folder that is still a directory, when reload is on.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn startup_instrument_folder(cli: Option<std::path::PathBuf>) -> Option<std::path::PathBuf> {
+    if cli.is_some() {
+        return cli;
+    }
+    if !reload_last_instrument_folder() {
+        return None;
+    }
+    recent_instrument_folders()
+        .into_iter()
+        .map(std::path::PathBuf::from)
+        .find(|path| path.is_dir())
 }
 
 /// Recent `.instrumentbundle` paths, newest first.
@@ -718,11 +758,13 @@ mod tests {
         assert!(!doc.contains_key(KEY_SCORE_FOLDED));
         assert!(!doc.contains_key(KEY_SCORE_HEIGHT));
         assert!(!read_flag_or(&doc, KEY_AI_ENABLED, false));
+        assert!(read_flag_or(&doc, KEY_ASSISTANT_SHOWN, true));
         assert_eq!(read_code(&doc, KEY_AI_PROVIDER, "off"), "off");
         assert_eq!(read_code(&doc, KEY_AI_MODEL, ""), "");
         assert!(read_flag_or(&doc, KEY_AI_SEND_BOOK, true));
         assert!(!read_flag_or(&doc, KEY_AI_SEND_HOLES, false));
         assert!(!doc.contains_key(KEY_AI_ENABLED));
+        assert!(!doc.contains_key(KEY_ASSISTANT_SHOWN));
         assert!(!doc.contains_key(KEY_AI_PROVIDER));
         #[cfg(not(target_arch = "wasm32"))]
         {
@@ -873,6 +915,41 @@ mod tests {
     }
 
     #[test]
+    fn reload_last_instrument_folder_starts_on_and_a_setter_keeps_the_rest() {
+        let absent = object(json!({"future": {"a": 1}}));
+        assert!(read_flag_or(
+            &absent,
+            KEY_RELOAD_LAST_INSTRUMENT_FOLDER,
+            true
+        ));
+        assert!(!absent.contains_key(KEY_RELOAD_LAST_INSTRUMENT_FOLDER));
+
+        let mut wrong = object(json!({
+            "reload_last_instrument_folder": "yes",
+            "future": {"a": 1}
+        }));
+        assert!(read_flag_or(
+            &wrong,
+            KEY_RELOAD_LAST_INSTRUMENT_FOLDER,
+            true
+        ));
+        Edit { doc: &mut wrong }.set_reload_last_instrument_folder(false);
+        assert_eq!(
+            wrong.get(KEY_RELOAD_LAST_INSTRUMENT_FOLDER),
+            Some(&json!(false))
+        );
+        assert_eq!(wrong.get("future"), Some(&json!({"a": 1})));
+
+        let mut newer = object(json!({"schema": 4, "future": {"a": 1}}));
+        assert!(!migrate(&mut newer));
+        Edit { doc: &mut newer }.set_reload_last_instrument_folder(false);
+        let saved: Value = serde_json::from_str(&encode(&newer)).expect("json");
+        assert_eq!(saved[KEY_SCHEMA], json!(4));
+        assert_eq!(saved["future"], json!({"a": 1}));
+        assert_eq!(saved[KEY_RELOAD_LAST_INSTRUMENT_FOLDER], json!(false));
+    }
+
+    #[test]
     fn toolbar_exports_start_shown_and_a_setter_keeps_the_rest() {
         let absent = object(json!({"future": {"a": 1}}));
         assert!(Preferences::from_doc(&absent).toolbar_exports);
@@ -900,23 +977,28 @@ mod tests {
     fn assistant_starts_off_and_a_setter_keeps_the_rest() {
         let absent = object(json!({"future": {"a": 1}}));
         assert!(!read_flag_or(&absent, KEY_AI_ENABLED, false));
+        assert!(read_flag_or(&absent, KEY_ASSISTANT_SHOWN, true));
         assert_eq!(read_code(&absent, KEY_AI_PROVIDER, "off"), "off");
         assert_eq!(
             clamp_ai_max_steps(read_u64_or(&absent, KEY_AI_MAX_STEPS, AI_MAX_STEPS_DEFAULT)),
             AI_MAX_STEPS_DEFAULT
         );
         assert!(!absent.contains_key(KEY_AI_ENABLED));
+        assert!(!absent.contains_key(KEY_ASSISTANT_SHOWN));
         assert!(!absent.contains_key(KEY_AI_PROVIDER));
         assert!(!absent.contains_key(KEY_AI_MAX_STEPS));
 
         let mut wrong = object(json!({
             "ai_enabled": "yes",
+            "assistant_shown": "yes",
             "ai_provider": 1,
             "ai_model": false,
             "ai_max_steps": "many",
             "future": {"a": 1}
         }));
         assert!(!read_flag_or(&wrong, KEY_AI_ENABLED, false));
+        assert!(read_flag_or(&wrong, KEY_ASSISTANT_SHOWN, true));
+        assert_eq!(wrong.get(KEY_ASSISTANT_SHOWN), Some(&json!("yes")));
         assert_eq!(read_code(&wrong, KEY_AI_PROVIDER, "off"), "off");
         assert_eq!(read_code(&wrong, KEY_AI_MODEL, ""), "");
         assert_eq!(
@@ -925,6 +1007,7 @@ mod tests {
         );
         assert_eq!(wrong.get(KEY_AI_MAX_STEPS), Some(&json!("many")));
         Edit { doc: &mut wrong }.set_ai_enabled(true);
+        Edit { doc: &mut wrong }.set_assistant_shown(false);
         Edit { doc: &mut wrong }.set_ai_provider("ollama");
         Edit { doc: &mut wrong }.set_ai_model("llama3.2");
         Edit { doc: &mut wrong }.set_ai_base_url("http://127.0.0.1:11434/v1");
@@ -932,6 +1015,7 @@ mod tests {
         Edit { doc: &mut wrong }.set_ai_send_hole_list(true);
         Edit { doc: &mut wrong }.set_ai_max_steps(32);
         assert_eq!(wrong.get(KEY_AI_ENABLED), Some(&json!(true)));
+        assert_eq!(wrong.get(KEY_ASSISTANT_SHOWN), Some(&json!(false)));
         assert_eq!(wrong.get(KEY_AI_MAX_STEPS), Some(&json!(32)));
         assert_eq!(wrong.get(KEY_AI_PROVIDER), Some(&json!("ollama")));
         assert_eq!(wrong.get("future"), Some(&json!({"a": 1})));
@@ -940,12 +1024,14 @@ mod tests {
         let mut newer = object(json!({"schema": 4, "future": {"a": 1}}));
         assert!(!migrate(&mut newer));
         Edit { doc: &mut newer }.set_ai_enabled(true);
+        Edit { doc: &mut newer }.set_assistant_shown(false);
         Edit { doc: &mut newer }.set_ai_provider("openai");
         Edit { doc: &mut newer }.set_ai_max_steps(100);
         let saved: Value = serde_json::from_str(&encode(&newer)).expect("json");
         assert_eq!(saved[KEY_SCHEMA], json!(4));
         assert_eq!(saved["future"], json!({"a": 1}));
         assert_eq!(saved[KEY_AI_ENABLED], json!(true));
+        assert_eq!(saved[KEY_ASSISTANT_SHOWN], json!(false));
         assert_eq!(saved[KEY_AI_PROVIDER], json!("openai"));
         assert_eq!(saved[KEY_AI_MAX_STEPS], json!(64));
     }

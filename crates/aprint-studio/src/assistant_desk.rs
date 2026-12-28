@@ -56,7 +56,7 @@ impl AssistantDesk {
         let enabled =
             crate::preferences::ai_enabled() && crate::preferences::ai_provider() != "off";
         Self {
-            open: enabled,
+            open: enabled && crate::preferences::assistant_shown(),
             floating: false,
             open_preferences: false,
             draft: String::new(),
@@ -88,13 +88,14 @@ impl AssistantDesk {
 
     pub fn open(&mut self) {
         self.open = true;
+        persist_shown(true);
     }
 
     pub fn toggle(&mut self) {
         if self.open {
             self.close();
         } else {
-            self.open = true;
+            self.open();
         }
     }
 
@@ -102,6 +103,7 @@ impl AssistantDesk {
         self.open = false;
         self.floating = false;
         self.recorder = None;
+        persist_shown(false);
     }
 
     pub fn take_open_preferences(&mut self) -> bool {
@@ -247,7 +249,7 @@ impl AssistantDesk {
                     }
                 } else if ui.button(text.assistant_dock).clicked() {
                     self.floating = false;
-                    self.open = true;
+                    self.open();
                 }
             });
         });
@@ -710,6 +712,10 @@ fn assistant_config() -> Result<ClientConfig, String> {
         base_url,
         api_key: crate::ai_secrets::api_key(provider.code()),
     })
+}
+
+fn persist_shown(shown: bool) {
+    crate::preferences::update(|edit| edit.set_assistant_shown(shown));
 }
 
 fn speech_available(config: &ClientConfig) -> bool {

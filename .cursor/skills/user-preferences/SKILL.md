@@ -45,6 +45,10 @@ A single JSON object:
 
 `ai_max_steps` is how many tool rounds the assistant may take before it must answer. A missing or unreadable value is 24. The stored number is clamped to 4 through 64.
 
+`assistant_shown` is whether the assistant panel is open. A missing or unreadable value keeps the panel shown. The panel still stays closed at startup while the assistant is off.
+
+`reload_last_instrument_folder` is whether the desktop studio reopens the newest recent instrument folder at startup. A missing or unreadable value keeps the reload on. `--repository` still wins for that launch.
+
 ## Rules
 
 - Read a known key with its own function. A missing key or a value of the wrong shape returns that setting's default. Leave the stored value as it is until a setter replaces it.
