@@ -1,5 +1,7 @@
 # Help the studio with an LLM
 
+The user article, in French, is [Utiliser MCP](utilisateur.md). To connect the in-studio assistant, see [Configurer l’assistant](../assistant/configuration.md).
+
 APrint Studio can open a local MCP server. An LLM host such as Cursor, Claude Desktop, or another MCP client then reads the open books and windows, runs the same commands as the menus, and points at a control so the person at the desk can follow.
 
 The server stays off until you start the studio with `--mcp`. It listens on `127.0.0.1` port **9090**. Nothing listens when the flag is absent.

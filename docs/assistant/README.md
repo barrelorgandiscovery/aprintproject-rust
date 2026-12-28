@@ -4,6 +4,8 @@ L’assistant est un chat optionnel dans le studio. Il lit le carton ouvert, lan
 
 L’assistant intégré parle au studio par un canal MCP interne, sans port. Le serveur HTTP (`--mcp`) n’est ouvert que pour Cursor ou un autre hôte externe. Les deux chemins utilisent la même surface : `query`, `command`, `view`.
 
+Le branchement de chaque fournisseur, OpenAI, Anthropic et les autres, est dans [Configurer l’assistant](configuration.md). Le fonctionnement de MCP est dans [Utiliser MCP](../mcp/utilisateur.md).
+
 ## Activer l’assistant
 
 1. Ouvrez **Préférences**.
