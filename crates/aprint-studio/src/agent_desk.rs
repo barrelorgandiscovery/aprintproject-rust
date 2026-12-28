@@ -106,6 +106,8 @@ impl StudioApp {
             "desk" => AgentReply::ok(self.desk_json()),
             "catalog" => AgentReply::ok(catalog_json()),
             "library" => AgentReply::ok(self.library_json()),
+            "instrument" => self.query_instrument(args),
+            "capabilities" => self.query_capabilities(args),
             "help" => AgentReply::ok(help_json(
                 args.get("topic").and_then(Value::as_str).unwrap_or("help"),
             )),
@@ -280,10 +282,17 @@ impl StudioApp {
                 AgentReply::ok(self.desk_json())
             }
             "library.open" => self.cmd_library(args),
-            "instrument.open" => {
-                self.open_instrument_editor();
-                AgentReply::ok(self.desk_json())
-            }
+            "instrument.open" => self.cmd_instrument_open(args),
+            "instrument.new" => self.cmd_instrument_new(args),
+            "instrument.select" => self.cmd_instrument_select(args),
+            "instrument.set" => self.cmd_instrument_set(args),
+            "instrument.save" => self.cmd_instrument_save(args),
+            "scale.open" => self.cmd_instrument_open(args),
+            "scale.set" => self.cmd_scale_set(args),
+            "scale.add_notes" => self.cmd_scale_add_notes(args),
+            "scale.add_group" => self.cmd_scale_add_group(args),
+            "sample.add" => self.cmd_sample_add(args),
+            "sample.map" => self.cmd_sample_map(args),
             "window.scripts" => {
                 #[cfg(not(target_arch = "wasm32"))]
                 if !self.script_desk.is_open() {
@@ -307,7 +316,12 @@ impl StudioApp {
                 AgentReply::ok(self.desk_json())
             }
             "window.preferences" => {
-                self.preferences_open = true;
+                self.open_preferences();
+                AgentReply::ok(self.desk_json())
+            }
+            "window.assistant" => {
+                #[cfg(not(target_arch = "wasm32"))]
+                self.assistant_desk.open();
                 AgentReply::ok(self.desk_json())
             }
             "window.focus" => self.cmd_focus(args),
@@ -368,14 +382,16 @@ impl StudioApp {
     }
 
     fn cmd_open(&mut self, args: &Value) -> AgentReply {
-        let Some(path) = args.get("path").and_then(Value::as_str) else {
-            return AgentReply::err("book.open needs path");
-        };
-        self.open_book_path(path.into());
-        if self.host.active_book().is_none() {
-            return AgentReply::err(self.status.clone());
+        match resolve_book_path(args) {
+            Ok(path) => {
+                self.open_book_path(path);
+                if self.host.active_book().is_none() {
+                    return AgentReply::err(self.status.clone());
+                }
+                AgentReply::ok(self.session_json())
+            }
+            Err(err) => AgentReply::err(err),
         }
-        AgentReply::ok(self.session_json())
     }
 
     fn cmd_new(&mut self, args: &Value) -> AgentReply {
@@ -578,7 +594,11 @@ impl StudioApp {
                 #[cfg(not(target_arch = "wasm32"))]
                 self.open_capture();
             }
-            "preferences" => self.preferences_open = true,
+            "preferences" => self.open_preferences(),
+            "assistant" => {
+                #[cfg(not(target_arch = "wasm32"))]
+                self.assistant_desk.open();
+            }
             "new-book" => self.begin_new_book(),
             other => return AgentReply::err(format!("unknown window {other}")),
         }
@@ -686,9 +706,390 @@ impl StudioApp {
 
     fn library_json(&self) -> Value {
         json!({
-            "instruments": self.instruments.iter().map(|item| item.instrument.name.clone()).collect::<Vec<_>>(),
+            "instruments": self.instruments.iter().map(|item| {
+                let profile = item.instrument.scale.profile();
+                json!({
+                    "name": item.instrument.name,
+                    "path": item.bundle_path.as_ref().map(|path| path.display().to_string()),
+                    "scale": item.instrument.scale.name(),
+                    "tracks": profile.track_count,
+                    "notes": profile.note_count,
+                    "lowest_note": profile.lowest_note,
+                    "highest_note": profile.highest_note,
+                    "groups": profile.group_names,
+                })
+            }).collect::<Vec<_>>(),
             "scales": self.scales.iter().map(|scale| scale.name().to_string()).collect::<Vec<_>>(),
+            "selected": self.selected_instrument,
+            "recent_books": recent_book_entries(),
+            "books": found_book_entries(),
         })
+    }
+
+    fn query_instrument(&self, args: &Value) -> AgentReply {
+        if let Some(editor) = self.instrument_window.as_ref() {
+            if args.get("name").and_then(Value::as_str).is_none()
+                || args.get("name").and_then(Value::as_str) == Some(editor.name())
+            {
+                return AgentReply::ok(instrument_document_json(editor));
+            }
+        }
+        let name = args
+            .get("name")
+            .and_then(Value::as_str)
+            .or(self.selected_instrument.as_deref());
+        let Some(name) = name else {
+            return AgentReply::err("no instrument is open or selected");
+        };
+        let Some(item) = self
+            .instruments
+            .iter()
+            .find(|item| item.instrument.name == name)
+        else {
+            return AgentReply::err(format!("unknown instrument {name}"));
+        };
+        match self.read_samples(item) {
+            Ok(samples) => AgentReply::ok(installed_instrument_json(item, &samples)),
+            Err(err) => AgentReply::err(err.to_string()),
+        }
+    }
+
+    fn query_capabilities(&self, args: &Value) -> AgentReply {
+        if self.instrument_window.is_some() && args.get("name").and_then(Value::as_str).is_none() {
+            return self.query_instrument(args);
+        }
+        if let Some(book) = self.host.active_book() {
+            if args.get("name").is_none() && self.instrument_window.is_none() {
+                let samples = self.selected_instrument_samples();
+                return AgentReply::ok(capabilities_json(
+                    book.scale(),
+                    &samples,
+                    self.selected_instrument.as_deref(),
+                ));
+            }
+        }
+        self.query_instrument(args)
+    }
+
+    fn selected_instrument_samples(&self) -> Vec<aprint_repository::InstrumentSample> {
+        let Some(name) = self.selected_instrument.as_deref() else {
+            return Vec::new();
+        };
+        let Some(item) = self
+            .instruments
+            .iter()
+            .find(|item| item.instrument.name == name)
+        else {
+            return Vec::new();
+        };
+        self.read_samples(item).unwrap_or_default()
+    }
+
+    fn ensure_instrument_editor(&mut self) -> Result<(), String> {
+        if self.instrument_window.is_none() {
+            self.open_instrument_editor();
+        }
+        if self.instrument_window.is_some() {
+            Ok(())
+        } else {
+            Err(self.status.clone())
+        }
+    }
+
+    fn cmd_instrument_open(&mut self, args: &Value) -> AgentReply {
+        if let Some(path) = args.get("path").and_then(Value::as_str) {
+            match crate::instrument_editor::InstrumentEditor::open(std::path::Path::new(path)) {
+                Ok(editor) => {
+                    self.instrument_window = Some(editor);
+                    self.status = format!("Editing {path}");
+                    return AgentReply::ok(self.query_instrument_body());
+                }
+                Err(err) => return AgentReply::err(err.to_string()),
+            }
+        }
+        if let Some(name) = args.get("name").and_then(Value::as_str) {
+            if let Err(err) = self.select_instrument_named(name) {
+                return AgentReply::err(err);
+            }
+        }
+        self.open_instrument_editor();
+        if self.instrument_window.is_none() {
+            return AgentReply::err(self.status.clone());
+        }
+        AgentReply::ok(self.query_instrument_body())
+    }
+
+    fn cmd_instrument_new(&mut self, args: &Value) -> AgentReply {
+        let mut editor = crate::instrument_editor::InstrumentEditor::blank();
+        if let Some(name) = args.get("name").and_then(Value::as_str) {
+            editor.set_name(name);
+        }
+        if let Some(description) = args.get("description").and_then(Value::as_str) {
+            editor.set_description(description);
+        }
+        self.instrument_window = Some(editor);
+        self.status = crate::i18n::t().opened_new_instrument.into();
+        AgentReply::ok(self.query_instrument_body())
+    }
+
+    fn cmd_instrument_select(&mut self, args: &Value) -> AgentReply {
+        let Some(name) = args.get("name").and_then(Value::as_str) else {
+            return AgentReply::err("instrument.select needs name");
+        };
+        if let Err(err) = self.select_instrument_named(name) {
+            return AgentReply::err(err);
+        }
+        AgentReply::ok(self.library_json())
+    }
+
+    fn cmd_instrument_set(&mut self, args: &Value) -> AgentReply {
+        if let Err(err) = self.ensure_instrument_editor() {
+            return AgentReply::err(err);
+        }
+        let Some(editor) = self.instrument_window.as_mut() else {
+            return AgentReply::err("instrument editor is closed");
+        };
+        if let Some(name) = args.get("name").and_then(Value::as_str) {
+            editor.set_name(name);
+        }
+        if let Some(description) = args.get("description").and_then(Value::as_str) {
+            editor.set_description(description);
+        }
+        AgentReply::ok(instrument_document_json(editor))
+    }
+
+    fn cmd_instrument_save(&mut self, args: &Value) -> AgentReply {
+        if let Err(err) = self.ensure_instrument_editor() {
+            return AgentReply::err(err);
+        }
+        let path = if let Some(path) = args.get("path").and_then(Value::as_str) {
+            std::path::PathBuf::from(path)
+        } else if let Some(path) = self
+            .instrument_window
+            .as_ref()
+            .and_then(|editor| editor.path().map(std::path::Path::to_path_buf))
+        {
+            path
+        } else if let Some(library) = self.library.as_ref() {
+            let name = self
+                .instrument_window
+                .as_ref()
+                .map(|editor| editor.name().to_string())
+                .unwrap_or_else(|| "instrument".into());
+            library_bundle_path(library, &name)
+        } else {
+            return AgentReply::err("instrument.save needs path, or an open instrument folder");
+        };
+        let Some(editor) = self.instrument_window.as_mut() else {
+            return AgentReply::err("instrument editor is closed");
+        };
+        if let Err(err) = editor.save_to(&path) {
+            return AgentReply::err(err);
+        }
+        let _ = editor.take_saved();
+        self.reload_library();
+        AgentReply::ok(json!({
+            "saved": path.display().to_string(),
+            "instrument": self.query_instrument_body(),
+        }))
+    }
+
+    fn cmd_scale_set(&mut self, args: &Value) -> AgentReply {
+        if let Err(err) = self.ensure_instrument_editor() {
+            return AgentReply::err(err);
+        }
+        let Some(editor) = self.instrument_window.as_mut() else {
+            return AgentReply::err("instrument editor is closed");
+        };
+        match apply_scale_paper(editor.document().scale.clone(), args) {
+            Ok(scale) => {
+                editor.set_scale(scale);
+                AgentReply::ok(instrument_document_json(editor))
+            }
+            Err(err) => AgentReply::err(err),
+        }
+    }
+
+    fn cmd_scale_add_notes(&mut self, args: &Value) -> AgentReply {
+        if let Err(err) = self.ensure_instrument_editor() {
+            return AgentReply::err(err);
+        }
+        let from = args.get("from_midi").and_then(Value::as_u64).unwrap_or(60) as u8;
+        let count = args.get("count").and_then(Value::as_u64).unwrap_or(1) as usize;
+        let group = args
+            .get("group")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+            .map(str::to_string);
+        let replace = args
+            .get("replace")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        let Some(editor) = self.instrument_window.as_mut() else {
+            return AgentReply::err("instrument editor is closed");
+        };
+        let mut tracks = if replace {
+            Vec::new()
+        } else {
+            editor.document().scale.tracks().to_vec()
+        };
+        for offset in 0..count {
+            let midi = from.saturating_add(offset as u8);
+            if midi > 127 {
+                break;
+            }
+            tracks.push(aprint_kernel::TrackDef::Note {
+                midi,
+                pipe_stop_group: group.clone(),
+            });
+        }
+        match editor.document().scale.to_builder().tracks(tracks).build() {
+            Ok(scale) => {
+                editor.set_scale(scale);
+                AgentReply::ok(instrument_document_json(editor))
+            }
+            Err(err) => AgentReply::err(err.to_string()),
+        }
+    }
+
+    fn cmd_scale_add_group(&mut self, args: &Value) -> AgentReply {
+        let Some(name) = args.get("name").and_then(Value::as_str) else {
+            return AgentReply::err("scale.add_group needs name");
+        };
+        if let Err(err) = self.ensure_instrument_editor() {
+            return AgentReply::err(err);
+        }
+        let Some(editor) = self.instrument_window.as_mut() else {
+            return AgentReply::err("instrument editor is closed");
+        };
+        let mut groups = editor.document().scale.pipe_stops().to_vec();
+        if groups.iter().any(|group| group.name == name) {
+            return AgentReply::ok(instrument_document_json(editor));
+        }
+        let stops = args
+            .get("stops")
+            .and_then(Value::as_array)
+            .map(|items| {
+                items
+                    .iter()
+                    .filter_map(|item| {
+                        let stop_name = item.get("name").and_then(Value::as_str)?;
+                        Some(aprint_kernel::PipeStop {
+                            name: stop_name.to_string(),
+                            register_controlled: item
+                                .get("register_controlled")
+                                .and_then(Value::as_bool)
+                                .unwrap_or(false),
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        groups.push(aprint_kernel::PipeStopGroup {
+            name: name.to_string(),
+            stops,
+        });
+        match editor
+            .document()
+            .scale
+            .to_builder()
+            .pipe_stops(groups)
+            .build()
+        {
+            Ok(scale) => {
+                editor.set_scale(scale);
+                AgentReply::ok(instrument_document_json(editor))
+            }
+            Err(err) => AgentReply::err(err.to_string()),
+        }
+    }
+
+    fn cmd_sample_add(&mut self, args: &Value) -> AgentReply {
+        let Some(path) = args.get("path").and_then(Value::as_str) else {
+            return AgentReply::err("sample.add needs path");
+        };
+        if let Err(err) = self.ensure_instrument_editor() {
+            return AgentReply::err(err);
+        }
+        let drum = args.get("drum").and_then(Value::as_bool).unwrap_or(false);
+        let midi = args
+            .get("midi")
+            .and_then(Value::as_u64)
+            .map(|value| value as u8);
+        let root = args
+            .get("root")
+            .and_then(Value::as_u64)
+            .map(|value| value as u8);
+        let key_lo = args
+            .get("key_lo")
+            .and_then(Value::as_u64)
+            .map(|value| value as u8);
+        let key_hi = args
+            .get("key_hi")
+            .and_then(Value::as_u64)
+            .map(|value| value as u8);
+        let group = args.get("group").and_then(Value::as_str);
+        let Some(editor) = self.instrument_window.as_mut() else {
+            return AgentReply::err("instrument editor is closed");
+        };
+        match editor.add_wav_from_path(
+            std::path::Path::new(path),
+            crate::instrument_editor::SampleAdd {
+                drum,
+                midi,
+                group: group.map(str::to_string),
+                root,
+                key_lo,
+                key_hi,
+            },
+        ) {
+            Ok(_) => AgentReply::ok(instrument_document_json(editor)),
+            Err(err) => AgentReply::err(err),
+        }
+    }
+
+    fn cmd_sample_map(&mut self, args: &Value) -> AgentReply {
+        let Some(index) = args.get("index").and_then(Value::as_u64) else {
+            return AgentReply::err("sample.map needs index");
+        };
+        let lo = args.get("key_lo").and_then(Value::as_u64).unwrap_or(0) as u8;
+        let hi = args
+            .get("key_hi")
+            .and_then(Value::as_u64)
+            .unwrap_or(lo as u64) as u8;
+        if let Err(err) = self.ensure_instrument_editor() {
+            return AgentReply::err(err);
+        }
+        let Some(editor) = self.instrument_window.as_mut() else {
+            return AgentReply::err("instrument editor is closed");
+        };
+        match editor.map_sample(index as usize, lo, hi) {
+            Ok(()) => AgentReply::ok(instrument_document_json(editor)),
+            Err(err) => AgentReply::err(err),
+        }
+    }
+
+    fn query_instrument_body(&self) -> Value {
+        self.instrument_window
+            .as_ref()
+            .map(instrument_document_json)
+            .unwrap_or_else(|| json!({}))
+    }
+
+    fn select_instrument_named(&mut self, name: &str) -> Result<(), String> {
+        let Some(item) = self
+            .instruments
+            .iter()
+            .find(|item| item.instrument.name == name)
+            .cloned()
+        else {
+            return Err(format!("unknown instrument {name}"));
+        };
+        self.selected_instrument = Some(item.instrument.name.clone());
+        self.working_scale = Some(item.instrument.scale.clone());
+        self.host.set_instrument(Some(item.instrument));
+        Ok(())
     }
 
     fn open_window_ids(&self) -> Vec<String> {
@@ -706,6 +1107,9 @@ impl StudioApp {
         {
             if self.script_desk.is_open() {
                 windows.push("scripts".into());
+            }
+            if self.assistant_desk.is_open() {
+                windows.push("assistant".into());
             }
             if self.model_tools.is_open() {
                 windows.push("model".into());
@@ -730,6 +1134,9 @@ impl StudioApp {
         match window {
             "scripts" if self.script_desk.is_open() => {
                 Some(egui::ViewportId::from_hash_of("aprint-book-scripts"))
+            }
+            "assistant" if self.assistant_desk.is_floating() => {
+                Some(egui::ViewportId::from_hash_of("aprint-assistant"))
             }
             "instrument" if self.instrument_window.is_some() => {
                 Some(egui::ViewportId::from_hash_of("aprint-instrument-editor"))
@@ -816,13 +1223,349 @@ fn book_json(book: &Book, dirty: bool) -> Value {
 
 fn help_json(topic: &str) -> Value {
     let text = match topic {
-        "book" => "Open a book, edit holes, check constraints, then save.",
-        "instruments" => "Open an instrument folder, then pick a bundle for hearing.",
+        "book" | "book.open" => {
+            "command id book.open with args.path set to a .book file. query target library lists recent_books and books. args.name can pick a book whose file name or instrument matches, for example 52 Limonaire."
+        }
+        "instruments" => "Open an instrument folder, then query instrument or capabilities. Build a scale with scale.set, scale.add_notes, and scale.add_group. Add WAV files with sample.add, map their key range, then instrument.save.",
         "scripts" => "Open the scripts window and run a Lua file on the open book.",
-        "checks" => "query target checks lists short holes, short gaps, and overlaps.",
-        _ => "Read aprint://desk, then query, then command. Use view to show a window.",
+        "checks" => "query target checks lists short holes, short gaps, and overlaps. There is no target book.problems.",
+        _ => "Read aprint://desk, then query, then command. Use view to show a window. book.open needs args.path or args.name. query library lists books.",
     };
     json!({ "topic": topic, "text": text })
+}
+
+fn recent_book_entries() -> Vec<Value> {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        crate::preferences::recent_books()
+            .into_iter()
+            .map(|path| book_entry(&path))
+            .collect()
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        Vec::new()
+    }
+}
+
+fn found_book_entries() -> Vec<Value> {
+    let mut paths = Vec::new();
+    for root in book_search_roots() {
+        collect_books(&root, &mut paths, 40);
+    }
+    paths.into_iter().map(|path| book_entry(&path)).collect()
+}
+
+fn book_search_roots() -> Vec<std::path::PathBuf> {
+    let cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
+    let manifest = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut roots = Vec::new();
+    for base in [cwd, manifest] {
+        for rel in ["data", "evaluation_import_strategies/books"] {
+            let path = base.join(rel);
+            if path.is_dir() && !roots.iter().any(|seen| seen == &path) {
+                roots.push(path);
+            }
+        }
+    }
+    roots
+}
+
+fn book_entry(path: &str) -> Value {
+    let name = std::path::Path::new(path)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or(path);
+    json!({
+        "name": name,
+        "path": path,
+        "instrument": book_instrument(path),
+    })
+}
+
+fn book_instrument(path: &str) -> String {
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return String::new();
+    };
+    let Some(start) = text.find("<DesignedInstrumentName>") else {
+        return String::new();
+    };
+    let rest = &text[start + "<DesignedInstrumentName>".len()..];
+    rest.split('<').next().unwrap_or("").trim().to_string()
+}
+
+fn collect_books(root: &std::path::Path, out: &mut Vec<String>, limit: usize) {
+    if out.len() >= limit {
+        return;
+    }
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return;
+    };
+    let mut entries: Vec<_> = entries.flatten().collect();
+    entries.sort_by_key(|entry| entry.file_name());
+    for entry in entries {
+        if out.len() >= limit {
+            return;
+        }
+        let path = entry.path();
+        if path.is_dir() {
+            collect_books(&path, out, limit);
+        } else if path
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("book"))
+        {
+            out.push(path.display().to_string());
+        }
+    }
+}
+
+fn resolve_book_path(args: &Value) -> Result<std::path::PathBuf, String> {
+    if let Some(path) = args.get("path").and_then(Value::as_str) {
+        let candidate = std::path::PathBuf::from(path);
+        if candidate.is_file() {
+            return Ok(candidate);
+        }
+        if candidate.is_dir() {
+            let mut books = Vec::new();
+            collect_books(&candidate, &mut books, 12);
+            return Err(format!(
+                "book.open needs a .book file, not a folder. Books: {}",
+                books.join(", ")
+            ));
+        }
+        if let Some(found) = find_book(path) {
+            return Ok(found);
+        }
+        return Err(format!("book.open could not find {path}"));
+    }
+    let needle = args
+        .get("name")
+        .or_else(|| args.get("query"))
+        .or_else(|| args.get("instrument"))
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    if needle.is_empty() {
+        return Err(
+            "book.open needs args.path or args.name. query library lists recent_books and books."
+                .into(),
+        );
+    }
+    find_book(needle).ok_or_else(|| format!("book.open could not find a book named {needle}"))
+}
+
+fn find_book(needle: &str) -> Option<std::path::PathBuf> {
+    let tokens: Vec<String> = needle
+        .split(|ch: char| !ch.is_ascii_alphanumeric())
+        .filter(|token| token.len() >= 2)
+        .map(|token| token.to_ascii_lowercase())
+        .collect();
+    if tokens.is_empty() {
+        return None;
+    }
+    let mut candidates = Vec::new();
+    #[cfg(not(target_arch = "wasm32"))]
+    candidates.extend(crate::preferences::recent_books());
+    let mut found = Vec::new();
+    for root in book_search_roots() {
+        collect_books(&root, &mut found, 80);
+    }
+    candidates.extend(found);
+    candidates.into_iter().find_map(|path| {
+        let mut hay = path.to_ascii_lowercase();
+        hay.push(' ');
+        hay.push_str(&book_instrument(&path).to_ascii_lowercase());
+        tokens
+            .iter()
+            .all(|token| hay.contains(token))
+            .then(|| std::path::PathBuf::from(&path))
+            .filter(|path| path.is_file())
+    })
+}
+
+fn library_bundle_path(library: &aprint_repository::Library, name: &str) -> std::path::PathBuf {
+    let mut stem = String::new();
+    for ch in name.chars() {
+        if ch.is_ascii_alphanumeric() || matches!(ch, ' ' | '-' | '_') {
+            stem.push(ch);
+        } else {
+            stem.push('_');
+        }
+    }
+    let stem = stem.trim();
+    let file = if stem.is_empty() {
+        "instrument.instrumentbundle".into()
+    } else {
+        format!("{stem}.instrumentbundle")
+    };
+    library.root().join(file)
+}
+
+fn instrument_document_json(editor: &crate::instrument_editor::InstrumentEditor) -> Value {
+    let document = editor.document();
+    capabilities_json(
+        &document.scale,
+        &document.samples,
+        Some(document.name.as_str()),
+    )
+    .as_object()
+    .map(|map| {
+        let mut value = Value::Object(map.clone());
+        value["description"] = json!(document.description);
+        value["path"] = json!(editor.path().map(|path| path.display().to_string()));
+        value["dirty"] = json!(editor.is_dirty());
+        value
+    })
+    .unwrap_or_else(|| json!({}))
+}
+
+fn installed_instrument_json(
+    item: &aprint_repository::InstalledInstrument,
+    samples: &[aprint_repository::InstrumentSample],
+) -> Value {
+    capabilities_json(
+        &item.instrument.scale,
+        samples,
+        Some(item.instrument.name.as_str()),
+    )
+}
+
+fn capabilities_json(
+    scale: &aprint_kernel::Scale,
+    samples: &[aprint_repository::InstrumentSample],
+    name: Option<&str>,
+) -> Value {
+    let profile = scale.profile();
+    let sample_rows: Vec<Value> = samples
+        .iter()
+        .enumerate()
+        .map(|(index, sample)| {
+            json!({
+                "index": index,
+                "name": sample.name,
+                "group": sample.group,
+                "root": sample.root,
+                "key_lo": sample.key_lo,
+                "key_hi": sample.key_hi,
+                "drum": sample.drum,
+                "mapped": sample.mapped,
+            })
+        })
+        .collect();
+    let mut uncovered = Vec::new();
+    for track in scale.tracks() {
+        let aprint_kernel::TrackDef::Note {
+            midi,
+            pipe_stop_group,
+        } = track
+        else {
+            continue;
+        };
+        if !note_has_sample(*midi, pipe_stop_group.as_deref(), samples) {
+            uncovered.push(*midi);
+        }
+    }
+    uncovered.sort_unstable();
+    uncovered.dedup();
+    json!({
+        "name": name,
+        "scale": scale.name(),
+        "width_mm": scale.width().0,
+        "speed_mm_s": scale.speed_mm_s(),
+        "tracks": profile.track_count,
+        "notes": profile.note_count,
+        "lowest_note": profile.lowest_note,
+        "highest_note": profile.highest_note,
+        "groups": profile.groups.iter().map(|group| json!({
+            "name": group.name,
+            "notes": group.note_count,
+            "lowest_note": group.lowest_note,
+            "highest_note": group.highest_note,
+            "stops": group.stops.iter().map(|stop| json!({
+                "name": stop.name,
+                "register_controlled": stop.register_controlled,
+            })).collect::<Vec<_>>(),
+        })).collect::<Vec<_>>(),
+        "percussion": profile.percussion.iter().map(|voice| json!({
+            "midi": voice.midi,
+            "tracks": voice.track_count,
+        })).collect::<Vec<_>>(),
+        "registers": profile.register_count,
+        "min_hole_mm": profile.min_hole.map(|mm| mm.0),
+        "min_gap_mm": profile.min_gap.map(|mm| mm.0),
+        "samples": sample_rows,
+        "uncovered_notes": uncovered,
+        "playable": !samples.is_empty() && uncovered.is_empty(),
+    })
+}
+
+fn note_has_sample(
+    midi: u8,
+    group: Option<&str>,
+    samples: &[aprint_repository::InstrumentSample],
+) -> bool {
+    if samples.is_empty() {
+        return false;
+    }
+    samples.iter().any(|sample| {
+        if sample.drum || !sample.mapped {
+            return false;
+        }
+        if midi < sample.key_lo || midi > sample.key_hi {
+            return false;
+        }
+        match group {
+            None | Some("") => sample.group == "DEFAULT" || sample.group.is_empty(),
+            Some(group) => {
+                sample.group == "DEFAULT"
+                    || sample.group == group
+                    || sample.group.starts_with(&format!("{group}-"))
+            }
+        }
+    })
+}
+
+fn apply_scale_paper(
+    scale: aprint_kernel::Scale,
+    args: &Value,
+) -> Result<aprint_kernel::Scale, String> {
+    let mut builder = scale.to_builder();
+    if let Some(name) = args.get("name").and_then(Value::as_str) {
+        builder = builder.name(name);
+    }
+    if let Some(width) = args.get("width_mm").and_then(Value::as_f64) {
+        builder = builder.width(aprint_kernel::Mm(width));
+    }
+    if let Some(speed) = args.get("speed_mm_s").and_then(Value::as_f64) {
+        builder = builder.speed_mm_s(speed);
+    }
+    if let Some(axis) = args.get("first_track_axis_mm").and_then(Value::as_f64) {
+        builder = builder.first_track_axis(aprint_kernel::Mm(axis));
+    }
+    if let Some(width) = args.get("track_width_mm").and_then(Value::as_f64) {
+        builder = builder.track_width(aprint_kernel::Mm(width));
+    }
+    if let Some(gap) = args.get("intertrack_mm").and_then(Value::as_f64) {
+        builder = builder.intertrack(aprint_kernel::Mm(gap));
+    }
+    let mut constraints = scale.constraints().to_vec();
+    if let Some(min) = args.get("min_hole_mm").and_then(Value::as_f64) {
+        constraints.retain(|item| !matches!(item, aprint_kernel::Constraint::MinimumHoleLength(_)));
+        constraints.push(aprint_kernel::Constraint::MinimumHoleLength(
+            aprint_kernel::Mm(min),
+        ));
+    }
+    if let Some(min) = args.get("min_gap_mm").and_then(Value::as_f64) {
+        constraints
+            .retain(|item| !matches!(item, aprint_kernel::Constraint::MinimumInterHoleLength(_)));
+        constraints.push(aprint_kernel::Constraint::MinimumInterHoleLength(
+            aprint_kernel::Mm(min),
+        ));
+    }
+    builder
+        .constraints(constraints)
+        .build()
+        .map_err(|err| err.to_string())
 }
 
 fn encode_png(image: &ColorImage) -> Result<Vec<u8>, String> {
@@ -842,4 +1585,32 @@ fn encode_png(image: &ColorImage) -> Result<Vec<u8>, String> {
     )
     .map_err(|err| err.to_string())?;
     Ok(bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{collect_books, find_book, resolve_book_path};
+    use serde_json::json;
+
+    #[test]
+    fn search_roots_list_books() {
+        let mut books = Vec::new();
+        for root in super::book_search_roots() {
+            collect_books(&root, &mut books, 40);
+        }
+        assert!(!books.is_empty(), "expected books under the search roots");
+    }
+
+    #[test]
+    fn book_open_accepts_a_name() {
+        let path = resolve_book_path(&json!({ "name": "52 Limonaire" })).expect("book");
+        let hay = format!(
+            "{} {}",
+            path.display(),
+            super::book_instrument(&path.display().to_string())
+        )
+        .to_ascii_lowercase();
+        assert!(hay.contains("52") && hay.contains("limonaire"), "{hay}");
+        assert!(find_book("52 Limonaire").is_some());
+    }
 }

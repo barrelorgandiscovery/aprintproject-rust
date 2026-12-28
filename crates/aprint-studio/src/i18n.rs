@@ -269,6 +269,8 @@ catalog! {
     tools_model_editor: { en: "Model Editor", fr: "Éditeur de modèle", nl: "Modelbewerker", de: "Modelleditor" }
     tools_recognition: { en: "Recognition", fr: "Reconnaissance", nl: "Herkenning", de: "Erkennung" }
     tools_scripts: { en: "Script", fr: "Script", nl: "Script", de: "Skript" }
+    tools_assistant: { en: "Assistant", fr: "Assistant", nl: "Assistent", de: "Assistent" }
+    tools_assistant_hover: { en: "Shows or hides the assistant.", fr: "Affiche ou masque l'assistant.", nl: "Toont of verbergt de assistent.", de: "Zeigt oder verbirgt den Assistenten." }
     script_pick: { en: "Choose a script, or press New.", fr: "Choisissez un script, ou appuyez sur Nouveau.", nl: "Kies een script, of druk op Nieuw.", de: "Wählen Sie ein Skript, oder drücken Sie Neu." }
     script_run_hint: { en: "Run applies the change to the open book, as one undo.", fr: "Exécuter applique le changement au carton d'orgue ouvert, en une annulation.", nl: "Uitvoeren past de wijziging toe op het open boek, als één keer ongedaan maken.", de: "Ausführen wendet die Änderung auf das offene Buch an, als ein Rückgängig." }
     script_source: { en: "Source", fr: "Source", nl: "Bron", de: "Quelle" }
@@ -383,6 +385,44 @@ catalog! {
     preferences_toolbar: { en: "Toolbar", fr: "Barre d'outils", nl: "Werkbalk", de: "Werkzeugleiste" }
     preferences_toolbar_hint: { en: "The File menu keeps these commands.", fr: "Le menu Fichier garde ces commandes.", nl: "Het menu Bestand houdt deze opdrachten.", de: "Das Menü Datei behält diese Befehle." }
     preferences_toolbar_exports: { en: "Show export commands", fr: "Afficher les commandes d'export", nl: "Exportopdrachten tonen", de: "Exportbefehle anzeigen" }
+    preferences_assistant: { en: "Assistant", fr: "Assistant", nl: "Assistent", de: "Assistent" }
+    preferences_assistant_hint: { en: "The assistant stays off until you turn it on and choose a provider.", fr: "L'assistant reste éteint tant que vous ne l'activez pas et ne choisissez pas un fournisseur.", nl: "De assistent blijft uit tot u hem aanzet en een aanbieder kiest.", de: "Der Assistent bleibt aus, bis Sie ihn einschalten und einen Anbieter wählen." }
+    preferences_assistant_enable: { en: "Enable the assistant", fr: "Activer l'assistant", nl: "Assistent inschakelen", de: "Assistenten einschalten" }
+    preferences_assistant_provider: { en: "Provider", fr: "Fournisseur", nl: "Aanbieder", de: "Anbieter" }
+    preferences_assistant_model: { en: "Model", fr: "Modèle", nl: "Model", de: "Modell" }
+    preferences_assistant_base_url: { en: "Base URL", fr: "URL de base", nl: "Basis-URL", de: "Basis-URL" }
+    preferences_assistant_key: { en: "API key", fr: "Clé API", nl: "API-sleutel", de: "API-Schlüssel" }
+    preferences_assistant_key_hint: { en: "The key stays in a separate file, not in the preferences document.", fr: "La clé reste dans un fichier séparé, pas dans le document de préférences.", nl: "De sleutel blijft in een apart bestand, niet in het voorkeurenbestand.", de: "Der Schlüssel bleibt in einer eigenen Datei, nicht in den Einstellungen." }
+    preferences_assistant_book: { en: "Send the open book summary", fr: "Envoyer le résumé du carton d'orgue ouvert", nl: "Samenvatting van het open boek sturen", de: "Zusammenfassung des offenen Buchs senden" }
+    preferences_assistant_holes: { en: "Send the hole list", fr: "Envoyer la liste des trous", nl: "Gatenlijst sturen", de: "Lochliste senden" }
+    preferences_assistant_test: { en: "Test connection", fr: "Tester la connexion", nl: "Verbinding testen", de: "Verbindung testen" }
+    preferences_assistant_test_ok: { en: "The provider answered.", fr: "Le fournisseur a répondu.", nl: "De aanbieder heeft geantwoord.", de: "Der Anbieter hat geantwortet." }
+    preferences_provider_off: { en: "None", fr: "Aucun", nl: "Geen", de: "Keiner" }
+    preferences_provider_openai: { en: "OpenAI", fr: "OpenAI", nl: "OpenAI", de: "OpenAI" }
+    preferences_provider_anthropic: { en: "Anthropic", fr: "Anthropic", nl: "Anthropic", de: "Anthropic" }
+    preferences_provider_gemini: { en: "Google Gemini", fr: "Google Gemini", nl: "Google Gemini", de: "Google Gemini" }
+    preferences_provider_mistral: { en: "Mistral", fr: "Mistral", nl: "Mistral", de: "Mistral" }
+    preferences_provider_ollama: { en: "Ollama", fr: "Ollama", nl: "Ollama", de: "Ollama" }
+    preferences_provider_compat: { en: "OpenAI-compatible", fr: "Compatible OpenAI", nl: "OpenAI-compatibel", de: "OpenAI-kompatibel" }
+    preferences_provider_cursor: { en: "Cursor", fr: "Cursor", nl: "Cursor", de: "Cursor" }
+    preferences_assistant_cursor_hint: { en: "Paste the Cursor API key from the dashboard. Leave the model empty to use the account default. A different URL is treated as an OpenAI-compatible assistant.", fr: "Collez la clé API Cursor du tableau de bord. Laissez le modèle vide pour le défaut du compte. Une autre URL est traitée comme un assistant compatible OpenAI.", nl: "Plak de Cursor-API-sleutel van het dashboard. Laat het model leeg voor de standaard van het account. Een andere URL geldt als OpenAI-compatibele assistent.", de: "Fügen Sie den Cursor-API-Schlüssel aus dem Dashboard ein. Lassen Sie das Modell leer für den Kontostandard. Eine andere URL gilt als OpenAI-kompatibler Assistent." }
+    assistant_title: { en: "Assistant", fr: "Assistant", nl: "Assistent", de: "Assistent" }
+    assistant_hint: { en: "Ask about the open book. The assistant can run the same commands as the menus.", fr: "Posez une question sur le carton d'orgue ouvert. L'assistant peut lancer les mêmes commandes que les menus.", nl: "Stel een vraag over het open boek. De assistent kan dezelfde opdrachten uitvoeren als de menu's.", de: "Fragen Sie zum offenen Buch. Der Assistent kann dieselben Befehle ausführen wie die Menüs." }
+    assistant_empty: { en: "Ask about the book, the scale, or a check.", fr: "Posez une question sur le carton d'orgue, la gamme ou un contrôle.", nl: "Vraag naar het boek, de schaal of een controle.", de: "Fragen Sie zum Buch, zur Skala oder zu einer Prüfung." }
+    assistant_disabled: { en: "Turn the assistant on in Preferences.", fr: "Activez l'assistant dans les Préférences.", nl: "Zet de assistent aan in Voorkeuren.", de: "Schalten Sie den Assistenten in den Einstellungen ein." }
+    assistant_open_preferences: { en: "Open Preferences", fr: "Ouvrir les Préférences", nl: "Voorkeuren openen", de: "Einstellungen öffnen" }
+    assistant_placeholder: { en: "Ask the assistant", fr: "Demander à l'assistant", nl: "Vraag de assistent", de: "Assistenten fragen" }
+    assistant_send: { en: "Send", fr: "Envoyer", nl: "Versturen", de: "Senden" }
+    assistant_stop: { en: "Stop", fr: "Arrêter", nl: "Stoppen", de: "Stopp" }
+    assistant_you: { en: "You", fr: "Vous", nl: "U", de: "Sie" }
+    assistant_reply: { en: "Assistant", fr: "Assistant", nl: "Assistent", de: "Assistent" }
+    assistant_open_window: { en: "Open in window", fr: "Ouvrir en fenêtre", nl: "In venster openen", de: "Im Fenster öffnen" }
+    assistant_dock: { en: "Dock at bottom", fr: "Ancrer en bas", nl: "Onderaan vastzetten", de: "Unten andocken" }
+    assistant_close: { en: "Close", fr: "Fermer", nl: "Sluiten", de: "Schließen" }
+    assistant_too_many_steps: { en: "The assistant ran too many actions without answering. Try again, or open the book from the File menu.", fr: "L'assistant a enchaîné trop d'actions sans répondre. Réessayez, ou ouvrez le carton d'orgue depuis le menu Fichier.", nl: "De assistent heeft te veel acties uitgevoerd zonder te antwoorden. Probeer opnieuw, of open het boek via het menu Bestand.", de: "Der Assistent hat zu viele Aktionen ausgeführt, ohne zu antworten. Versuchen Sie es erneut, oder öffnen Sie das Buch über das Menü Datei." }
+    assistant_reading: { en: "Reading the studio…", fr: "Lecture du studio…", nl: "Studio wordt gelezen…", de: "Studio wird gelesen…" }
+    assistant_thinking: { en: "The assistant is writing…", fr: "L'assistant rédige…", nl: "De assistent schrijft…", de: "Der Assistent schreibt…" }
+    assistant_working: { en: "The assistant is acting on the studio…", fr: "L'assistant agit sur le studio…", nl: "De assistent werkt in de studio…", de: "Der Assistent arbeitet im Studio…" }
 
     dialog_open_book: { en: "Open book", fr: "Ouvrir un carton d'orgue", nl: "Boek openen", de: "Buch öffnen" }
     dialog_save_2010: { en: "Save as 2010", fr: "Enregistrer au format 2010", nl: "Opslaan als 2010", de: "Als 2010 speichern" }

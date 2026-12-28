@@ -5,6 +5,10 @@
 
 mod accelerators;
 #[cfg(not(target_arch = "wasm32"))]
+mod ai_secrets;
+#[cfg(not(target_arch = "wasm32"))]
+mod assistant_desk;
+#[cfg(not(target_arch = "wasm32"))]
 mod capture;
 mod display_metrics;
 mod editor_ui;
@@ -56,7 +60,8 @@ pub fn run(
     language: Option<Language>,
 ) -> eframe::Result<()> {
     preferences::begin_session(language);
-    studio::run(host, repository, book, None)
+    let (client, inbox) = aprint_host::agent_channel();
+    studio::run(host, repository, book, Some(inbox), Some(client))
 }
 
 /// Same as [`run`], and drains `agent` on the UI thread when it is present.
@@ -67,9 +72,10 @@ pub fn run_with_agent(
     book: Option<std::path::PathBuf>,
     language: Option<Language>,
     agent: Option<aprint_host::AgentInbox>,
+    client: Option<aprint_host::AgentClient>,
 ) -> eframe::Result<()> {
     preferences::begin_session(language);
-    studio::run(host, repository, book, agent)
+    studio::run(host, repository, book, agent, client)
 }
 
 /// Opens the recognition trainer in its own window.

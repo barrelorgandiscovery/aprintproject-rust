@@ -226,6 +226,7 @@ pub fn run(
     repository: Option<PathBuf>,
     book: Option<PathBuf>,
     agent: Option<aprint_host::AgentInbox>,
+    agent_client: Option<aprint_host::AgentClient>,
 ) -> eframe::Result<()> {
     // One frame queued keeps the book view responsive.
     let options = eframe::NativeOptions {
@@ -239,7 +240,13 @@ pub fn run(
         options,
         Box::new(move |cc| {
             crate::theme::install(&cc.egui_ctx);
-            Ok(Box::new(StudioApp::new(host, repository, book, agent)))
+            Ok(Box::new(StudioApp::new(
+                host,
+                repository,
+                book,
+                agent,
+                agent_client,
+            )))
         }),
     )
 }
@@ -264,7 +271,7 @@ pub(crate) async fn start(
                 crate::theme::install(&cc.egui_ctx);
                 let mut host = Host::new();
                 aprint_app::load_extensions(&mut host);
-                let mut app = StudioApp::new(host, None, None, None);
+                let mut app = StudioApp::new(host, None, None, None, None);
                 app.begin_web_library(&cc.egui_ctx);
                 Ok(Box::new(app))
             }),
@@ -366,6 +373,22 @@ struct StudioApp {
     draft_tool_labels: bool,
     #[cfg(not(target_arch = "wasm32"))]
     draft_toolbar_exports: bool,
+    #[cfg(not(target_arch = "wasm32"))]
+    draft_ai_enabled: bool,
+    #[cfg(not(target_arch = "wasm32"))]
+    draft_ai_provider: String,
+    #[cfg(not(target_arch = "wasm32"))]
+    draft_ai_model: String,
+    #[cfg(not(target_arch = "wasm32"))]
+    draft_ai_base_url: String,
+    #[cfg(not(target_arch = "wasm32"))]
+    draft_ai_key: String,
+    #[cfg(not(target_arch = "wasm32"))]
+    draft_ai_send_book: bool,
+    #[cfg(not(target_arch = "wasm32"))]
+    draft_ai_send_holes: bool,
+    #[cfg(not(target_arch = "wasm32"))]
+    ai_test_status: Option<String>,
     gesture: Gesture,
     /// Playhead in microseconds when playback is stopped. Playback uses the player clock.
     playhead_us: i64,
@@ -435,6 +458,10 @@ struct StudioApp {
     #[cfg(not(target_arch = "wasm32"))]
     script_desk: crate::script_desk::ScriptDesk,
     #[cfg(not(target_arch = "wasm32"))]
+    assistant_desk: crate::assistant_desk::AssistantDesk,
+    #[cfg(not(target_arch = "wasm32"))]
+    agent_client: Option<aprint_host::AgentClient>,
+    #[cfg(not(target_arch = "wasm32"))]
     recognition: Option<crate::recognition::TrainerApp>,
     #[cfg(not(target_arch = "wasm32"))]
     capture: Option<crate::capture::CaptureApp>,
@@ -458,7 +485,7 @@ struct StudioApp {
     display: DisplayMetrics,
     /// Previous frame CPU, excluding the vsync wait.
     frame_us: Option<u32>,
-    /// MCP inbox, present only when the studio was started with `--mcp`.
+    /// Agent inbox. Present on the desktop so MCP and the assistant share the desk.
     #[cfg(not(target_arch = "wasm32"))]
     agent: Option<agent_desk::AgentSlot>,
     /// Named control or hole the agent asked the person to look at.
@@ -476,7 +503,10 @@ impl StudioApp {
         repository: Option<PathBuf>,
         book: Option<PathBuf>,
         agent: Option<aprint_host::AgentInbox>,
+        agent_client: Option<aprint_host::AgentClient>,
     ) -> Self {
+        #[cfg(target_arch = "wasm32")]
+        let _ = agent_client;
         #[cfg(target_arch = "wasm32")]
         let _ = agent;
         let pending_view = if host.active_book().is_some() {
@@ -525,6 +555,22 @@ impl StudioApp {
             draft_tool_labels: true,
             #[cfg(not(target_arch = "wasm32"))]
             draft_toolbar_exports: true,
+            #[cfg(not(target_arch = "wasm32"))]
+            draft_ai_enabled: false,
+            #[cfg(not(target_arch = "wasm32"))]
+            draft_ai_provider: "off".into(),
+            #[cfg(not(target_arch = "wasm32"))]
+            draft_ai_model: String::new(),
+            #[cfg(not(target_arch = "wasm32"))]
+            draft_ai_base_url: String::new(),
+            #[cfg(not(target_arch = "wasm32"))]
+            draft_ai_key: String::new(),
+            #[cfg(not(target_arch = "wasm32"))]
+            draft_ai_send_book: true,
+            #[cfg(not(target_arch = "wasm32"))]
+            draft_ai_send_holes: false,
+            #[cfg(not(target_arch = "wasm32"))]
+            ai_test_status: None,
             gesture: Gesture::None,
             playhead_us: 0,
             audition_holes: HashSet::new(),
@@ -578,6 +624,10 @@ impl StudioApp {
             model_tools: crate::model_tool::ModelTools::new(),
             #[cfg(not(target_arch = "wasm32"))]
             script_desk: crate::script_desk::ScriptDesk::new(),
+            #[cfg(not(target_arch = "wasm32"))]
+            assistant_desk: crate::assistant_desk::AssistantDesk::new(),
+            #[cfg(not(target_arch = "wasm32"))]
+            agent_client,
             #[cfg(not(target_arch = "wasm32"))]
             recognition: None,
             #[cfg(not(target_arch = "wasm32"))]
@@ -869,14 +919,7 @@ impl StudioApp {
                         if editor_ui::command_button(ui, icons::PREFERENCES, text.file_preferences)
                             .clicked()
                         {
-                            let labels = crate::preferences::current();
-                            self.draft_command_labels = labels.command_labels;
-                            self.draft_tool_labels = labels.tool_labels;
-                            #[cfg(not(target_arch = "wasm32"))]
-                            {
-                                self.draft_toolbar_exports = labels.toolbar_exports;
-                            }
-                            self.preferences_open = true;
+                            self.open_preferences();
                         }
                     });
                     ui.menu_button(text.menu_edit, |ui| {
@@ -1010,6 +1053,13 @@ impl StudioApp {
                             .clicked()
                         {
                             self.script_desk.toggle();
+                        }
+                        #[cfg(not(target_arch = "wasm32"))]
+                        if editor_ui::command_button(ui, icons::ASSISTANT, text.tools_assistant)
+                            .on_hover_text(text.tools_assistant_hover)
+                            .clicked()
+                        {
+                            self.assistant_desk.toggle();
                         }
                         #[cfg(not(target_arch = "wasm32"))]
                         if editor_ui::command_button(ui, icons::BOOK, text.tools_recognition)
@@ -1444,6 +1494,21 @@ impl StudioApp {
                 {
                     self.script_desk.toggle();
                 }
+                if finish_command(
+                    editor_ui::tool_button(
+                        ui,
+                        self.assistant_desk.is_open(),
+                        icons::ASSISTANT,
+                        command_text(labels, text.tools_assistant),
+                    ),
+                    labels,
+                    text.tools_assistant,
+                )
+                .on_hover_text(text.tools_assistant_hover)
+                .clicked()
+                {
+                    self.assistant_desk.toggle();
+                }
                 if labels.toolbar_exports {
                     let can_export = self.host.active_book().is_some() && !self.file_dialog;
                     let blocked = |response: egui::Response| {
@@ -1512,6 +1577,39 @@ impl StudioApp {
         });
     }
 
+    fn open_preferences(&mut self) {
+        let labels = crate::preferences::current();
+        self.draft_command_labels = labels.command_labels;
+        self.draft_tool_labels = labels.tool_labels;
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.draft_toolbar_exports = labels.toolbar_exports;
+            self.draft_ai_enabled = crate::preferences::ai_enabled();
+            self.draft_ai_provider = crate::preferences::ai_provider();
+            self.draft_ai_model = crate::preferences::ai_model();
+            self.draft_ai_base_url = crate::preferences::ai_base_url();
+            if self.draft_ai_base_url.is_empty() {
+                if let Some(provider) =
+                    aprint_assistant::Provider::from_code(&self.draft_ai_provider)
+                {
+                    self.draft_ai_base_url = provider.default_base_url().to_string();
+                }
+            }
+            if self.draft_ai_model.is_empty() {
+                if let Some(provider) =
+                    aprint_assistant::Provider::from_code(&self.draft_ai_provider)
+                {
+                    self.draft_ai_model = provider.default_model().to_string();
+                }
+            }
+            self.draft_ai_key = crate::ai_secrets::api_key(&self.draft_ai_provider);
+            self.draft_ai_send_book = crate::preferences::ai_send_book_summary();
+            self.draft_ai_send_holes = crate::preferences::ai_send_hole_list();
+            self.ai_test_status = None;
+        }
+        self.preferences_open = true;
+    }
+
     fn preferences_window(&mut self, ctx: &egui::Context) {
         if !self.preferences_open {
             return;
@@ -1521,7 +1619,8 @@ impl StudioApp {
         crate::theme::floating(text.preferences_title, ctx)
             .open(&mut open)
             .collapsible(false)
-            .resizable(false)
+            .resizable(true)
+            .default_width(420.0)
             .show(ctx, |ui| {
                 editor_ui::section(
                     ui,
@@ -1550,6 +1649,11 @@ impl StudioApp {
                         },
                     );
                 }
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    ui.add_space(f32::from(crate::theme::SPACE_LG));
+                    self.preferences_assistant(ui);
+                }
                 ui.add_space(f32::from(crate::theme::SPACE_MD));
                 ui.horizontal(|ui| {
                     if editor_ui::primary_button(ui, true, text.apply).clicked() {
@@ -1569,7 +1673,23 @@ impl StudioApp {
                             if exports != current.toolbar_exports {
                                 edit.set_toolbar_exports(exports);
                             }
+                            #[cfg(not(target_arch = "wasm32"))]
+                            {
+                                edit.set_ai_enabled(self.draft_ai_enabled);
+                                edit.set_ai_provider(&self.draft_ai_provider);
+                                edit.set_ai_model(&self.draft_ai_model);
+                                edit.set_ai_base_url(&self.draft_ai_base_url);
+                                edit.set_ai_send_book_summary(self.draft_ai_send_book);
+                                edit.set_ai_send_hole_list(self.draft_ai_send_holes);
+                            }
                         });
+                        #[cfg(not(target_arch = "wasm32"))]
+                        crate::ai_secrets::set_api_key(&self.draft_ai_provider, &self.draft_ai_key);
+                        if self.draft_ai_enabled && self.draft_ai_provider != "off" {
+                            self.assistant_desk.open();
+                        } else {
+                            self.assistant_desk.close();
+                        }
                         self.preferences_open = false;
                     }
                     if ui.button(text.cancel).clicked() {
@@ -1580,6 +1700,94 @@ impl StudioApp {
         if !open {
             self.preferences_open = false;
         }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn preferences_assistant(&mut self, ui: &mut egui::Ui) {
+        let text = crate::i18n::t();
+        editor_ui::section(
+            ui,
+            text.preferences_assistant,
+            text.preferences_assistant_hint,
+            |ui| {
+                ui.checkbox(
+                    &mut self.draft_ai_enabled,
+                    text.preferences_assistant_enable,
+                );
+                ui.add_space(f32::from(crate::theme::SPACE_SM));
+                ui.label(text.preferences_assistant_provider);
+                let previous_provider = self.draft_ai_provider.clone();
+                egui::ComboBox::from_id_salt("ai-provider")
+                    .selected_text(provider_label(&self.draft_ai_provider))
+                    .show_ui(ui, |ui| {
+                        for provider in aprint_assistant::Provider::ALL {
+                            ui.selectable_value(
+                                &mut self.draft_ai_provider,
+                                provider.code().to_string(),
+                                provider_label(provider.code()),
+                            );
+                        }
+                    });
+                if self.draft_ai_provider != previous_provider {
+                    let chosen = aprint_assistant::Provider::from_code(&self.draft_ai_provider)
+                        .unwrap_or(aprint_assistant::Provider::Off);
+                    if self.draft_ai_model.is_empty()
+                        || self.draft_ai_model
+                            == aprint_assistant::Provider::from_code(&previous_provider)
+                                .unwrap_or(aprint_assistant::Provider::Off)
+                                .default_model()
+                    {
+                        self.draft_ai_model = chosen.default_model().to_string();
+                    }
+                    if self.draft_ai_base_url.is_empty()
+                        || self.draft_ai_base_url
+                            == aprint_assistant::Provider::from_code(&previous_provider)
+                                .unwrap_or(aprint_assistant::Provider::Off)
+                                .default_base_url()
+                    {
+                        self.draft_ai_base_url = chosen.default_base_url().to_string();
+                    }
+                    self.draft_ai_key = crate::ai_secrets::api_key(chosen.code());
+                    self.ai_test_status = None;
+                }
+                ui.label(text.preferences_assistant_model);
+                ui.text_edit_singleline(&mut self.draft_ai_model);
+                let provider = aprint_assistant::Provider::from_code(&self.draft_ai_provider)
+                    .unwrap_or(aprint_assistant::Provider::Off);
+                if provider.needs_base_url() {
+                    ui.label(text.preferences_assistant_base_url);
+                    ui.text_edit_singleline(&mut self.draft_ai_base_url);
+                }
+                if provider == aprint_assistant::Provider::Cursor {
+                    editor_ui::hint_line(ui, text.preferences_assistant_cursor_hint);
+                }
+                if provider.needs_key() {
+                    ui.label(text.preferences_assistant_key);
+                    ui.add(egui::TextEdit::singleline(&mut self.draft_ai_key).password(true));
+                    editor_ui::hint_line(ui, text.preferences_assistant_key_hint);
+                }
+                ui.checkbox(
+                    &mut self.draft_ai_send_book,
+                    text.preferences_assistant_book,
+                );
+                ui.checkbox(
+                    &mut self.draft_ai_send_holes,
+                    text.preferences_assistant_holes,
+                );
+                ui.add_space(f32::from(crate::theme::SPACE_SM));
+                if ui.button(text.preferences_assistant_test).clicked() {
+                    self.ai_test_status = Some(test_assistant_connection(
+                        provider,
+                        &self.draft_ai_model,
+                        &self.draft_ai_base_url,
+                        &self.draft_ai_key,
+                    ));
+                }
+                if let Some(status) = &self.ai_test_status {
+                    editor_ui::hint_line(ui, status);
+                }
+            },
+        );
     }
 
     fn book_tabs(&mut self, ui: &mut egui::Ui) {
@@ -5913,7 +6121,30 @@ impl eframe::App for StudioApp {
                 });
             });
         #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.assistant_desk.poll();
+            if self.assistant_desk.docked_visible() {
+                egui::Panel::bottom("assistant")
+                    .resizable(true)
+                    .default_size(280.0)
+                    .min_size(220.0)
+                    .frame(chrome_frame(ui))
+                    .show(ui, |ui| {
+                        self.assistant_desk
+                            .show_docked(ui, self.agent_client.clone());
+                    });
+            }
+        }
+        #[cfg(not(target_arch = "wasm32"))]
         self.script_window(&ctx);
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.assistant_desk
+                .show_window(&ctx, self.agent_client.clone());
+            if self.assistant_desk.take_open_preferences() {
+                self.open_preferences();
+            }
+        }
         egui::Panel::right("side")
             .resizable(true)
             .min_size(260.0)
@@ -6761,6 +6992,49 @@ fn section_rule(
     egui::Rect::from_min_max(egui::pos2(x0, y), egui::pos2(x1.max(x0 + px), y + px))
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+fn provider_label(code: &str) -> &'static str {
+    let text = crate::i18n::t();
+    match code {
+        "openai" => text.preferences_provider_openai,
+        "anthropic" => text.preferences_provider_anthropic,
+        "gemini" => text.preferences_provider_gemini,
+        "mistral" => text.preferences_provider_mistral,
+        "ollama" => text.preferences_provider_ollama,
+        "openai_compat" => text.preferences_provider_compat,
+        "cursor" => text.preferences_provider_cursor,
+        _ => text.preferences_provider_off,
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn test_assistant_connection(
+    provider: aprint_assistant::Provider,
+    model: &str,
+    base_url: &str,
+    api_key: &str,
+) -> String {
+    let text = crate::i18n::t();
+    let mut model = model.to_string();
+    if model.is_empty() {
+        model = provider.default_model().to_string();
+    }
+    let mut base_url = base_url.to_string();
+    if base_url.is_empty() {
+        base_url = provider.default_base_url().to_string();
+    }
+    let config = aprint_assistant::ClientConfig {
+        provider,
+        model,
+        base_url,
+        api_key: api_key.to_string(),
+    };
+    match aprint_assistant::ping(&config) {
+        Ok(_) => text.preferences_assistant_test_ok.into(),
+        Err(err) => err.to_string(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::StudioApp;
@@ -6790,7 +7064,7 @@ mod tests {
     #[test]
     fn preferred_instrument_name_loads_the_repository_bundle() {
         let root = aprint_repository::repository_data_dir();
-        let mut app = StudioApp::new(Host::new(), Some(root), None, None);
+        let mut app = StudioApp::new(Host::new(), Some(root), None, None, None);
         let xml = book_xml("Ariston 24 touches");
         app.open_book_bytes("tune.book", xml.as_bytes(), None);
         assert_eq!(app.instrument_for.as_deref(), Some("Ariston 24 touches"));
@@ -6837,12 +7111,12 @@ mod tests {
         std::fs::create_dir_all(&dir).expect("scratch");
         let path = dir.join("plain.book");
         std::fs::write(&path, book_xml("")).expect("write");
-        let app = StudioApp::new(Host::new(), None, Some(path.clone()), None);
+        let app = StudioApp::new(Host::new(), None, Some(path.clone()), None, None);
         assert_eq!(app.host.active_path(), Some(path.as_path()));
         assert!(app.status.starts_with("Opened "), "{}", app.status);
 
         let missing = dir.join("missing.book");
-        let app = StudioApp::new(Host::new(), None, Some(missing.clone()), None);
+        let app = StudioApp::new(Host::new(), None, Some(missing.clone()), None, None);
         assert!(app.host.active_book().is_none());
         assert!(
             app.status.contains(&missing.display().to_string()),
@@ -6865,7 +7139,7 @@ mod tests {
 
     #[test]
     fn each_book_tab_keeps_its_view() {
-        let mut app = StudioApp::new(Host::new(), None, None, None);
+        let mut app = StudioApp::new(Host::new(), None, None, None, None);
         app.open_book_bytes("one.book", book_xml("").as_bytes(), None);
         app.view.origin_x_mm = 120.0;
         app.view.origin_y_mm = 8.0;
@@ -6910,7 +7184,7 @@ mod tests {
 
     #[test]
     fn switching_books_keeps_the_tune_playing() {
-        let mut app = StudioApp::new(Host::new(), None, None, None);
+        let mut app = StudioApp::new(Host::new(), None, None, None, None);
         app.open_book_bytes("one.book", book_xml("").as_bytes(), None);
         app.open_book_bytes("two.book", book_xml("").as_bytes(), None);
         app.playing = true;
@@ -6933,7 +7207,7 @@ mod tests {
 
     #[test]
     fn rewind_returns_the_playhead_to_the_start() {
-        let mut app = StudioApp::new(Host::new(), None, None, None);
+        let mut app = StudioApp::new(Host::new(), None, None, None, None);
         app.open_book_bytes("tune.book", book_xml("").as_bytes(), None);
         app.playhead_us = 250_000;
         app.view.origin_x_mm = 80.0;
@@ -7173,7 +7447,7 @@ mod tests {
 
     #[test]
     fn arrange_commands_use_only_the_selection() {
-        let mut app = StudioApp::new(Host::new(), None, None, None);
+        let mut app = StudioApp::new(Host::new(), None, None, None, None);
         app.open_book_bytes("arrange.book", arrange_book_xml().as_bytes(), None);
         let before = app.host.active_book().expect("book").hole_count();
         assert_eq!(before, 2);
@@ -7205,7 +7479,7 @@ mod tests {
         let root = aprint_repository::repository_data_dir();
         let book = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../data/surprise-fox-concert/Surprise Fox - 52 Bruder 107 Concert.book");
-        let mut app = StudioApp::new(Host::new(), Some(root), Some(book), None);
+        let mut app = StudioApp::new(Host::new(), Some(root), Some(book), None, None);
         assert_eq!(app.host.document_count(), 1);
         app.begin_midi_import();
         app.pending = None;
@@ -7262,7 +7536,7 @@ mod tests {
         let root = aprint_repository::repository_data_dir();
         let book = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../data/surprise-fox-concert/Surprise Fox - 52 Bruder 107 Concert.book");
-        let mut app = StudioApp::new(Host::new(), Some(root), Some(book), None);
+        let mut app = StudioApp::new(Host::new(), Some(root), Some(book), None, None);
         app.begin_midi_import();
         app.pending = None;
         let midi = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -7309,7 +7583,7 @@ mod tests {
 
     #[test]
     fn reducing_an_overlap_shortens_the_hole() {
-        let mut app = StudioApp::new(Host::new(), None, None, None);
+        let mut app = StudioApp::new(Host::new(), None, None, None, None);
         app.open_book_bytes("one.book", book_xml("").as_bytes(), None);
         let track = TrackIndex(0);
         let first = {
@@ -7350,7 +7624,7 @@ mod tests {
         let root = aprint_repository::repository_data_dir();
         let book = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../data/surprise-fox-concert/Surprise Fox - 52 Bruder 107 Concert.book");
-        let mut app = StudioApp::new(Host::new(), Some(root), Some(book), None);
+        let mut app = StudioApp::new(Host::new(), Some(root), Some(book), None, None);
         app.begin_midi_import();
         app.pending = None;
         let midi = PathBuf::from(env!("CARGO_MANIFEST_DIR"))

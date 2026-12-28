@@ -28,6 +28,7 @@ aprint-frames = { path = "../aprint-frames" }
 aprint-video = { path = "../aprint-video" }
 aprint-print.workspace = true
 aprint-app.workspace = true
+aprint-assistant.workspace = true
 
 # Linux needs both window backends. Wayland is the session on many desktops;
 # X11 still covers XWayland and older sessions. macOS and Windows use wgpu's

@@ -1,0 +1,17 @@
+[package]
+name = "aprint-assistant"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "In-studio LLM orchestrator over the APrint MCP command surface"
+
+[dependencies]
+aprint-host.workspace = true
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror.workspace = true
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
+
+[dev-dependencies]
+serde_json = "1"
