@@ -13,3 +13,8 @@ crates/aprint-studio/web/repository/
 
 # Release archives produced by scripts/package-release.sh
 dist/
+
+# Music pieces stay local. Format fixtures under crates/ stay tracked.
+*.book
+*.mid
+*.midi
