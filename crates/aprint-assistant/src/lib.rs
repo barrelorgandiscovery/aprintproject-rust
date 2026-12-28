@@ -10,7 +10,7 @@ mod rig_client;
 mod speech;
 
 pub use client::{ping, ClientConfig, ClientError, ClientProgress};
-pub use orchestrator::{run_turn, TurnEvent, TurnRequest};
+pub use orchestrator::{run_turn, StudioTools, TurnEvent, TurnRequest};
 pub use provider::Provider;
 pub use rag::{context_block, retrieve};
 pub use speech::transcribe;

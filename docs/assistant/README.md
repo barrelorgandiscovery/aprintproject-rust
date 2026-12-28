@@ -2,14 +2,14 @@
 
 L’assistant est un chat optionnel dans le studio. Il lit le carton ouvert, lance les mêmes commandes que les menus, et peut montrer une fenêtre ou un contrôle. Il ne clique pas dans l’interface et ne lit pas les trous sur une capture d’écran.
 
-Le serveur MCP (`--mcp`) reste disponible pour les tests avec Cursor ou un autre hôte. L’assistant intégré utilise la même surface : `query`, `command`, `view`.
+L’assistant intégré parle au studio par un canal MCP interne, sans port. Le serveur HTTP (`--mcp`) n’est ouvert que pour Cursor ou un autre hôte externe. Les deux chemins utilisent la même surface : `query`, `command`, `view`.
 
 ## Activer l’assistant
 
 1. Ouvrez **Préférences**.
 2. Cochez **Activer l’assistant**.
 3. Choisissez un fournisseur, par exemple **Cursor**.
-4. Pour Cursor, laissez l’URL `https://api.cursor.com`, collez la clé API, puis **Tester la connexion**.
+4. Pour Cursor, laissez l’URL `https://api.grok.com/v1`, collez la clé API, puis **Tester la connexion**.
 5. Validez avec **Appliquer**.
 
 La clé reste dans un fichier séparé, pas dans les préférences.
@@ -43,7 +43,7 @@ Une modification du carton est une étape d’annulation. **Annuler** restaure l
 | Fenêtres | Ouvre les scripts. Ouvre l’éditeur de modèle. | `window.scripts`, `window.model` |
 | Montrer un geste | Je veux dessiner un trou moi-même. Montre l’outil Créer, sans modifier le carton. | `guide.highlight` |
 
-`query` `library` liste les instruments, les cartons récents et les fichiers `.book` trouvés. `book.open` accepte un chemin, ou un nom tel que `52 Limonaire`.
+`query` `library` liste les instruments, les cartons récents et les fichiers `.book` trouvés. Si aucun instrument n’est chargé, le studio ouvre `data/repository` par rapport au répertoire courant. `book.new` accepte un nom d’instrument, même raccourci s’il est unique. `book.open` accepte un chemin, ou un nom tel que `52 Limonaire`. `query` `help` avec un `topic` décrit la commande.
 
 ## Exemples de prompts
 
@@ -104,12 +104,12 @@ Attendu : des noms issus de la bibliothèque.
 - Un carton sale, une fermeture ou un écrasement demandent une confirmation.
 - La liste des trous n’est envoyée au modèle que si **Envoyer la liste des trous** est coché.
 - Une image confirme la fenêtre. Les comptes de trous viennent de `query`.
-- Cursor passe par l’API Cloud Agents : la première réponse peut prendre plus de temps qu’un modèle local.
+- Cursor passe par l’API Grok compatible OpenAI (`https://api.grok.com/v1`), avec la même clé.
 - La dictée suit le fournisseur. Une prise dure au plus une minute. Le texte n’est pas envoyé tout seul.
 
 ## Valider les commandes et les prompts
 
-Studio doit tourner avec `--mcp` :
+Pour valider depuis un hôte externe, studio doit tourner avec `--mcp` :
 
 ```bash
 cargo run -p aprint-studio --bin aprint-studio -- --mcp --repository data/repository --language fr

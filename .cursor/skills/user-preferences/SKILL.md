@@ -43,6 +43,8 @@ A single JSON object:
 
 `recent_books`, `recent_instrument_folders`, and `recent_instruments` are arrays of path strings, newest first, at most ten. A missing or unreadable value is an empty list. A successful open or save on the desktop puts that path at the front.
 
+`ai_max_steps` is how many tool rounds the assistant may take before it must answer. A missing or unreadable value is 24. The stored number is clamped to 4 through 64.
+
 ## Rules
 
 - Read a known key with its own function. A missing key or a value of the wrong shape returns that setting's default. Leave the stored value as it is until a setter replaces it.

@@ -75,13 +75,14 @@ pub fn mcp_tools() -> Vec<ToolSpec> {
     vec![
         ToolSpec {
             name: "query",
-            description: "Read the studio. target is session, desk, book, holes, checks, library, instrument, capabilities, catalog, or help. library lists instruments, recent_books, and books.",
+            description: "Read the studio. target is session, desk, book, scale, holes, checks, library, instrument, capabilities, catalog, or help. scale lists tracks with midi and group. holes include midi. catalog and help accept name or topic.",
             parameters: json!({
                 "type": "object",
                 "properties": {
                     "target": { "type": "string" },
                     "start_us": { "type": "integer" },
                     "end_us": { "type": "integer" },
+                    "name": { "type": "string" },
                     "topic": { "type": "string" }
                 },
                 "required": ["target"]
@@ -89,7 +90,7 @@ pub fn mcp_tools() -> Vec<ToolSpec> {
         },
         ToolSpec {
             name: "command",
-            description: "Run one catalog command id. book.open needs args.path or args.name. Other examples: edit.merge, instrument.new, scale.add_notes, sample.add, play.start, window.scripts.",
+            description: "Run one catalog command id. book.new needs args.instrument. book.open needs args.path or args.name. library.open uses args.path or data/repository. Other examples: edit.merge, instrument.select, play.start.",
             parameters: json!({
                 "type": "object",
                 "properties": {
@@ -138,21 +139,27 @@ pub fn complete_progress(
     if config.provider.needs_key() && config.api_key.trim().is_empty() {
         return Err(ClientError::Message("API key is missing".into()));
     }
+    let mut resolved = config.clone();
+    resolved.base_url = config.provider.resolved_base_url(&config.base_url);
+    if resolved.model.trim().is_empty() {
+        resolved.model = config.provider.default_model().to_string();
+    }
     let cursor_cloud =
-        config.provider == Provider::Cursor && crate::cursor::uses_cloud_api(&config.base_url);
-    if !cursor_cloud && config.model.trim().is_empty() {
+        resolved.provider == Provider::Cursor && crate::cursor::uses_cloud_api(&resolved.base_url);
+    if !cursor_cloud && resolved.model.trim().is_empty() {
         return Err(ClientError::Message("model is empty".into()));
     }
     if cursor_cloud {
-        crate::cursor::complete(config, messages, tools, cancel, on_progress)
+        crate::cursor::complete(&resolved, messages, tools, cancel, on_progress)
     } else {
-        crate::rig_client::complete(config, messages, tools)
+        crate::rig_client::complete(&resolved, messages, tools)
     }
 }
 
 /// A short ping used by Preferences.
 pub fn ping(config: &ClientConfig) -> Result<String, ClientError> {
-    if config.provider == Provider::Cursor && crate::cursor::uses_cloud_api(&config.base_url) {
+    let cursor_url = config.provider.resolved_base_url(&config.base_url);
+    if config.provider == Provider::Cursor && crate::cursor::uses_cloud_api(&cursor_url) {
         if config.api_key.trim().is_empty() {
             return Err(ClientError::Message("API key is missing".into()));
         }

@@ -23,7 +23,7 @@ pub struct AprintMcp {
 
 #[derive(Debug, Deserialize, rmcp::schemars::JsonSchema)]
 pub struct QueryArgs {
-    /// session, desk, book, holes, checks, library, instrument, capabilities, catalog, or help
+    /// session, desk, book, scale, holes, checks, library, instrument, capabilities, catalog, or help
     pub target: String,
     #[serde(default)]
     pub book: Option<usize>,
@@ -89,7 +89,7 @@ impl AprintMcp {
 impl AprintMcp {
     /// Read the session, desk, book, holes, checks, library, catalog, or help.
     #[tool(
-        description = "Read the studio. target is session, desk, book, holes, checks, library, instrument, capabilities, catalog, or help."
+        description = "Read the studio. target is session, desk, book, scale, holes, checks, library, instrument, capabilities, catalog, or help. scale lists tracks with midi and group. holes include midi. catalog and help accept name or topic."
     )]
     fn query(&self, Parameters(args): Parameters<QueryArgs>) -> Result<CallToolResult, McpError> {
         self.invoke(AgentCall::Query {
@@ -106,7 +106,7 @@ impl AprintMcp {
 
     /// Run one catalog command. Same ids as the menus.
     #[tool(
-        description = "Run one catalog command id, for example edit.merge, book.open, play.start, or window.scripts."
+        description = "Run one catalog command id. book.new needs args.instrument. book.open needs args.path or args.name. library.open uses args.path or data/repository. Other examples: edit.merge, instrument.select, play.start."
     )]
     fn command(
         &self,
@@ -148,7 +148,7 @@ impl ServerHandler for AprintMcp {
         .with_server_info(Implementation::from_build_env())
         .with_protocol_version(ProtocolVersion::V_2024_11_05)
         .with_instructions(
-            "APrint Studio agent. Read aprint://desk, then query, then command. Use view to show the person a window or a highlight. Tools: query, command, view."
+            "APrint Studio agent. Read aprint://desk, then query, then command. Use view to show the person a window or a highlight. Tools: query, command, view. query help with topic book.new, library, or instrument.select. If library.instruments is empty, query library opens data/repository relative to the current directory."
                 .to_string(),
         )
     }
@@ -219,6 +219,11 @@ impl ServerHandler for AprintMcp {
                     "Walk MIDI import, missing notes, and the new book",
                 ),
                 prompt("edit-selection", "Work on the current selection with undo"),
+                prompt("create-book", "Create a new book for a named instrument"),
+                prompt(
+                    "open-library",
+                    "Open the instrument repository and list instruments",
+                ),
             ],
             ..Default::default()
         })
@@ -241,6 +246,12 @@ impl ServerHandler for AprintMcp {
             }
             "edit-selection" => {
                 "Read the selection from the desk. Propose one edit, run it with command, and remind the person that undo restores the book."
+            }
+            "create-book" => {
+                "query library. If instruments is empty, the studio opens data/repository. command book.new with args.instrument set to the matching library name. Then query book and reply with the title and instrument."
+            }
+            "open-library" => {
+                "query library. If instruments is empty, command library.open with no path, or with data/repository relative to the current directory. Then list instruments[].name."
             }
             other => {
                 return Err(McpError::invalid_params(

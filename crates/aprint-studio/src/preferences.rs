@@ -41,6 +41,10 @@ const KEY_AI_MODEL: &str = "ai_model";
 const KEY_AI_BASE_URL: &str = "ai_base_url";
 const KEY_AI_SEND_BOOK: &str = "ai_send_book_summary";
 const KEY_AI_SEND_HOLES: &str = "ai_send_hole_list";
+const KEY_AI_MAX_STEPS: &str = "ai_max_steps";
+const AI_MAX_STEPS_DEFAULT: u64 = 24;
+const AI_MAX_STEPS_MIN: u64 = 4;
+const AI_MAX_STEPS_MAX: u64 = 64;
 #[cfg(not(target_arch = "wasm32"))]
 const KEY_RECENT_BOOKS: &str = "recent_books";
 #[cfg(not(target_arch = "wasm32"))]
@@ -173,6 +177,13 @@ impl Edit<'_> {
 
     pub fn set_ai_send_hole_list(&mut self, send: bool) {
         self.doc.insert(KEY_AI_SEND_HOLES.into(), Value::Bool(send));
+    }
+
+    pub fn set_ai_max_steps(&mut self, steps: u64) {
+        self.doc.insert(
+            KEY_AI_MAX_STEPS.into(),
+            Value::from(clamp_ai_max_steps(steps)),
+        );
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -336,6 +347,19 @@ pub fn ai_send_hole_list() -> bool {
     read_flag_or(&lock().doc, KEY_AI_SEND_HOLES, false)
 }
 
+/// Tool rounds the assistant may take before it must answer. Missing means 24.
+pub fn ai_max_steps() -> usize {
+    clamp_ai_max_steps(read_u64_or(
+        &lock().doc,
+        KEY_AI_MAX_STEPS,
+        AI_MAX_STEPS_DEFAULT,
+    )) as usize
+}
+
+fn clamp_ai_max_steps(steps: u64) -> u64 {
+    steps.clamp(AI_MAX_STEPS_MIN, AI_MAX_STEPS_MAX)
+}
+
 fn read_code(doc: &Map<String, Value>, key: &str, default: &str) -> String {
     match doc.get(key) {
         Some(Value::String(value)) => value.clone(),
@@ -442,6 +466,13 @@ fn read_flag(doc: &Map<String, Value>, key: &str) -> bool {
 fn read_flag_or(doc: &Map<String, Value>, key: &str, default: bool) -> bool {
     match doc.get(key) {
         Some(Value::Bool(value)) => *value,
+        _ => default,
+    }
+}
+
+fn read_u64_or(doc: &Map<String, Value>, key: &str, default: u64) -> u64 {
+    match doc.get(key) {
+        Some(Value::Number(value)) => value.as_u64().unwrap_or(default),
         _ => default,
     }
 }
@@ -870,25 +901,38 @@ mod tests {
         let absent = object(json!({"future": {"a": 1}}));
         assert!(!read_flag_or(&absent, KEY_AI_ENABLED, false));
         assert_eq!(read_code(&absent, KEY_AI_PROVIDER, "off"), "off");
+        assert_eq!(
+            clamp_ai_max_steps(read_u64_or(&absent, KEY_AI_MAX_STEPS, AI_MAX_STEPS_DEFAULT)),
+            AI_MAX_STEPS_DEFAULT
+        );
         assert!(!absent.contains_key(KEY_AI_ENABLED));
         assert!(!absent.contains_key(KEY_AI_PROVIDER));
+        assert!(!absent.contains_key(KEY_AI_MAX_STEPS));
 
         let mut wrong = object(json!({
             "ai_enabled": "yes",
             "ai_provider": 1,
             "ai_model": false,
+            "ai_max_steps": "many",
             "future": {"a": 1}
         }));
         assert!(!read_flag_or(&wrong, KEY_AI_ENABLED, false));
         assert_eq!(read_code(&wrong, KEY_AI_PROVIDER, "off"), "off");
         assert_eq!(read_code(&wrong, KEY_AI_MODEL, ""), "");
+        assert_eq!(
+            read_u64_or(&wrong, KEY_AI_MAX_STEPS, AI_MAX_STEPS_DEFAULT),
+            AI_MAX_STEPS_DEFAULT
+        );
+        assert_eq!(wrong.get(KEY_AI_MAX_STEPS), Some(&json!("many")));
         Edit { doc: &mut wrong }.set_ai_enabled(true);
         Edit { doc: &mut wrong }.set_ai_provider("ollama");
         Edit { doc: &mut wrong }.set_ai_model("llama3.2");
         Edit { doc: &mut wrong }.set_ai_base_url("http://127.0.0.1:11434/v1");
         Edit { doc: &mut wrong }.set_ai_send_book_summary(false);
         Edit { doc: &mut wrong }.set_ai_send_hole_list(true);
+        Edit { doc: &mut wrong }.set_ai_max_steps(32);
         assert_eq!(wrong.get(KEY_AI_ENABLED), Some(&json!(true)));
+        assert_eq!(wrong.get(KEY_AI_MAX_STEPS), Some(&json!(32)));
         assert_eq!(wrong.get(KEY_AI_PROVIDER), Some(&json!("ollama")));
         assert_eq!(wrong.get("future"), Some(&json!({"a": 1})));
         assert_eq!(wrong.get("ai_model"), Some(&json!("llama3.2")));
@@ -897,11 +941,13 @@ mod tests {
         assert!(!migrate(&mut newer));
         Edit { doc: &mut newer }.set_ai_enabled(true);
         Edit { doc: &mut newer }.set_ai_provider("openai");
+        Edit { doc: &mut newer }.set_ai_max_steps(100);
         let saved: Value = serde_json::from_str(&encode(&newer)).expect("json");
         assert_eq!(saved[KEY_SCHEMA], json!(4));
         assert_eq!(saved["future"], json!({"a": 1}));
         assert_eq!(saved[KEY_AI_ENABLED], json!(true));
         assert_eq!(saved[KEY_AI_PROVIDER], json!("openai"));
+        assert_eq!(saved[KEY_AI_MAX_STEPS], json!(64));
     }
 
     #[test]

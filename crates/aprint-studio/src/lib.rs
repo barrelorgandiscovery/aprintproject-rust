@@ -63,7 +63,8 @@ pub fn run(
 ) -> eframe::Result<()> {
     preferences::begin_session(language);
     let (client, inbox) = aprint_host::agent_channel();
-    studio::run(host, repository, book, Some(inbox), Some(client))
+    let local = aprint_app::start_local_mcp(client.clone()).ok();
+    studio::run(host, repository, book, Some(inbox), Some(client), local)
 }
 
 /// Same as [`run`], and drains `agent` on the UI thread when it is present.
@@ -75,9 +76,10 @@ pub fn run_with_agent(
     language: Option<Language>,
     agent: Option<aprint_host::AgentInbox>,
     client: Option<aprint_host::AgentClient>,
+    local_mcp: Option<aprint_app::LocalMcp>,
 ) -> eframe::Result<()> {
     preferences::begin_session(language);
-    studio::run(host, repository, book, agent, client)
+    studio::run(host, repository, book, agent, client, local_mcp)
 }
 
 /// Opens the recognition trainer in its own window.

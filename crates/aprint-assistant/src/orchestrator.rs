@@ -1,8 +1,8 @@
 //! One chat turn: RAG, studio reads, then the MCP tools until the model answers.
 
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use aprint_host::{AgentCall, AgentClient};
 use serde_json::{json, Value};
 
 use crate::client::{
@@ -10,8 +10,13 @@ use crate::client::{
 };
 use crate::rag;
 
-const MAX_STEPS: usize = 12;
-const CALL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(8);
+const DEFAULT_MAX_STEPS: usize = 24;
+
+/// Studio tools reached through the internal MCP channel.
+pub trait StudioTools: Send + Sync {
+    /// Calls one MCP tool: `query`, `command`, or `view`.
+    fn call_tool(&self, name: &str, arguments: &Value) -> String;
+}
 
 /// What the studio asked the orchestrator to do.
 #[derive(Clone, Debug)]
@@ -22,6 +27,7 @@ pub struct TurnRequest {
     pub user: String,
     pub send_book_summary: bool,
     pub send_hole_list: bool,
+    pub max_steps: usize,
 }
 
 /// Progress the chat window can show.
@@ -32,30 +38,35 @@ pub enum TurnEvent {
     Tool { name: String, detail: String },
 }
 
-/// Runs one user turn against the studio agent client.
+/// Runs one user turn against the studio MCP tools.
 pub fn run_turn(
-    client: &AgentClient,
+    tools_client: &dyn StudioTools,
     request: &TurnRequest,
     cancel: &AtomicBool,
     mut on_event: impl FnMut(TurnEvent),
 ) -> Result<String, ClientError> {
     on_event(TurnEvent::Status("reading".into()));
-    let desk = call_query(client, "desk", json!({}));
+    let desk = call_query(tools_client, "desk");
     let book = if request.send_book_summary {
-        call_query(client, "book", json!({}))
+        call_query(tools_client, "book")
     } else {
         json!({ "skipped": true })
     };
-    let checks = call_query(client, "checks", json!({}));
+    let scale = if request.send_book_summary {
+        call_query(tools_client, "scale")
+    } else {
+        json!({ "skipped": true })
+    };
+    let checks = call_query(tools_client, "checks");
     let holes = if request.send_hole_list {
-        call_query(client, "holes", json!({}))
+        call_query(tools_client, "holes")
     } else {
         json!({ "skipped": true })
     };
-    let catalog = call_query(client, "catalog", json!({}));
-    let library = call_query(client, "library", json!({}));
-    let instrument = call_query(client, "instrument", json!({}));
-    let capabilities = call_query(client, "capabilities", json!({}));
+    let catalog = call_query(tools_client, "catalog");
+    let library = call_query(tools_client, "library");
+    let instrument = call_query(tools_client, "instrument");
+    let capabilities = call_query(tools_client, "capabilities");
 
     let mut system = String::new();
     system.push_str(
@@ -63,15 +74,23 @@ pub fn run_turn(
          Use query, command, and view. Hole data comes from query, not from a picture.\n\
          An edit is one undo step. After an edit, say that Undo restores the book.\n\
          To build an instrument, read capabilities, then use instrument, scale, and sample commands.\n\
+         Follow the retrieved scenario. Creating a book is book.new. Opening a book is book.open.\n\
+         After the requested action succeeds, or a command error cannot be fixed in one named step, stop calling tools and reply.\n\
          Do not invent hole counts or uncovered notes. Reply in the person's language: ",
     );
     system.push_str(&request.language);
-    system.push_str(".\n\n");
+    system.push_str(".\n");
+    system.push_str(&instrument_folder_hint(
+        &std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
+    ));
+    system.push('\n');
     system.push_str(&rag::context_block(&request.user));
     system.push_str("\nCurrent desk:\n");
     system.push_str(&desk.to_string());
     system.push_str("\nCurrent book:\n");
     system.push_str(&book.to_string());
+    system.push_str("\nCurrent scale:\n");
+    system.push_str(&scale.to_string());
     system.push_str("\nChecks:\n");
     system.push_str(&checks.to_string());
     if request.send_hole_list {
@@ -101,7 +120,12 @@ pub fn run_turn(
     messages.push(ChatMessage::User(request.user.clone()));
 
     let tools = mcp_tools();
-    for _ in 0..MAX_STEPS {
+    let max_steps = if request.max_steps == 0 {
+        DEFAULT_MAX_STEPS
+    } else {
+        request.max_steps
+    };
+    for _ in 0..max_steps {
         if cancel.load(Ordering::Relaxed) {
             return Err(ClientError::Message("stopped".into()));
         }
@@ -135,7 +159,7 @@ pub fn run_turn(
                 name: call.name.clone(),
                 detail: tool_progress(&call.name, &call.arguments),
             });
-            let result = run_tool(client, &call.name, &call.arguments);
+            let result = run_tool(tools_client, &call.name, &call.arguments);
             messages.push(ChatMessage::Tool {
                 id: call.id,
                 name: call.name,
@@ -143,7 +167,37 @@ pub fn run_turn(
             });
         }
     }
-    Err(ClientError::Message("too many tool steps".into()))
+    on_event(TurnEvent::Status("thinking".into()));
+    messages.push(ChatMessage::User(
+        "Stop calling tools. Answer the person now, in their language, using the tool results already returned.".into(),
+    ));
+    let turn = complete_progress(
+        &request.config,
+        &messages,
+        &[],
+        Some(cancel),
+        &mut |progress| match progress {
+            ClientProgress::Status(status) => on_event(TurnEvent::Status(status)),
+            ClientProgress::Partial(text) => on_event(TurnEvent::Partial(text)),
+        },
+    )?;
+    let text = turn.text.trim().to_string();
+    if text.is_empty() {
+        Err(ClientError::Message("too many tool steps".into()))
+    } else {
+        Ok(text)
+    }
+}
+
+fn instrument_folder_hint(cwd: &Path) -> String {
+    let default = cwd.join("data/repository");
+    format!(
+        "If library.instruments is empty, the instrument folder is not open. \
+         Open the default repository with library.open and args.path set to {}, \
+         which is data/repository relative to the current directory {}.\n",
+        default.display(),
+        cwd.display()
+    )
 }
 
 fn tool_progress(name: &str, arguments: &Value) -> String {
@@ -190,53 +244,44 @@ fn command_args(arguments: &Value) -> Value {
     args
 }
 
-fn call_query(client: &AgentClient, target: &str, args: Value) -> Value {
-    let reply = client.call(
-        AgentCall::Query {
-            target: target.into(),
-            args,
-        },
-        CALL_TIMEOUT,
-    );
-    if reply.ok {
-        reply.body
-    } else {
-        json!({ "error": reply.error.unwrap_or_else(|| "query failed".into()) })
-    }
+fn call_query(tools: &dyn StudioTools, target: &str) -> Value {
+    let text = tools.call_tool("query", &json!({ "target": target }));
+    serde_json::from_str(&text).unwrap_or_else(|_| json!({ "text": text }))
 }
 
-fn run_tool(client: &AgentClient, name: &str, arguments: &Value) -> String {
-    let call = match name {
-        "query" => AgentCall::Query {
-            target: arguments
-                .get("target")
-                .and_then(Value::as_str)
-                .unwrap_or("desk")
-                .to_string(),
-            args: arguments.clone(),
-        },
-        "command" => AgentCall::Command {
-            id: arguments
+fn run_tool(tools: &dyn StudioTools, name: &str, arguments: &Value) -> String {
+    tools.call_tool(name, &mcp_arguments(name, arguments))
+}
+
+fn mcp_arguments(name: &str, arguments: &Value) -> Value {
+    match name {
+        "query" => {
+            let mut args = json!({
+                "target": arguments
+                    .get("target")
+                    .and_then(Value::as_str)
+                    .unwrap_or("desk"),
+            });
+            if let Some(object) = args.as_object_mut() {
+                for key in ["book", "start_us", "end_us", "name", "topic"] {
+                    if let Some(value) = arguments.get(key) {
+                        object.insert(key.to_string(), value.clone());
+                    }
+                }
+            }
+            args
+        }
+        "command" => json!({
+            "id": arguments
                 .get("id")
                 .or_else(|| arguments.get("name"))
                 .or_else(|| arguments.get("command"))
                 .and_then(Value::as_str)
-                .unwrap_or("")
-                .to_string(),
-            args: command_args(arguments),
-        },
-        "view" => AgentCall::View {
-            args: arguments.clone(),
-        },
-        other => {
-            return json!({ "error": format!("unknown tool {other}") }).to_string();
-        }
-    };
-    let reply = client.call(call, CALL_TIMEOUT);
-    if reply.ok {
-        reply.body.to_string()
-    } else {
-        json!({ "error": reply.error.unwrap_or_else(|| "tool failed".into()) }).to_string()
+                .unwrap_or(""),
+            "args": command_args(arguments),
+        }),
+        "view" => arguments.clone(),
+        _ => arguments.clone(),
     }
 }
 
@@ -273,5 +318,32 @@ mod tests {
             super::tool_progress("command", &json!({ "id": "edit.merge" })),
             "edit.merge"
         );
+    }
+
+    #[test]
+    fn missing_instrument_folder_uses_the_default_repository() {
+        let hint =
+            super::instrument_folder_hint(std::path::Path::new("/home/use/aprintproject-rust"));
+        assert!(
+            hint.contains("/home/use/aprintproject-rust/data/repository"),
+            "{hint}"
+        );
+        assert!(
+            hint.contains("current directory /home/use/aprintproject-rust"),
+            "{hint}"
+        );
+    }
+
+    #[test]
+    fn command_arguments_go_through_mcp_shape() {
+        let args = super::mcp_arguments(
+            "command",
+            &json!({
+                "id": "book.open",
+                "path": "tune.book"
+            }),
+        );
+        assert_eq!(args["id"], "book.open");
+        assert_eq!(args["args"]["path"], "tune.book");
     }
 }

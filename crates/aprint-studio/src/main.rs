@@ -80,6 +80,13 @@ fn main() -> ExitCode {
         let mut host = aprint_host::Host::new();
         aprint_app::load_extensions(&mut host);
         let (client, inbox) = aprint_host::agent_channel();
+        let local = match aprint_app::start_local_mcp(client.clone()) {
+            Ok(local) => local,
+            Err(err) => {
+                eprintln!("Could not start internal MCP: {err}");
+                return ExitCode::from(1);
+            }
+        };
         let started = if args.mcp {
             match aprint_app::start_mcp(client.clone(), args.mcp_port) {
                 Ok(server) => {
@@ -96,6 +103,7 @@ fn main() -> ExitCode {
                         language,
                         Some(inbox),
                         Some(client),
+                        Some(local),
                     )
                 }
                 Err(err) => {
@@ -111,6 +119,7 @@ fn main() -> ExitCode {
                 language,
                 Some(inbox),
                 Some(client),
+                Some(local),
             )
         };
         if let Err(err) = started {

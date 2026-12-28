@@ -3,9 +3,11 @@
 //! Three tools: `query`, `command`, and `view`. The studio owns the session
 //! and the desk. This crate only speaks JSON-RPC.
 
+mod local;
 mod memory;
 mod server;
 
+pub use local::LocalMcp;
 pub use memory::MemoryAgent;
 
 use std::net::SocketAddr;

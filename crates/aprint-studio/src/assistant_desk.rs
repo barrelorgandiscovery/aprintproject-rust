@@ -6,9 +6,12 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use aprint_assistant::{run_turn, transcribe, ClientConfig, Provider, TurnEvent, TurnRequest};
-use aprint_host::AgentClient;
+use aprint_app::LocalMcp;
+use aprint_assistant::{
+    run_turn, transcribe, ClientConfig, Provider, StudioTools, TurnEvent, TurnRequest,
+};
 use eframe::egui;
+use serde_json::Value;
 
 use crate::editor_ui;
 use crate::theme;
@@ -16,6 +19,17 @@ use crate::theme;
 enum WorkerMsg {
     Event(TurnEvent),
     Done(Result<String, String>),
+}
+
+struct McpTools(LocalMcp);
+
+impl StudioTools for McpTools {
+    fn call_tool(&self, name: &str, arguments: &Value) -> String {
+        match self.0.call_tool(name, arguments) {
+            Ok(text) => text,
+            Err(err) => serde_json::json!({ "error": err }).to_string(),
+        }
+    }
 }
 
 /// Chat state for the optional assistant.
@@ -176,7 +190,7 @@ impl AssistantDesk {
         }
     }
 
-    pub fn show_docked(&mut self, ui: &mut egui::Ui, client: Option<AgentClient>) {
+    pub fn show_docked(&mut self, ui: &mut egui::Ui, client: Option<LocalMcp>) {
         self.poll();
         if !self.docked_visible() {
             return;
@@ -188,7 +202,7 @@ impl AssistantDesk {
         }
     }
 
-    pub fn show_window(&mut self, ctx: &egui::Context, client: Option<AgentClient>) {
+    pub fn show_window(&mut self, ctx: &egui::Context, client: Option<LocalMcp>) {
         self.poll();
         if !self.open || !self.floating {
             return;
@@ -240,7 +254,7 @@ impl AssistantDesk {
         ui.add_space(f32::from(theme::SPACE_SM));
     }
 
-    fn body(&mut self, ui: &mut egui::Ui, client: Option<AgentClient>, docked: bool) {
+    fn body(&mut self, ui: &mut egui::Ui, client: Option<LocalMcp>, docked: bool) {
         let text = crate::i18n::t();
         let provider = crate::preferences::ai_provider();
         let enabled = crate::preferences::ai_enabled() && provider != "off";
@@ -421,7 +435,7 @@ impl AssistantDesk {
         });
     }
 
-    fn send(&mut self, client: AgentClient) {
+    fn send(&mut self, client: LocalMcp) {
         let user = self.draft.trim().to_string();
         if user.is_empty() || self.busy {
             return;
@@ -468,10 +482,12 @@ impl AssistantDesk {
             user,
             send_book_summary: crate::preferences::ai_send_book_summary(),
             send_hole_list: crate::preferences::ai_send_hole_list(),
+            max_steps: crate::preferences::ai_max_steps(),
         };
         thread::spawn(move || {
             let tx_event = tx.clone();
-            let result = run_turn(&client, &request, &cancel, |event| {
+            let tools = McpTools(client);
+            let result = run_turn(&tools, &request, &cancel, |event| {
                 let _ = tx_event.send(WorkerMsg::Event(event));
             })
             .map_err(|err| err.to_string());
@@ -687,10 +703,7 @@ fn assistant_config() -> Result<ClientConfig, String> {
     if model.is_empty() {
         model = provider.default_model().to_string();
     }
-    let mut base_url = crate::preferences::ai_base_url();
-    if base_url.is_empty() {
-        base_url = provider.default_base_url().to_string();
-    }
+    let base_url = provider.resolved_base_url(&crate::preferences::ai_base_url());
     Ok(ClientConfig {
         provider,
         model,
@@ -708,21 +721,20 @@ fn speech_ready() -> bool {
         return false;
     }
     let provider = Provider::from_code(&crate::preferences::ai_provider()).unwrap_or(Provider::Off);
-    let mut base_url = crate::preferences::ai_base_url();
-    if base_url.is_empty() {
-        base_url = provider.default_base_url().to_string();
-    }
-    speech_ready_for(provider, &base_url)
+    speech_ready_for(
+        provider,
+        &provider.resolved_base_url(&crate::preferences::ai_base_url()),
+    )
 }
 
 fn speech_ready_for(provider: Provider, base_url: &str) -> bool {
     match provider {
         Provider::Off | Provider::Anthropic => false,
         Provider::Cursor => {
-            let url = base_url.trim().trim_end_matches('/');
-            !(url.is_empty()
-                || url.eq_ignore_ascii_case("https://api.cursor.com")
-                || url.eq_ignore_ascii_case("https://api.cursor.com/v1"))
+            let url = Provider::Cursor.resolved_base_url(base_url);
+            url != Provider::Cursor.default_base_url()
+                && !url.eq_ignore_ascii_case("https://api.cursor.com")
+                && !url.eq_ignore_ascii_case("https://api.cursor.com/v1")
         }
         _ => true,
     }
