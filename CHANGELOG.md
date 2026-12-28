@@ -36,7 +36,7 @@ The book stays the main surface. The menus and the two toolbars are the controls
 
 | Menu | What it holds |
 |---|---|
-| **File** | **New book…**, **Open book…**, **Open recent book…**, **Save**, **Save as 2010…**, **Import MIDI…**, **Export WAV…**, **Export Ogg…**, **Export movie…**, **Export PDF…**, **Open instrument folder…**, **Open recent instrument folder…**, **Preferences…** |
+| **File** | **New book…**, **Open book…**, **Open recent book…**, **Save**, **Save as…**, **Save as 2010…**, **Import MIDI…**, **Export WAV…**, **Export Ogg…**, **Export movie…**, **Export PDF…**, **Open instrument folder…**, **Open recent instrument folder…**, **Preferences…** |
 | **Edit** | Undo, redo, select all, delete, copy, paste, **Merge overlaps**, **Transpose…** |
 | **View** | **Fit**, **Reference edge**, **Color by pipe stop**, **Color by pitch** |
 | **Tools** | **Instrument editor…**, **Model Editor**, **Recognition** |

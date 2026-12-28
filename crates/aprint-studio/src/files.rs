@@ -122,6 +122,32 @@ impl Port {
     }
 }
 
+/// How a book is written, and which title the chooser shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BookSaveKind {
+    /// Current format. The chooser title is "Save book".
+    Current,
+    /// Current format, under a name the person picks.
+    As,
+    /// The 2010 namespace.
+    As2010,
+}
+
+impl BookSaveKind {
+    pub fn as_2010(self) -> bool {
+        matches!(self, Self::As2010)
+    }
+
+    fn dialog_title(self) -> &'static str {
+        let text = crate::i18n::t();
+        match self {
+            Self::Current => text.dialog_save_book,
+            Self::As => text.dialog_save_as,
+            Self::As2010 => text.dialog_save_2010,
+        }
+    }
+}
+
 /// Books are XML on disk, with the `.book` extension used by APrint Studio.
 pub(crate) fn ensure_book_extension(path: PathBuf) -> PathBuf {
     match path.extension().and_then(|ext| ext.to_str()) {
@@ -233,17 +259,13 @@ pub fn begin_save(
     tx: Sender<Msg>,
     xml: String,
     suggested: String,
-    as_2010: bool,
+    kind: BookSaveKind,
 ) {
     let ctx = ctx.clone();
     wasm_bindgen_futures::spawn_local(async move {
-        let title = if as_2010 {
-            crate::i18n::t().dialog_save_2010
-        } else {
-            crate::i18n::t().dialog_save_book
-        };
+        let as_2010 = kind.as_2010();
         let Some(handle) = rfd::AsyncFileDialog::new()
-            .set_title(title)
+            .set_title(kind.dialog_title())
             .add_filter(crate::i18n::t().filter_book, &["book"])
             .set_file_name(&suggested)
             .save_file()
@@ -340,16 +362,11 @@ pub fn begin_save_dialog(
     parent: &eframe::Frame,
     tx: Sender<Msg>,
     suggested: String,
-    as_2010: bool,
+    kind: BookSaveKind,
 ) {
     let text = crate::i18n::t();
-    let title = if as_2010 {
-        text.dialog_save_2010
-    } else {
-        text.dialog_save_book
-    };
     let dialog = rfd::FileDialog::new()
-        .set_title(title)
+        .set_title(kind.dialog_title())
         .add_filter(text.filter_book, &["book"])
         .set_file_name(suggested)
         .set_parent(parent);
@@ -360,7 +377,7 @@ pub fn begin_save_dialog(
                 crate::preferences::update(|edit| edit.set_last_book_folder_of(&path));
                 Msg::SaveTo {
                     path: ensure_book_extension(path),
-                    as_2010,
+                    as_2010: kind.as_2010(),
                 }
             }
             None => Msg::Dismissed,

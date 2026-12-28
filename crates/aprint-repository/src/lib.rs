@@ -267,6 +267,48 @@ impl Library {
             .map_err(|err| RepoError::Message(format!("removing {}: {err}", path.display())))
     }
 
+    /// Moves `scripts/<from>.lua` to `scripts/<to>.lua`.
+    ///
+    /// When `overwrite` is false and the new name is already a script, the
+    /// file stays where it is.
+    pub fn rename_book_script(
+        &self,
+        from: &str,
+        to: &str,
+        overwrite: bool,
+    ) -> Result<PathBuf, RepoError> {
+        let from_path = self.script_path(from)?;
+        let to_path = self.script_path(to)?;
+        if from_path == to_path {
+            return Ok(to_path);
+        }
+        if !from_path.is_file() {
+            return Err(RepoError::Message(format!(
+                "reading {}: no such script",
+                from_path.display()
+            )));
+        }
+        if to_path.exists() {
+            if !overwrite {
+                return Err(RepoError::Message(format!(
+                    "{} already exists",
+                    to_path.display()
+                )));
+            }
+            fs::remove_file(&to_path).map_err(|err| {
+                RepoError::Message(format!("removing {}: {err}", to_path.display()))
+            })?;
+        }
+        fs::rename(&from_path, &to_path).map_err(|err| {
+            RepoError::Message(format!(
+                "renaming {} to {}: {err}",
+                from_path.display(),
+                to_path.display()
+            ))
+        })?;
+        Ok(to_path)
+    }
+
     fn script_path(&self, stem: &str) -> Result<PathBuf, RepoError> {
         let stem = script_stem(stem)?;
         Ok(self.root.join("scripts").join(format!("{stem}.lua")))
@@ -691,7 +733,33 @@ mod tests {
             "function run() end\n"
         );
         assert!(library.write_book_script("../escape", "x").is_err());
-        library.delete_book_script("Shift holes").expect("delete");
+        library
+            .rename_book_script("Shift holes", "Shift later", false)
+            .expect("rename");
+        assert_eq!(
+            library.book_scripts().expect("renamed"),
+            vec!["Shift later".to_string()]
+        );
+        assert_eq!(
+            library
+                .read_book_script("Shift later")
+                .expect("read renamed"),
+            "function run() end\n"
+        );
+        library
+            .write_book_script("Keep", "function run() end\n")
+            .expect("second");
+        assert!(library
+            .rename_book_script("Shift later", "Keep", false)
+            .is_err());
+        library
+            .rename_book_script("Shift later", "Keep", true)
+            .expect("overwrite");
+        assert_eq!(
+            library.book_scripts().expect("overwritten"),
+            vec!["Keep".to_string()]
+        );
+        library.delete_book_script("Keep").expect("delete");
         assert!(library.book_scripts().expect("gone").is_empty());
         let _ = fs::remove_dir_all(&root);
     }

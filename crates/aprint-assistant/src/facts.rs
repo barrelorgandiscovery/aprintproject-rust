@@ -59,7 +59,7 @@ pub fn read(id: &str, result: &Value) -> Vec<Fact> {
             })
             .into_iter()
             .collect(),
-        "book.save" | "book.save_2010" => active_book(result)
+        "book.save" | "book.save_as" | "book.save_2010" => active_book(result)
             .and_then(|book| text(book, "path"))
             .map(|path| written(id, path))
             .into_iter()

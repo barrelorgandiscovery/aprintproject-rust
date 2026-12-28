@@ -42,7 +42,7 @@ Each user-facing operation has one id. The studio menu calls that id. MCP `comma
 
 | Group | Examples |
 |---|---|
-| Books | `book.new`, `book.open`, `book.save`, `book.save_2010`, `book.close`, `book.activate` |
+| Books | `book.new`, `book.open`, `book.save`, `book.save_as`, `book.save_2010`, `book.close`, `book.activate` |
 | Edit | `edit.undo`, `edit.redo`, `edit.select`, `edit.copy`, `edit.paste`, `edit.delete`, `hole.add`, `hole.move`, `chord.voice`, `edit.merge`, `edit.transpose`, `edit.octave_up`, `edit.octave_down`, `edit.pick`, `edit.ligature` |
 | View | `view.fit`, `view.zoom`, `view.scroll`, `view.tool`, `view.layer`, `view.playhead`, `view.score` |
 | Hear and export | `play.start`, `play.stop`, `play.rewind`, `play.preview`, `export.wav`, `export.ogg`, `export.midi`, `export.pdf`, `export.movie` |
