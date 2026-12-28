@@ -6,6 +6,17 @@
 #[cfg(not(target_arch = "wasm32"))]
 #[path = "agent_desk.rs"]
 mod agent_desk;
+#[cfg(not(target_arch = "wasm32"))]
+#[path = "agent_facts.rs"]
+mod agent_facts;
+#[cfg(not(target_arch = "wasm32"))]
+#[path = "agent_music.rs"]
+mod agent_music;
+#[path = "agent_selection.rs"]
+mod agent_selection;
+#[cfg(not(target_arch = "wasm32"))]
+#[path = "agent_script.rs"]
+mod agent_script;
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -374,6 +385,8 @@ struct StudioApp {
     /// One entry per open book, in the same order as the host documents.
     document_views: Vec<DocumentView>,
     selection: HashSet<HoleId>,
+    /// Where the selection was dragged.
+    drags: agent_selection::Drags,
     clipboard: Vec<Hole>,
     tool: Tool,
     /// Width of the punch die, in millimetres.
@@ -443,6 +456,8 @@ struct StudioApp {
     playing: bool,
     /// Open book whose rendered audio is running. Tab switches leave this unchanged.
     playing_index: Option<usize>,
+    /// End of the preview an agent started. The open book is not playing then.
+    preview_end_us: Option<i64>,
     scroll_to: Option<HoleId>,
     /// Time to bring into view when a leftover MIDI note has no hole yet.
     scroll_us: Option<i64>,
@@ -569,6 +584,7 @@ impl StudioApp {
             },
             document_views,
             selection: HashSet::new(),
+            drags: agent_selection::Drags::default(),
             clipboard: Vec::new(),
             tool: Tool::Create,
             punch_mm: 5.0,
@@ -625,6 +641,7 @@ impl StudioApp {
             pending_view,
             playing: false,
             playing_index: None,
+            preview_end_us: None,
             scroll_to: None,
             scroll_us: None,
             semitones: 0,
@@ -771,7 +788,7 @@ impl StudioApp {
             Press::Book(BookCommand::Undo) => self.undo(),
             Press::Book(BookCommand::Redo) => self.redo(),
             Press::Book(BookCommand::SelectAll) => self.select_all(),
-            Press::Book(BookCommand::ClearSelection) => self.selection.clear(),
+            Press::Book(BookCommand::ClearSelection) => self.clear_selection(),
             Press::Book(BookCommand::Copy) => self.copy_selection(),
             Press::Book(BookCommand::Paste) => self.paste(),
             Press::Book(BookCommand::Delete) => self.delete_selection(),
@@ -1001,7 +1018,7 @@ impl StudioApp {
                         )
                         .clicked()
                         {
-                            self.selection.clear();
+                            self.clear_selection();
                         }
                         if editor_ui::menu_command(
                             ui,
@@ -1511,7 +1528,7 @@ impl StudioApp {
                 )
                 .clicked()
                 {
-                    self.selection.clear();
+                    self.clear_selection();
                 }
             });
             #[cfg(not(target_arch = "wasm32"))]
@@ -1990,7 +2007,7 @@ impl StudioApp {
         self.capture_playhead();
         self.remember_active_view();
         self.host.set_active(index);
-        self.selection.clear();
+        self.clear_selection();
         self.gesture = Gesture::None;
         self.restore_active_view();
         self.announce_book_instrument(String::new());
@@ -2032,7 +2049,7 @@ impl StudioApp {
                 self.playing_index = Some(playing - 1);
             }
         }
-        self.selection.clear();
+        self.clear_selection();
         self.gesture = Gesture::None;
         self.close_confirm = None;
         self.close_after_save = None;
@@ -2256,7 +2273,7 @@ impl StudioApp {
         self.adopt_book_scale(&book);
         self.open_document(book, path);
         self.host.mark_saved();
-        self.selection.clear();
+        self.clear_selection();
         self.gesture = Gesture::None;
         self.playhead_us = 0;
         self.audition_holes.clear();
@@ -2474,6 +2491,7 @@ impl StudioApp {
         if self.playing {
             self.halt_audio();
         }
+        self.preview_end_us = None;
         let note = self.ensure_book_instrument();
         let from = TimeUs(playback_start_us(
             self.shown_us(),
@@ -2524,6 +2542,7 @@ impl StudioApp {
             self.audition_holes.clear();
         }
         self.player.stop();
+        self.preview_end_us = None;
         self.playing = false;
         self.playing_index = None;
     }
@@ -2565,6 +2584,13 @@ impl StudioApp {
     }
 
     fn sync_playback(&mut self, ctx: &egui::Context) {
+        if let Some(end) = self.preview_end_us {
+            if self.player.position().0 >= end {
+                self.halt_audio();
+            } else {
+                ctx.request_repaint_after(std::time::Duration::from_millis(50));
+            }
+        }
         if !self.playing {
             return;
         }
@@ -2624,7 +2650,7 @@ impl StudioApp {
             return;
         }
         if self.apply_edit(Edit::RemoveHoles { holes }, "Deleted the selection.") {
-            self.selection.clear();
+            self.clear_selection();
         }
     }
 
@@ -3169,7 +3195,7 @@ impl StudioApp {
                             self.selection.remove(&id);
                         }
                     } else {
-                        self.selection.clear();
+                        self.clear_selection();
                         self.selection.insert(id);
                     }
                     if let Some(start) = self
@@ -3186,7 +3212,7 @@ impl StudioApp {
                         self.playhead_us = time.0.max(0);
                     }
                     if !ui.input(|input| input.modifiers.shift) {
-                        self.selection.clear();
+                        self.clear_selection();
                     }
                 }
             }
@@ -3681,7 +3707,7 @@ impl StudioApp {
         let count = holes.len().to_string();
         let message = crate::i18n::fill(crate::i18n::t().script_replaced, &[("count", &count)]);
         if self.apply_edit(edit, &message) {
-            self.selection.clear();
+            self.clear_selection();
             self.audition_holes.clear();
             true
         } else {
@@ -3732,10 +3758,7 @@ impl StudioApp {
         self.model_tools.show(ctx, crate::i18n::language().code());
 
         let opened = self.model_tools.take_opened();
-        for (book, instrument) in opened {
-            let prefix = crate::i18n::fill(crate::i18n::t().opened_book, &[("name", &instrument)]);
-            self.open_generated_book(book, instrument, prefix);
-        }
+        self.open_script_books(opened);
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -3936,7 +3959,7 @@ impl StudioApp {
         self.halt_audio();
         self.adopt_book_scale(&book);
         self.open_document(book, None);
-        self.selection.clear();
+        self.clear_selection();
         self.gesture = Gesture::None;
         self.playhead_us = 0;
         self.audition_holes.clear();
@@ -4200,7 +4223,7 @@ impl StudioApp {
         let Some(note) = self.active_unmatched().get(index).cloned() else {
             return;
         };
-        self.selection.clear();
+        self.clear_selection();
         self.playhead_us = note.start.0.max(0);
         self.scroll_us = Some(note.start.0);
         self.status = leftover_line(&note);
@@ -4939,7 +4962,7 @@ impl StudioApp {
                     self.halt_audio();
                     self.adopt_book_scale(&book);
                     self.open_document(book, None);
-                    self.selection.clear();
+                    self.clear_selection();
                     self.playhead_us = 0;
                     self.audition_holes.clear();
                     self.announce_book_instrument(prefix);
@@ -5357,10 +5380,10 @@ impl StudioApp {
                 }
             }
             Some(id) => {
-                self.selection.clear();
+                self.clear_selection();
                 self.selection.insert(id);
             }
-            None if !shift && !ctrl => self.selection.clear(),
+            None if !shift && !ctrl => self.clear_selection(),
             None => {}
         }
     }
@@ -5478,6 +5501,7 @@ impl StudioApp {
         if let InstrumentNote::Problem(msg) = self.ensure_book_instrument() {
             self.status = msg;
         }
+        self.preview_end_us = None;
         self.gesture = Gesture::Audition;
         self.update_audition(x_mm);
     }
@@ -5694,8 +5718,8 @@ impl StudioApp {
                 picked.push(id);
             }
         }
-        let _ = book;
-        self.apply_picked(picked, shift, ctrl);
+        let drag = agent_selection::Drag::new(scale, Some((x0, x1)), Some((y0, y1)));
+        self.apply_drag(drag, picked, shift, ctrl);
     }
 
     fn commit_select_time(&mut self, x0: f64, x1: f64, shift: bool, ctrl: bool) {
@@ -5703,7 +5727,8 @@ impl StudioApp {
             return;
         };
         let picked = holes_in_time_span(book, x0, x1);
-        self.apply_picked(picked, shift, ctrl);
+        let drag = agent_selection::Drag::new(book.scale(), Some((x0, x1)), None);
+        self.apply_drag(drag, picked, shift, ctrl);
     }
 
     fn commit_select_tracks(&mut self, y0: f64, y1: f64, shift: bool, ctrl: bool) {
@@ -5711,7 +5736,8 @@ impl StudioApp {
             return;
         };
         let picked = holes_on_track_span(book, y0, y1);
-        self.apply_picked(picked, shift, ctrl);
+        let drag = agent_selection::Drag::new(book.scale(), None, Some((y0, y1)));
+        self.apply_drag(drag, picked, shift, ctrl);
     }
 
     fn apply_picked(&mut self, picked: Vec<HoleId>, shift: bool, ctrl: bool) {
@@ -5721,7 +5747,7 @@ impl StudioApp {
             }
         } else {
             if !shift {
-                self.selection.clear();
+                self.clear_selection();
             }
             self.selection.extend(picked);
         }
@@ -6272,6 +6298,12 @@ impl eframe::App for StudioApp {
         #[cfg(not(target_arch = "wasm32"))]
         {
             self.assistant_desk.poll();
+            let selection = if self.assistant_desk.is_open() {
+                self.selection_line()
+            } else {
+                None
+            };
+            self.assistant_desk.set_selection(selection);
             if self.assistant_desk.docked_visible() {
                 egui::Panel::bottom("assistant")
                     .resizable(true)

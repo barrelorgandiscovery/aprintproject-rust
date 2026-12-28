@@ -7,6 +7,7 @@
 //! reverting the edit. Redo applies it again. A new apply clears the redo stack.
 
 mod agent;
+mod music;
 
 use std::path::{Path, PathBuf};
 
@@ -16,6 +17,7 @@ pub use agent::{
     agent_channel, catalog, catalog_json, command_known, AgentCall, AgentClient, AgentInbox,
     AgentReply, CommandDesc, AGENT_PORT,
 };
+pub use music::{chord_voicing, music_json, VoicedChords};
 
 /// Failure reported by a [`Player`] backend.
 #[derive(Debug, thiserror::Error)]

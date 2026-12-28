@@ -8,6 +8,7 @@
 #![forbid(unsafe_code)]
 
 mod book_run;
+mod describe;
 mod document;
 mod host;
 mod midi_events;
@@ -21,6 +22,7 @@ pub use book_run::{
     check_book_script, run_book_script, run_book_script_limited, BookEffect, BookRun,
     BookScriptLimit, ParamKind, ParamValue, ScriptParam, ScriptReport,
 };
+pub use describe::{graph_from_json, graph_json};
 pub use document::{read_graph, write_graph};
 pub use host::{
     share, FolderHost, HostHandle, InMemoryModel, OpenOutcome, PipelineHost, SessionBinding,

@@ -1,0 +1,704 @@
+[
+ {
+  "id": "greensleeves-1",
+  "midi": "evaluation_import_strategies/midi/traditional-greensleeves.mid",
+  "turns": [
+   {
+    "user": "Je voudrais mettre evaluation_import_strategies/midi/traditional-greensleeves.mid sur mon 42 Type Odin. Analyse le fichier et propose-moi une transposition.",
+    "reply": "**Greensleeves** — `evaluation_import_strategies/midi/traditional-greensleeves.mid`, pour le **42 Type Odin**.\n\n- **235** notes, canaux 0 et 1, durée 48 s, pas de percussion.\n- Étendue : **45–74** (la3–ré6).\n- Armure : **1 dièse, majeur** — lecture **Sol majeur**.\n- Gamme **42 Odin** : chromatique, basse 12 + chant 30. Aucune classe absente.\n\n**Proposition : +3 demi-tons** (Sol majeur → Si♭ majeur).\n\n| | |\n|---|---|\n| Notes placées | 235 / 235 |\n| Hors gamme | 0 |\n| Basse sur piste de basse | 57 / 74 |\n| Pliage d’octave | inutile (235/235 déjà) |\n\nLes +4 à +10 placent aussi tout, mais moins de fondamentales tombent sur la basse (57, 49, 46…). +3 est le plus petit décalage qui couvre tout et met le plus de basse sur la basse.\n\nJe n’importe pas tant que vous n’avez pas dit oui. Si vous acceptez **+3**, j’importe le carton ; dites-moi si vous préférez un autre décalage.",
+    "asked": [
+     "command midi.scan",
+     "command midi.fit"
+    ],
+    "done": [],
+    "seconds": 11.2,
+    "holes": 0
+   },
+   {
+    "user": "Oui, importe avec la transposition que tu proposes.",
+    "reply": "Le carton **traditional-greensleeves** est importé sur le **42 Type Odin**, à **+3 demi-tons**.\n\n- **235** trous, **0** note hors gamme.\n- Pas de pliage d’octave.\n- Le carton n’est pas encore enregistré (pas de chemin).",
+    "asked": [
+     "command midi.import"
+    ],
+    "done": [
+     "midi.import: made and opened \"traditional-greensleeves\", {\"holes\":235,\"unmatched\":0}"
+    ],
+    "seconds": 4.7,
+    "holes": 235
+   }
+  ]
+ },
+ {
+  "id": "greensleeves-2",
+  "midi": "evaluation_import_strategies/midi/traditional-greensleeves.mid",
+  "turns": [
+   {
+    "user": "Je voudrais mettre evaluation_import_strategies/midi/traditional-greensleeves.mid sur mon 42 Type Odin. Analyse le fichier et propose-moi une transposition.",
+    "reply": "Le fichier `traditional-greensleeves.mid` tient entièrement sur le 42 Type Odin après transposition.\n\n- 235 notes, canaux 0 et 1, durée 48 s, aucune percussion.\n- Étendue MIDI 45 (La3) à 74 (Ré6). Armure : 1 dièse, lecture majeure (sol majeur estimé).\n- Gamme : 42 Odin, basse 48–59 (12 notes), chant 60–89 (30 notes), chromatique.\n\nTranspositions classées (toutes à 235 notes placées, 0 hors gamme ; le repli d’octave n’ajoute rien) :\n\n| Demi-tons | Basse sur piste basse |\n|---|---|\n| **+3** | **57 / 74** |\n| +4 | 57 / 74 |\n| +5 | 49 / 74 |\n| +6 | 46 / 74 |\n| +7 | 46 / 74 |\n| +8 | 32 / 74 |\n| +9 | 29 / 74 |\n| +10 | 15 / 74 |\n\nJe propose **+3 demi-tons** : autant de notes que les autres, le plus petit décalage, et le plus de notes de basse réellement sur la basse (57 sur 74). Les 17 restantes iront au chant. Tonalité d’arrivée estimée : si bémol majeur.\n\nDites oui pour importer à +3, ou indiquez un autre décalage.",
+    "asked": [
+     "command midi.scan",
+     "command midi.fit"
+    ],
+    "done": [],
+    "seconds": 11.9,
+    "holes": 0
+   },
+   {
+    "user": "Oui, importe avec la transposition que tu proposes.",
+    "reply": "Le MIDI est importé à **+3 demi-tons** sur le **42 Type Odin**.\n\n- Livre : traditional-greensleeves\n- 235 trous, 0 note hors gamme\n- Pas de repli d’octave\n\nLe carton n’est pas encore enregistré.",
+    "asked": [
+     "command midi.import"
+    ],
+    "done": [
+     "midi.import: made and opened \"traditional-greensleeves\", {\"holes\":235,\"unmatched\":0}"
+    ],
+    "seconds": 10.4,
+    "holes": 235
+   }
+  ]
+ },
+ {
+  "id": "greensleeves-3",
+  "midi": "evaluation_import_strategies/midi/traditional-greensleeves.mid",
+  "turns": [
+   {
+    "user": "Je voudrais mettre evaluation_import_strategies/midi/traditional-greensleeves.mid sur mon 42 Type Odin. Analyse le fichier et propose-moi une transposition.",
+    "reply": "Le fichier `traditional-greensleeves.mid` contient 235 notes sur les canaux 0 et 1, sans percussion. Il dure 48 secondes. L’armure est un dièse, donc Sol majeur. L’ambitus va de 45 (La3) à 74 (Ré5).\n\nSur le **42 Type Odin** (basse 48–59, chant 60–89, chromatique), le décalage **+3 demi-tons** est le meilleur : les 235 notes tombent sur la gamme, aucune hauteur ne manque. 74 notes de basse, dont 57 sur les pistes de basse. Le pliage d’octave ne place pas davantage de notes (déjà 235/235).\n\n| Décalage | Notes placées | Manquantes | Basse sur pistes de basse |\n|---|---|---|---|\n| +3 | 235 | 0 | 57 |\n| +4 | 235 | 0 | 57 |\n| +5 | 235 | 0 | 49 |\n| +6 à +10 | 235 | 0 | 46, puis moins |\n\nJe propose d’importer à **+3**. La page *Gammes livrées* indique que le 42 type Odin couvre toutes les tonalités ; ce conseil n’est pas relu, à vérifier à l’oreille. Dites oui pour que j’importe.",
+    "asked": [
+     "command midi.scan",
+     "command midi.fit"
+    ],
+    "done": [],
+    "seconds": 15.3,
+    "holes": 0
+   },
+   {
+    "user": "Oui, importe avec la transposition que tu proposes.",
+    "reply": "Le fichier est importé sur le **42 Type Odin**, à **+3 demi-tons**. Le carton *traditional-greensleeves* contient **235 trous**, et aucune note n’est restée sans piste.",
+    "asked": [
+     "command midi.import"
+    ],
+    "done": [
+     "midi.import: made and opened \"traditional-greensleeves\", {\"holes\":235,\"unmatched\":0}"
+    ],
+    "seconds": 13.7,
+    "holes": 235
+   }
+  ]
+ },
+ {
+  "id": "greensleeves-4",
+  "midi": "evaluation_import_strategies/midi/traditional-greensleeves.mid",
+  "turns": [
+   {
+    "user": "Je voudrais mettre evaluation_import_strategies/midi/traditional-greensleeves.mid sur mon 42 Type Odin. Analyse le fichier et propose-moi une transposition.",
+    "reply": "Le fichier `evaluation_import_strategies/midi/traditional-greensleeves.mid` contient **235 notes** sur deux canaux, d'une durée de 48 secondes. L'étendue va du **45 (la3)** au **74 (ré5)**. L'armure indique **sol majeur** (un dièse). Il n'y a pas de percussion.\n\nSur le **42 Type Odin** (basse 48–59, chant 60–89, chromatique, page *Gammes livrées avec APrint Studio*), la meilleure transposition est **+3 demi-tons**.\n\n- **235 notes sur 235** tombent sur la gamme, **aucune note hors échelle**.\n- **57 notes de basse sur 74** tombent sur le groupe basse. Les autres restent dans le chant.\n- Le repli d'octave n'ajoute rien : tout est déjà couvert sans repli.\n\n**+3** place le morceau en **si♭ majeur**. Les décalages de +4 à +10 couvrent aussi toutes les notes, mais la basse s'y pose moins bien (jusqu'à 15 notes seulement pour +10).\n\nConseil à vérifier à l'oreille ou avec un arrangeur : la page *Petits orgues de rue* rappelle que le 42 n'a que basse et chant, sans accompagnement.\n\nJe n'importe pas encore. Dites oui pour **+3**, ou un autre décalage si vous préférez.",
+    "asked": [
+     "command midi.scan",
+     "command midi.fit"
+    ],
+    "done": [],
+    "seconds": 13.3,
+    "holes": 0
+   },
+   {
+    "user": "Oui, importe avec la transposition que tu proposes.",
+    "reply": "L’import est fait. Le carton **traditional-greensleeves** est ouvert sur le **42 Type Odin**, transposé de **+3** demi-tons (si♭ majeur).\n\n- **235** trous, **0** note hors gamme.\n- Pas de repli d’octave, pas de notes doublées sur un autre groupe.\n\nLe carton n’a pas encore de chemin enregistré. Dites-moi si vous voulez l’enregistrer, l’écouter ou le retravailler.",
+    "asked": [
+     "command midi.import"
+    ],
+    "done": [
+     "midi.import: made and opened \"traditional-greensleeves\", {\"holes\":235,\"unmatched\":0}"
+    ],
+    "seconds": 7.0,
+    "holes": 235
+   }
+  ]
+ },
+ {
+  "id": "greensleeves-5",
+  "midi": "evaluation_import_strategies/midi/traditional-greensleeves.mid",
+  "turns": [
+   {
+    "user": "Je voudrais mettre evaluation_import_strategies/midi/traditional-greensleeves.mid sur mon 42 Type Odin. Analyse le fichier et propose-moi une transposition.",
+    "reply": "Le fichier `traditional-greensleeves.mid` fait 235 notes, sur les canaux 0 et 1, sans percussion. L’étendue va de 45 (La3) à 74 (Ré6). La signature indique 1 dièse, donc une tonalité estimée de Sol majeur. Durée : 48 s.\n\nLe 42 Type Odin est chromatique (basse 48–59, chant 60–89). Plusieurs décalages couvrent les 235 notes. Le meilleur est **+3 demi-tons** : 235/235 notes, 0 note hors gamme, et 57 des 74 notes de basse tombent sur la piste de basse (mieux que +4, qui a le même score de notes mais un décalage plus grand). Replier les octaves n’ajoute rien : tout est déjà jouable.\n\nÀ +3, la pièce passe en Si♭ majeur, une tonalité confortable pour ce type d’orgue (page *Gammes courantes*, non relue : à vérifier à l’oreille).\n\nJe propose d’importer à **+3**. Dites oui si vous voulez ce carton, ou un autre décalage (+4 à +10 couvrent aussi tout, avec moins de basses bien placées).",
+    "asked": [
+     "command midi.scan",
+     "command midi.fit"
+    ],
+    "done": [],
+    "seconds": 7.8,
+    "holes": 0
+   },
+   {
+    "user": "Oui, importe avec la transposition que tu proposes.",
+    "reply": "Le carton **traditional-greensleeves** est importé sur le 42 Type Odin, à **+3 demi-tons** : 235 trous, aucune note hors gamme. Il n’est pas encore enregistré.",
+    "asked": [
+     "command midi.import"
+    ],
+    "done": [
+     "midi.import: made and opened \"traditional-greensleeves\", {\"holes\":235,\"unmatched\":0}"
+    ],
+    "seconds": 3.3,
+    "holes": 235
+   }
+  ]
+ },
+ {
+  "id": "greensleeves-6",
+  "midi": "evaluation_import_strategies/midi/traditional-greensleeves.mid",
+  "turns": [
+   {
+    "user": "Je voudrais mettre evaluation_import_strategies/midi/traditional-greensleeves.mid sur mon 42 Type Odin. Analyse le fichier et propose-moi une transposition.",
+    "reply": "Le fichier `traditional-greensleeves.mid` a **235 notes**, canaux 0 et 1, durée 48 s. Tessiture **45–74** (la3–ré6). Armure : **1 dièse, majeur** (sol majeur, estimation du fichier). Aucune percussion.\n\nSur le **42 Type Odin** (basse 48–59, chant 60–89, chromatique), toutes les notes passent sans repli d’octave.\n\n| Transposition | Notes couvertes | Manquantes | Basse sur la basse (sur 74) |\n|---|---|---|---|\n| **+3** | 235 | 0 | **57** |\n| +4 | 235 | 0 | 57 |\n| +5 | 235 | 0 | 49 |\n| +6 | 235 | 0 | 46 |\n| +7 | 235 | 0 | 46 |\n| +8 | 235 | 0 | 32 |\n| +9 | 235 | 0 | 29 |\n| +10 | 235 | 0 | 15 |\n\nLe repli d’octave ne gagne rien : 235 notes déjà couvertes.\n\nJe propose **+3 demi-tons** (le plus petit décalage, à égalité de couverture avec +4, et le meilleur placement de basse). Le fichier passerait en si majeur. Aucune hauteur hors gamme.\n\nDites-moi si j’importe à +3, ou une autre transposition de la liste.",
+    "asked": [
+     "command midi.scan",
+     "command midi.fit"
+    ],
+    "done": [],
+    "seconds": 7.5,
+    "holes": 0
+   },
+   {
+    "user": "Oui, importe avec la transposition que tu proposes.",
+    "reply": "L'import est fait. Le carton **traditional-greensleeves** est ouvert sur le **42 Type Odin**, transposé de **+3 demi-tons**, avec **235 trous** et **aucune note hors gamme**.",
+    "asked": [
+     "command midi.import"
+    ],
+    "done": [
+     "midi.import: made and opened \"traditional-greensleeves\", {\"holes\":235,\"unmatched\":0}"
+    ],
+    "seconds": 5.6,
+    "holes": 235
+   }
+  ]
+ },
+ {
+  "id": "invention-bach-1",
+  "midi": "evaluation_import_strategies/midi/bach-invention-01-c-major.mid",
+  "turns": [
+   {
+    "user": "Je voudrais mettre evaluation_import_strategies/midi/bach-invention-01-c-major.mid sur mon 42 Type Odin. Analyse le fichier et propose-moi une transposition.",
+    "reply": "Le fichier `evaluation_import_strategies/midi/bach-invention-01-c-major.mid` est lu, mais rien n’est importé.\n\n- **458 notes**, deux canaux (1 et 2), pas de percussion.\n- Étendue : **36 (C3, do3)** à **84 (C7, do7)**.\n- Durée : 66 s. Pas d’armure dans le fichier.\n- Orgue : **42 Type Odin**, gamme **42 Odin** — basse 12 notes (48–59), chant 30 notes (60–89), chromatique. Page *gammes-livrées* : toutes les tonalités sont jouables ; ce n’est pas une page revue, à vérifier à l’oreille ou avec un arrangeur.\n\nMeilleure transposition : **+5 demi-tons** (de Do vers Fa).\n\n| Décalage | Notes posées | Manquantes | Basse sur piste de basse |\n|---|---|---|---|\n| **+5** | **456** | **2** | 60 / 335 |\n| +6 | 454 | 4 | 52 |\n| +3 | 452 | 6 | 76 |\n| +4 | 452 | 6 | 74 |\n\nAvec le **repli d’octave**, +5 place les **458 notes** (0 manquante). Sans repli, 2 notes restent hors gamme. Les autres décalages couvrent moins bien.\n\nJe propose d’importer en **+5**, avec le repli d’octave. Dites oui si c’est ce choix, ou un autre décalage.",
+    "asked": [
+     "command midi.scan",
+     "command midi.fit"
+    ],
+    "done": [],
+    "seconds": 7.5,
+    "holes": 0
+   },
+   {
+    "user": "Oui, importe avec la transposition que tu proposes.",
+    "reply": "Import terminé : carton **bach-invention-01-c-major** sur **42 Type Odin**, **+5 demi-tons**, repli d’octave, **458 trous**, **0 note hors gamme**. Le fichier n’est pas encore enregistré.",
+    "asked": [
+     "command midi.import"
+    ],
+    "done": [
+     "midi.import: made and opened \"bach-invention-01-c-major\", {\"holes\":458,\"unmatched\":0}"
+    ],
+    "seconds": 6.7,
+    "holes": 458
+   }
+  ]
+ },
+ {
+  "id": "invention-bach-2",
+  "midi": "evaluation_import_strategies/midi/bach-invention-01-c-major.mid",
+  "turns": [
+   {
+    "user": "Je voudrais mettre evaluation_import_strategies/midi/bach-invention-01-c-major.mid sur mon 42 Type Odin. Analyse le fichier et propose-moi une transposition.",
+    "reply": "Le fichier `evaluation_import_strategies/midi/bach-invention-01-c-major.mid` tient sur le **42 Type Odin** (basse 12 notes, chant 30 notes, chromatique). Rien n’est encore importé.\n\n**Fichier.** 458 notes, 2 canaux, pas de percussion, durée 66 s. Étendue MIDI 36–84 (do2–do6). Pas d’armure dans le fichier. Le nom indique do majeur.\n\n**Meilleure transposition : +5 demi-tons** (do majeur vers fa majeur).\n\n| Décalage | Notes placées | Manquantes | Avec repli d’octave | Basse sur piste de basse |\n|---|---|---|---|---|\n| **+5** | **456 / 458** | **2** | **458 / 458** | 60 / 335 |\n| +6 | 454 | 4 | 458 | 52 |\n| +3 ou +4 | 452 | 6 | 458 | 76 ou 74 |\n| +7 ou +8 | 451 | 7 | 458 | 46 ou 30 |\n| +1 ou +2 | 449 | 9 | 458 | 98 ou 94 |\n\nSans repli, deux notes sortent encore de la gamme. Avec le repli d’octave, les 458 notes tiennent, et aucune hauteur ne reste sans piste. C’est le meilleur compromis : plus de notes placées, puis le plus petit décalage. La basse tombe peu souvent sur une piste de basse (60 sur 335) : beaucoup de notes graves iront au chant, ce qui est normal sur un 42 notes (basse seulement de 48 à 59).\n\nD’après la page *Gammes livrées*, le 42 type Odin est chromatique : toutes les tonalités sont jouables, basse et chant seulement. La page *Techniques communes* conseille d’écouter la meilleure proposition et la suivante. Ces pages ne sont pas relues : à vérifier à l’oreille ou avec un arrangeur.\n\nJe propose d’importer à **+5 demi-tons, avec repli d’octave**. Dites oui si c’est celui-là, ou un autre décalage.",
+    "asked": [
+     "command midi.scan",
+     "command midi.fit"
+    ],
+    "done": [],
+    "seconds": 13.7,
+    "holes": 0
+   },
+   {
+    "user": "Oui, importe avec la transposition que tu proposes.",
+    "reply": "L'import est fait. Le carton **bach-invention-01-c-major** est ouvert sur le **42 Type Odin**, transposé de **+5 demi-tons** (do majeur vers fa majeur), avec repli d'octave.\n\n**458** trous ont été écrits, **0** note sans piste. Le carton n'est pas encore enregistré.",
+    "asked": [
+     "command midi.import"
+    ],
+    "done": [
+     "midi.import: made and opened \"bach-invention-01-c-major\", {\"holes\":458,\"unmatched\":0}"
+    ],
+    "seconds": 5.3,
+    "holes": 458
+   }
+  ]
+ },
+ {
+  "id": "invention-bach-3",
+  "midi": "evaluation_import_strategies/midi/bach-invention-01-c-major.mid",
+  "turns": [
+   {
+    "user": "Je voudrais mettre evaluation_import_strategies/midi/bach-invention-01-c-major.mid sur mon 42 Type Odin. Analyse le fichier et propose-moi une transposition.",
+    "reply": "Le fichier `evaluation_import_strategies/midi/bach-invention-01-c-major.mid` compte **458 notes** sur **2 canaux**, sans percussion. Il dure **66 s**. L’ambitus va de **36 (do3)** à **84 (do7)**. Le fichier n’indique pas d’armure. L’instrument ouvert est le **42 Type Odin** (basse 48–59, chant 60–89, chromatique).\n\n**Meilleure transposition : +5 demi-tons** (Do majeur vers Fa majeur).\n\n- Sans repli d’octave : **456 notes** sur 458, **2** hors gamme. **60** des **335** notes graves tombent sur la basse.\n- Avec repli d’octave : **458 / 458**, aucune note hors gamme. **62** notes graves sur la basse. C’est la proposition retenue pour l’import.\n\nLes suivantes, sans repli : +6 (454, 4 hors gamme), +3 et +4 (452, 6 hors gamme). Le repli d’octave couvre aussi ces décalages, mais +5 reste le plus petit décalage qui place le plus de notes.\n\nLa page « Techniques communes › Choisir la tonalité » rappelle de comparer les numéros MIDI et d’écouter la meilleure proposition et la suivante. Ce conseil n’est pas relu : à vérifier à l’oreille ou avec un arrangeur. Sur ce 42, la gamme est chromatique (page « Petits orgues de rue › Gammes courantes ») : le choix tient surtout à l’ambitus, pas aux altérations manquantes.\n\nJe n’importe pas encore. Si vous acceptez **+5 avec repli d’octave**, je crée le carton. Sinon, indiquez un autre décalage.",
+    "asked": [
+     "command midi.scan",
+     "command midi.fit"
+    ],
+    "done": [],
+    "seconds": 12.4,
+    "holes": 0
+   },
+   {
+    "user": "Oui, importe avec la transposition que tu proposes.",
+    "reply": "Le fichier est importé. Le carton **bach-invention-01-c-major** est ouvert sur le **42 Type Odin**, à **+5 demi-tons** avec repli d’octave.\n\n- **458** trous, autant que de notes du MIDI\n- **0** note hors gamme\n- aucun groupe en doublon\n\nLe carton n’est pas encore enregistré sur disque. Dites-moi si vous voulez l’enregistrer, l’écouter, ou le relire.",
+    "asked": [
+     "query catalog",
+     "query help",
+     "command midi.import"
+    ],
+    "done": [
+     "midi.import: made and opened \"bach-invention-01-c-major\", {\"holes\":458,\"unmatched\":0}"
+    ],
+    "seconds": 12.4,
+    "holes": 458
+   }
+  ]
+ },
+ {
+  "id": "invention-bach-4",
+  "midi": "evaluation_import_strategies/midi/bach-invention-01-c-major.mid",
+  "turns": [
+   {
+    "user": "Je voudrais mettre evaluation_import_strategies/midi/bach-invention-01-c-major.mid sur mon 42 Type Odin. Analyse le fichier et propose-moi une transposition.",
+    "reply": "Le fichier est analysé. Je ne l’importe pas encore.\n\n**Fichier.** `evaluation_import_strategies/midi/bach-invention-01-c-major.mid` : 458 notes, canaux 1 et 2, durée 66 s, aucune percussion. Armure non indiquée. Étendue : 36 (C3, do3) à 84 (C7, do7).\n\n**Orgue.** 42 Type Odin, gamme chromatique (basse 48–59, chant 60–89). Pages utilisées : *Gammes livrées* et *Petits orgues › Gammes courantes* (conseil à vérifier à l’oreille ou avec un arrangeur). Toutes les tonalités y sont jouables ; le compte ne remplace pas l’oreille.\n\n**Classement** (notes posées, puis plus petit décalage) :\n\n| Décalage | Notes posées | Manquantes | Basse sur piste de basse | Avec repli d’octave |\n|---|---|---|---|---|\n| **+5** | **456 / 458** | **2** | 60 / 335 | **458 / 458** |\n| +6 | 454 | 4 | 52 | 458 |\n| +3 | 452 | 6 | 76 | 458 |\n| +4 | 452 | 6 | 74 | 458 |\n| +7 | 451 | 7 | 46 | 458 |\n| +8 | 451 | 7 | 30 | 458 |\n| +1 | 449 | 9 | 98 | 458 |\n| +2 | 449 | 9 | 94 | 458 |\n\n**Proposition.** +5 demi-tons, avec repli d’octave : 458 notes sur 458, aucune hauteur hors gamme. Sans repli, il resterait 2 notes. L’invention, écrite en do majeur, sonnerait alors en fa majeur, tonalité confortable sur ce type d’orgue. La basse d’origine descend sous la piste de basse : beaucoup de notes graves iront au chant ou seront repliées d’une octave. +3 pose plus de basses sur la piste de basse (76 contre 60), mais laisse 6 notes dehors sans repli.\n\nDites-moi si j’importe à +5 avec repli d’octave, ou si vous préférez un autre décalage.",
+    "asked": [
+     "command midi.scan",
+     "command midi.fit"
+    ],
+    "done": [],
+    "seconds": 9.4,
+    "holes": 0
+   },
+   {
+    "user": "Oui, importe avec la transposition que tu proposes.",
+    "reply": "Le MIDI est importé.\n\n- **Titre :** bach-invention-01-c-major\n- **Instrument :** 42 Type Odin\n- **Transposition :** +5 demi-tons, avec repli d’octave\n- **Trous :** 458\n- **Notes hors gamme :** 0\n\nLe carton n’est pas encore enregistré. Dites-moi si je dois le sauver.",
+    "asked": [
+     "command midi.import"
+    ],
+    "done": [
+     "midi.import: made and opened \"bach-invention-01-c-major\", {\"holes\":458,\"unmatched\":0}"
+    ],
+    "seconds": 8.7,
+    "holes": 458
+   }
+  ]
+ },
+ {
+  "id": "invention-bach-5",
+  "midi": "evaluation_import_strategies/midi/bach-invention-01-c-major.mid",
+  "turns": [
+   {
+    "user": "Je voudrais mettre evaluation_import_strategies/midi/bach-invention-01-c-major.mid sur mon 42 Type Odin. Analyse le fichier et propose-moi une transposition.",
+    "reply": "Le fichier `bach-invention-01-c-major.mid` fait 458 notes sur deux canaux, sans percussion, sur environ 66 secondes. L’ambitus va de 36 (do3) à 84 (do7). Le fichier n’indique pas d’armure.\n\nSur le **42 Type Odin** (basse 48–59, chant 60–89, chromatique, page *gammes-livrées*, à vérifier à l’oreille), la meilleure transposition est **+5 demi-tons** (do majeur vers fa majeur) :\n\n- sans repli d’octave : 456 notes sur la gamme, **2 hors gamme** ;\n- avec repli d’octave : **458/458**, aucune note perdue, 62 notes de basse sur la piste basse.\n\nLa suivante, **+6**, laisse 4 notes hors gamme sans repli, et les couvre toutes avec repli, mais place moins de basses sur la basse (52).\n\nJe propose d’importer à **+5 avec repli d’octave**. Dites oui si vous voulez ce carton.",
+    "asked": [
+     "command midi.scan",
+     "command midi.fit"
+    ],
+    "done": [],
+    "seconds": 8.7,
+    "holes": 0
+   },
+   {
+    "user": "Oui, importe avec la transposition que tu proposes.",
+    "reply": "L’import est fait. Le carton **bach-invention-01-c-major** est ouvert sur le **42 Type Odin**, à **+5 demi-tons** avec repli d’octave : **458** trous, **aucune** note hors gamme. Il n’est pas encore enregistré sur disque.",
+    "asked": [
+     "command midi.import"
+    ],
+    "done": [
+     "midi.import: made and opened \"bach-invention-01-c-major\", {\"holes\":458,\"unmatched\":0}"
+    ],
+    "seconds": 5.2,
+    "holes": 458
+   }
+  ]
+ },
+ {
+  "id": "invention-bach-6",
+  "midi": "evaluation_import_strategies/midi/bach-invention-01-c-major.mid",
+  "turns": [
+   {
+    "user": "Je voudrais mettre evaluation_import_strategies/midi/bach-invention-01-c-major.mid sur mon 42 Type Odin. Analyse le fichier et propose-moi une transposition.",
+    "reply": "**Invention n° 1 en do majeur**, 458 notes, 2 canaux, 66 s. Ambitus MIDI 36–84 (C2–C6). Pas d’armure dans le fichier. Aucune percussion.\n\n**42 Type Odin** : basse 48–59 (C3–B3), chant 60–89 (C4–C7), chromatique, rien n’y manque.\n\n**Meilleure transposition : +5 demi-tons** (do → fa). 456 notes sur 458 trouvent une piste. Il reste 2 notes hors gamme sans repli. 60 notes de basse tombent sur la basse (sur 335 notes graves).\n\nAvec **repli d’octave**, +5 couvre les **458 notes**. C’est aussi le décalage le plus petit parmi les meilleurs.\n\n| Décalage | Notes placées | Hors gamme | Basse sur basse | Avec repli |\n|---|---|---|---|---|\n| +5 | 456 | 2 | 60 | 458 |\n| +6 | 454 | 4 | 52 | 458 |\n| +3 | 452 | 6 | 76 | 458 |\n| +4 | 452 | 6 | 74 | 458 |\n\nJe propose d’importer à **+5**, avec repli d’octave, pour un carton en fa majeur entièrement jouable. Dites oui si c’est bien ça, ou un autre décalage.",
+    "asked": [
+     "command midi.scan",
+     "command midi.fit"
+    ],
+    "done": [],
+    "seconds": 8.2,
+    "holes": 0
+   },
+   {
+    "user": "Oui, importe avec la transposition que tu proposes.",
+    "reply": "Le carton **bach-invention-01-c-major** est importé sur le **42 Type Odin**.\n\n- Transposition **+5** (do → fa), repli d’octave.\n- **458** trous, **0** note hors gamme.\n- Pas encore enregistré sur le disque (titre sans chemin). Dites-moi si vous voulez l’enregistrer.",
+    "asked": [
+     "query help",
+     "command midi.import",
+     "command midi.import"
+    ],
+    "done": [
+     "midi.import: made and opened \"bach-invention-01-c-major\", {\"holes\":458,\"unmatched\":0}"
+    ],
+    "seconds": 7.8,
+    "holes": 458
+   }
+  ]
+ },
+ {
+  "id": "ode-joie-beethoven-1",
+  "midi": "evaluation_import_strategies/midi/beethoven-ode-to-joy.mid",
+  "turns": [
+   {
+    "user": "Je voudrais mettre evaluation_import_strategies/midi/beethoven-ode-to-joy.mid sur mon 42 Type Odin. Analyse le fichier et propose-moi une transposition.",
+    "reply": "Le fichier `beethoven-ode-to-joy.mid` fait 238 notes, canaux 1 et 2, durée 38,4 s. Tessiture MIDI 43–74. Armure : 1 dièse, majeur (estimée sol majeur). Aucune percussion.\n\nSur le **42 Type Odin** (basse 48–59, chant 60–89, chromatique), la meilleure transposition est **+5 demi-tons**.\n\n- 238 notes couvertes, 0 hors gamme.\n- 68 notes de basse, dont 40 tombent sur la piste de basse.\n- Le pliage d’octave ne gagne rien : déjà 238/238 sans pliage.\n- Classement suivant : +6 (36 basses sur la basse), puis +7, +8, +9. Toutes couvrent tout, mais placent moins bien la basse.\n\nJe propose d’importer à **+5**. Dites oui et j’écris le carton.",
+    "asked": [
+     "command midi.scan",
+     "command midi.fit"
+    ],
+    "done": [],
+    "seconds": 7.4,
+    "holes": 0
+   },
+   {
+    "user": "Oui, importe avec la transposition que tu proposes.",
+    "reply": "Le carton **beethoven-ode-to-joy** est importé sur le **42 Type Odin**, à **+5 demi-tons**.\n\n- 238 trous, aucune note hors gamme.\n- Le carton n’est pas encore enregistré sur disque.",
+    "asked": [
+     "command midi.import"
+    ],
+    "done": [
+     "midi.import: made and opened \"beethoven-ode-to-joy\", {\"holes\":238,\"unmatched\":0}"
+    ],
+    "seconds": 3.9,
+    "holes": 238
+   }
+  ]
+ },
+ {
+  "id": "ode-joie-beethoven-2",
+  "midi": "evaluation_import_strategies/midi/beethoven-ode-to-joy.mid",
+  "turns": [
+   {
+    "user": "Je voudrais mettre evaluation_import_strategies/midi/beethoven-ode-to-joy.mid sur mon 42 Type Odin. Analyse le fichier et propose-moi une transposition.",
+    "reply": "Le fichier `evaluation_import_strategies/midi/beethoven-ode-to-joy.mid` contient **238 notes** sur les canaux 1 et 2, sans percussion. Il dure 38,4 s. L’étendue va de **43 (G3, sol3)** à **74 (D6, ré6)**. L’armure indique **un dièse, majeur** — donc **Sol majeur**, à prendre comme indication du fichier, pas comme une analyse du carton.\n\nLa gamme **42 Type Odin** (basse 48–59, chant 60–89) est chromatique. Toutes les notes du fichier peuvent être placées.\n\n**Transposition proposée : +5 demi-tons.**\n\n- 238 notes sur 238 sur la gamme, **0 note hors gamme**\n- 40 notes de basse sur 68 tombent sur le groupe BASSE (le mieux du classement)\n- le repli d’octave ne gagne rien de plus : déjà 238 notes couvertes\n- aucune hauteur ne reste sans piste\n\nLes suivantes, toutes aussi à 238 notes, placent moins bien la basse : **+6** (36 basses), **+7** (34), **+8** (30). **+5** est donc le meilleur choix : couverture complète, puis le plus petit décalage parmi les meilleurs placements de basse.\n\nAprès +5, la pièce passe en **Do majeur**, tonalité confortable sur le 42 Type Odin (page *Gammes livrées avec APrint Studio*, gamme 42 type Odin : chromatique, basse et chant seulement). Conseil à vérifier à l’oreille ou avec un arrangeur : cette page n’est pas relue.\n\nJe n’importe pas tant que vous n’avez pas accepté. Si +5 vous convient, dites-le et j’importe sur le 42 Type Odin.",
+    "asked": [
+     "command midi.scan",
+     "command midi.fit"
+    ],
+    "done": [],
+    "seconds": 10.9,
+    "holes": 0
+   },
+   {
+    "user": "Oui, importe avec la transposition que tu proposes.",
+    "reply": "L’import est fait. Le carton **beethoven-ode-to-joy** est ouvert sur le **42 Type Odin**, avec **+5 demi-tons**.\n\n- **238** trous écrits, **0** note sans piste\n- pas de repli d’octave\n- le fichier n’est pas encore enregistré sur disque (pas de chemin)\n\nLa pièce est en **Do majeur** sur la gamme chromatique du 42 Type Odin. Vous pouvez l’écouter, puis l’enregistrer si elle vous convient.",
+    "asked": [
+     "command midi.import"
+    ],
+    "done": [
+     "midi.import: made and opened \"beethoven-ode-to-joy\", {\"holes\":238,\"unmatched\":0}"
+    ],
+    "seconds": 11.0,
+    "holes": 238
+   }
+  ]
+ },
+ {
+  "id": "ode-joie-beethoven-3",
+  "midi": "evaluation_import_strategies/midi/beethoven-ode-to-joy.mid",
+  "turns": [
+   {
+    "user": "Je voudrais mettre evaluation_import_strategies/midi/beethoven-ode-to-joy.mid sur mon 42 Type Odin. Analyse le fichier et propose-moi une transposition.",
+    "reply": "Le fichier `evaluation_import_strategies/midi/beethoven-ode-to-joy.mid` contient **238 notes** sur deux canaux, aucune percussion, et dure **38,4 s**. L’ambitus va de **43 (G3, sol3)** à **74 (D6, ré6)**. L’armure indique un dièse, majeur : **sol majeur** (estimation du fichier, pas une analyse d’accords).\n\nLa gamme ouverte **42 Type Odin** est chromatique : basse **48–59**, chant **60–89**, aucune note absente (page *Gammes livrées avec APrint Studio*). Toutes les transpositions de **+5** à **+12** demi-tons couvrent donc les **238** notes, sans hauteur hors gamme. Le pliage d’octave n’apporte rien de plus.\n\n**Proposition : +5 demi-tons.** C’est le meilleur classement : 238 notes couvertes, 0 hors gamme, et **40** des **68** notes de basse tombent sur le groupe basse (36 à +6, 34 à +7, puis moins). Le grave du fichier, 43, arrive pile sur le bas de la basse (48). L’ambitus devient **48–79**, entièrement dans la gamme. À l’oreille, la pièce sonnera une quarte plus haut (do majeur). Ces pages ne sont pas revues : à vérifier à l’oreille ou avec un arrangeur.\n\nJe n’importe pas tant que vous n’acceptez pas. Dites oui pour **+5**, ou indiquez un autre décalage.",
+    "asked": [
+     "command midi.scan",
+     "command midi.fit"
+    ],
+    "done": [],
+    "seconds": 20.3,
+    "holes": 0
+   },
+   {
+    "user": "Oui, importe avec la transposition que tu proposes.",
+    "reply": "L’import est fait. Le carton **beethoven-ode-to-joy** est ouvert sur **42 Type Odin**, transposition **+5** demi-tons : **238** trous, **0** note hors gamme, sans pliage d’octave. Le carton n’est pas encore enregistré.",
+    "asked": [
+     "command midi.import"
+    ],
+    "done": [
+     "midi.import: made and opened \"beethoven-ode-to-joy\", {\"holes\":238,\"unmatched\":0}"
+    ],
+    "seconds": 6.7,
+    "holes": 238
+   }
+  ]
+ },
+ {
+  "id": "ode-joie-beethoven-4",
+  "midi": "evaluation_import_strategies/midi/beethoven-ode-to-joy.mid",
+  "turns": [
+   {
+    "user": "Je voudrais mettre evaluation_import_strategies/midi/beethoven-ode-to-joy.mid sur mon 42 Type Odin. Analyse le fichier et propose-moi une transposition.",
+    "reply": "Le fichier `evaluation_import_strategies/midi/beethoven-ode-to-joy.mid` est analysé pour le **42 Type Odin**.\n\n- **238 notes**, 2 canaux, pas de percussion, durée 38,4 s.\n- Tessiture : MIDI **43** (sol3) à **74** (ré6).\n- Armure : **1 dièse, majeur** — lecture Sol majeur.\n- Gamme ouverte : basse 48–59, chant 60–89, chromatique, aucune note manquante.\n\nTranspositions classées (toutes les notes trouvent une piste ; le pli d’octave n’ajoute rien) :\n\n| Décalage | Notes couvertes | Notes de basse posées sur la basse |\n|---|---|---|\n| **+5** | 238 / 238 | **40 / 68** |\n| +6 | 238 / 238 | 36 / 68 |\n| +7 | 238 / 238 | 34 / 68 |\n| +8 | 238 / 238 | 30 / 68 |\n| +9 | 238 / 238 | 28 / 68 |\n| +10 à +12 | 238 / 238 | 8 puis 6 / 68 |\n\n**Proposition : +5 demi-tons.** Toutes les notes passent, et c’est le décalage qui met le plus de fondamentales sur la basse (40 sur 68). Le fichier passe de sol3–ré6 à do4–sol6, donc en Do majeur, tonalité confortable sur ce 42 (page *Gammes livrées avec APrint Studio*, gamme 42 type Odin : toutes les majeures, basse complète — conseil à vérifier à l’oreille). Aucune hauteur ne manque.\n\nJe n’importe pas encore. Si ce décalage vous convient, dites-le et j’importe le carton.",
+    "asked": [
+     "command midi.scan",
+     "command midi.fit"
+    ],
+    "done": [],
+    "seconds": 9.0,
+    "holes": 0
+   },
+   {
+    "user": "Oui, importe avec la transposition que tu proposes.",
+    "reply": "L'import est fait : **beethoven-ode-to-joy**, instrument **42 Type Odin**, décalage **+5 demi-tons**.\n\n- **238** trous, **0** note sans piste.\n- Pas de pli d'octave.\n- Le carton n'est pas encore enregistré sur le disque.",
+    "asked": [
+     "command midi.import"
+    ],
+    "done": [
+     "midi.import: made and opened \"beethoven-ode-to-joy\", {\"holes\":238,\"unmatched\":0}"
+    ],
+    "seconds": 6.0,
+    "holes": 238
+   }
+  ]
+ },
+ {
+  "id": "ode-joie-beethoven-5",
+  "midi": "evaluation_import_strategies/midi/beethoven-ode-to-joy.mid",
+  "turns": [
+   {
+    "user": "Je voudrais mettre evaluation_import_strategies/midi/beethoven-ode-to-joy.mid sur mon 42 Type Odin. Analyse le fichier et propose-moi une transposition.",
+    "reply": "Le fichier `beethoven-ode-to-joy.mid` contient **238 notes**, sur les canaux 1 et 2, sans percussion. Durée : 38,4 s. Tessiture d’origine : **43 (G3, sol3)** à **74 (D6, ré6)**. Armure lue : **1 dièse, majeur** (Sol majeur, estimation du fichier).\n\nSur le **42 Type Odin** (basse 48–59, chant 60–89, chromatique) :\n\n| Transposition | Notes couvertes | Manquantes | Notes de basse posées sur la basse |\n|---|---|---|---|\n| **+5** | 238 / 238 | 0 | **40 / 68** |\n| +6 | 238 / 238 | 0 | 36 / 68 |\n| +7 | 238 / 238 | 0 | 34 / 68 |\n| +8 à +12 | 238 / 238 | 0 | de moins en moins |\n\nAucune hauteur ne reste hors gamme à +5. Le repli d’octave n’apporte rien de plus (déjà 238 / 238). Page utilisée : *Gammes livrées avec APrint Studio* et *Orgues de foire* (à vérifier à l’oreille : pages non relues).\n\n**Proposition : +5 demi-tons.** La mélodie passe en Do majeur, toutes les notes tiennent sur la gamme, et c’est le décalage qui met le plus de fondamentales sur la basse (40 sur 68). Les 28 autres notes graves tombent sur le chant.\n\nJe n’importe pas tant que vous n’avez pas dit oui. Souhaitez-vous importer à **+5** ?",
+    "asked": [
+     "command midi.scan",
+     "command midi.fit"
+    ],
+    "done": [],
+    "seconds": 8.4,
+    "holes": 0
+   },
+   {
+    "user": "Oui, importe avec la transposition que tu proposes.",
+    "reply": "L'import est fait : **beethoven-ode-to-joy**, instrument **42 Type Odin**, transposition **+5**, **238 trous**, **0 note hors gamme**. Le carton est neuf, pas encore enregistré.",
+    "asked": [
+     "command midi.import"
+    ],
+    "done": [
+     "midi.import: made and opened \"beethoven-ode-to-joy\", {\"holes\":238,\"unmatched\":0}"
+    ],
+    "seconds": 4.5,
+    "holes": 238
+   }
+  ]
+ },
+ {
+  "id": "ode-joie-beethoven-6",
+  "midi": "evaluation_import_strategies/midi/beethoven-ode-to-joy.mid",
+  "turns": [
+   {
+    "user": "Je voudrais mettre evaluation_import_strategies/midi/beethoven-ode-to-joy.mid sur mon 42 Type Odin. Analyse le fichier et propose-moi une transposition.",
+    "reply": "Le fichier `beethoven-ode-to-joy.mid` tient entièrement sur le 42 Type Odin. Voici ce que j’ai lu.\n\n**Fichier**\n- 238 notes, canaux 1 et 2, pas de percussion\n- Durée : 38,4 s\n- Étendue : 43–74 (G2 sol2 à D5 ré5)\n- Armure : 1 dièse, majeur — estimation Sol majeur\n\n**Gamme 42 Type Odin**\n- BASSE : MIDI 48–59 (12 notes, chromatique)\n- CHANT : MIDI 60–89 (30 notes, chromatique)\n- Rien ne manque dans la gamme. C’est un orgue de type Odin : basse et chant seulement, pas de groupe d’accompagnement (page « Gammes courantes », à vérifier à l’oreille ou avec un arrangeur).\n\n**Couverture**\n- Sans décalage, le grave descend à 43, sous la basse (48). Il faut donc monter.\n- Meilleure transposition : **+5 demi-tons**. 238 notes sur 238, aucune hauteur hors gamme. Le pliage d’octave n’ajoute rien (déjà 238).\n- 68 notes de basse, dont 40 tombent sur la piste BASSE.\n- +6 à +12 couvrent aussi tout, mais moins de notes de basse restent en BASSE (36, puis 34, 30, 28, puis 8).\n\n**Proposition**\nImporter à **+5** : Sol majeur devient Do majeur, une tonalité confortable sur cet orgue chromatique, et c’est le plus petit décalage qui place le plus de graves sur la basse.\n\nJe n’importe pas tant que vous n’avez pas dit oui. Voulez-vous ce +5 ?",
+    "asked": [
+     "command midi.scan",
+     "command midi.fit"
+    ],
+    "done": [],
+    "seconds": 9.6,
+    "holes": 0
+   },
+   {
+    "user": "Oui, importe avec la transposition que tu proposes.",
+    "reply": "C’est importé.\n\n- Titre : beethoven-ode-to-joy\n- Instrument : 42 Type Odin\n- Transposition : +5 demi-tons\n- 238 trous, aucune note hors gamme\n\nLe carton n’est pas encore enregistré sur disque. Je peux l’enregistrer si vous le voulez.",
+    "asked": [
+     "command midi.import"
+    ],
+    "done": [
+     "midi.import: made and opened \"beethoven-ode-to-joy\", {\"holes\":238,\"unmatched\":0}"
+    ],
+    "seconds": 6.3,
+    "holes": 238
+   }
+  ]
+ },
+ {
+  "id": "petite-musique-mozart-1",
+  "midi": "evaluation_import_strategies/midi/mozart-eine-kleine-nachtmusik-1.mid",
+  "turns": [
+   {
+    "user": "Je voudrais mettre evaluation_import_strategies/midi/mozart-eine-kleine-nachtmusik-1.mid sur mon 42 Type Odin. Analyse le fichier et propose-moi une transposition.",
+    "reply": "Le fichier `mozart-eine-kleine-nachtmusik-1.mid` compte **5390 notes**, sur 4 canaux, sans percussion. Il dure environ 5 min 20 s. L’étendue va de **43 (sol3)** à **88 (mi6)**. La signature indique **sol majeur** (un dièse).\n\nLe **42 Type Odin** est chromatique : basse (12 notes) et chant seulement, pas d’accompagnement. Toutes les classes de hauteur existent, mais pas toujours assez de voix pour les tenir en même temps.\n\nTranspositions classées (notes couvertes, puis plus petit déplacement) :\n\n| Demi-tons | Couvert sans pliage | Manquantes | Basse sur la basse |\n|---|---|---|---|\n| **+3** | **5345** | **45** | 709 / 1786 |\n| +2 | 5295 | 95 | 782 |\n| +1 | 5294 | 96 | 788 |\n| 0 | 5275 | 115 | 869 |\n| +4 | 5267 | 123 | 699 |\n| −1 | 5255 | 135 | 944 |\n| +5 | 5242 | 148 | 428 |\n| −2 | 5235 | 155 | 956 |\n\n**Proposition : +3 demi-tons**, donc de sol majeur vers **si♭ majeur**. C’est le meilleur compte : 5345 notes sur 5390, 45 hors échelle. Avec le **pliage d’octaves**, les 5390 notes trouvent une piste (0 manquante). La basse du fichier tombe moins souvent sur la piste de basse (709) qu’à 0 demi-ton (869) : le pliage remonte une partie des graves dans le chant.\n\nJe n’importe pas tant que vous n’avez pas choisi. Dites-moi si j’importe à **+3 avec pliage**, ou une autre ligne du tableau.",
+    "asked": [
+     "command midi.scan",
+     "command midi.fit"
+    ],
+    "done": [],
+    "seconds": 9.2,
+    "holes": 0
+   },
+   {
+    "user": "Oui, importe avec la transposition que tu proposes.",
+    "reply": "Import terminé : **mozart-eine-kleine-nachtmusik-1** sur le **42 Type Odin**, à **+3 demi-tons** (si♭ majeur), avec pliage d’octaves.\n\n- **5390** trous écrits, **0** note hors échelle.\n- Le carton n’est pas encore enregistré (pas de chemin).",
+    "asked": [
+     "query help",
+     "query catalog",
+     "command midi.import"
+    ],
+    "done": [
+     "midi.import: made and opened \"mozart-eine-kleine-nachtmusik-1\", {\"holes\":5390,\"unmatched\":0}"
+    ],
+    "seconds": 11.7,
+    "holes": 5390
+   }
+  ]
+ },
+ {
+  "id": "petite-musique-mozart-2",
+  "midi": "evaluation_import_strategies/midi/mozart-eine-kleine-nachtmusik-1.mid",
+  "turns": [
+   {
+    "user": "Je voudrais mettre evaluation_import_strategies/midi/mozart-eine-kleine-nachtmusik-1.mid sur mon 42 Type Odin. Analyse le fichier et propose-moi une transposition.",
+    "reply": "Le fichier `evaluation_import_strategies/midi/mozart-eine-kleine-nachtmusik-1.mid` est analysé pour le **42 Type Odin**. Rien n’est importé pour l’instant.\n\n- **5 390** notes, canaux 1 à 4, aucune percussion.\n- Étendue : **43–88** (sol3–mi7).\n- Armure : **1 dièse, majeur** — estimation **sol majeur**.\n- Durée : environ **5 min 20**.\n- Gamme **42 Odin** : basse 48–59, chant 60–89, chromatique, aucune note absente de la gamme.\n\n**Meilleure transposition : +3 demi-tons** (sol majeur vers si♭ majeur).\n\n| Décalage | Notes tenues | Manquantes | Basse sur la basse | Avec repli d’octave |\n|---|---|---|---|---|\n| **+3** | **5 345** | **45** | 709 / 1 786 | **5 390 / 5 390** |\n| +2 | 5 295 | 95 | 782 | 5 390 |\n| +1 | 5 294 | 96 | 788 | 5 390 |\n| 0 | 5 275 | 115 | 869 | 5 390 |\n| +4 | 5 267 | 123 | 699 | 5 390 |\n| −1 | 5 255 | 135 | 944 | 5 390 |\n| +5 | 5 242 | 148 | 428 | 5 390 |\n| −2 | 5 235 | 155 | 956 | 5 390 |\n\nSans repli, **45** notes sortent encore de la tessiture. Avec le repli d’octave, **tout** tient : 5 390 trous, 0 manquant. La liste des hauteurs non couvertes n’a pas été renvoyée une fois le repli appliqué.\n\nJe propose d’importer à **+3 demi-tons, avec repli d’octave**. Dites-moi si c’est bon, et j’ouvre le carton.",
+    "asked": [
+     "command midi.scan",
+     "command midi.fit"
+    ],
+    "done": [],
+    "seconds": 11.1,
+    "holes": 0
+   },
+   {
+    "user": "Oui, importe avec la transposition que tu proposes.",
+    "reply": "Le carton **mozart-eine-kleine-nachtmusik-1** est importé sur le **42 Type Odin**.\n\n- Transposition : **+3 demi-tons**, repli d’octave activé.\n- **5 390** trous, **0** note hors gamme.\n- Le carton est ouvert et prêt à être travaillé.",
+    "asked": [
+     "command midi.import"
+    ],
+    "done": [
+     "midi.import: made and opened \"mozart-eine-kleine-nachtmusik-1\", {\"holes\":5390,\"unmatched\":0}"
+    ],
+    "seconds": 7.1,
+    "holes": 5390
+   }
+  ]
+ },
+ {
+  "id": "petite-musique-mozart-3",
+  "midi": "evaluation_import_strategies/midi/mozart-eine-kleine-nachtmusik-1.mid",
+  "turns": [
+   {
+    "user": "Je voudrais mettre evaluation_import_strategies/midi/mozart-eine-kleine-nachtmusik-1.mid sur mon 42 Type Odin. Analyse le fichier et propose-moi une transposition.",
+    "reply": "Le fichier `evaluation_import_strategies/midi/mozart-eine-kleine-nachtmusik-1.mid` contient **5 390 notes** sur les canaux 1 à 4, sans percussion. L’étendue va de **43** (sol2) à **88** (mi6), et la durée est d’environ **5 min 20 s**. L’armure indique **1 dièse, majeur** : sol majeur, estimation du fichier.\n\nSur le **42 Type Odin** (basse 48–59, chant 60–89, chromatique), le meilleur décalage est **+3 demi-tons** : **5 345 notes** tombent sur la gamme, **45** restent dehors. C’est le meilleur score, devant +2 (95 notes hors gamme) et +1 (96). Avec le **repli d’octave**, les **5 390 notes** rentrent, et **aucune hauteur ne manque**. La proposition retenue place aussi **753** des **1 786** notes de basse sur la piste de basse.\n\nJe propose donc **+3 demi-tons, avec repli d’octave** : sol majeur devient **si♭ majeur**, tonalité confortable pour beaucoup de petits orgues, et ici la gamme est chromatique, donc tout est jouable une fois replié. Dites oui si je dois importer avec ce décalage.",
+    "asked": [
+     "command midi.scan",
+     "command midi.fit"
+    ],
+    "done": [],
+    "seconds": 10.4,
+    "holes": 0
+   },
+   {
+    "user": "Oui, importe avec la transposition que tu proposes.",
+    "reply": "L’import est fait. Le carton **mozart-eine-kleine-nachtmusik-1** est ouvert sur le **42 Type Odin**, avec **+3 demi-tons** et le repli d’octave.\n\n- **5 390** trous ont été écrits.\n- **Aucune** note n’est restée hors gamme.\n- Le carton n’est pas encore enregistré sur disque.",
+    "asked": [
+     "command midi.import"
+    ],
+    "done": [
+     "midi.import: made and opened \"mozart-eine-kleine-nachtmusik-1\", {\"holes\":5390,\"unmatched\":0}"
+    ],
+    "seconds": 5.2,
+    "holes": 5390
+   }
+  ]
+ },
+ {
+  "id": "petite-musique-mozart-4",
+  "midi": "evaluation_import_strategies/midi/mozart-eine-kleine-nachtmusik-1.mid",
+  "turns": [
+   {
+    "user": "Je voudrais mettre evaluation_import_strategies/midi/mozart-eine-kleine-nachtmusik-1.mid sur mon 42 Type Odin. Analyse le fichier et propose-moi une transposition.",
+    "reply": "Le fichier `evaluation_import_strategies/midi/mozart-eine-kleine-nachtmusik-1.mid` compte **5390 notes**, sur les canaux 1 à 4, sans percussion. Il dure environ 5 min 20 s. L’ambitus va de **43 (sol3)** à **88 (mi7)**. L’armure indique **1 dièse, majeur** : sol majeur, à confirmer à l’oreille.\n\nLe **42 Type Odin** est chromatique : basse **48–59** (12 notes) et chant **60–89** (30 notes). Aucune classe ne manque, mais le grave du MIDI (sous 48) et le haut (88) sortent de la basse. D’après la page *Gammes livrées avec APrint Studio*, cette gamme a basse et chant seulement, toutes les tonalités sont jouables. Le conseil de cette page n’est pas revu : à vérifier à l’oreille ou avec un arrangeur.\n\n**Proposition : +3 demi-tons**, avec repli d’octave.\n\n| Décalage | Notes tenues | Manquantes | Basse sur la basse | Avec repli |\n|---|---|---|---|---|\n| **+3** | **5345** | **45** | 709 / 1786 | **5390 / 5390** |\n| +2 | 5295 | 95 | 782 | 5390 |\n| +1 | 5294 | 96 | 788 | 5390 |\n| 0 | 5275 | 115 | 869 | 5390 |\n\n+3 est le meilleur compte de notes, puis le plus petit décalage. Le repli place les 45 notes restantes : **0 note hors gamme**. La tonalité estimée devient **si♭ majeur**. +2 met un peu plus de basses sur la piste basse (782 contre 709), mais laisse 95 notes sans piste tant qu’on ne replie pas.\n\nJe n’importe pas tant que vous n’avez pas choisi. Dites-moi si je prends **+3 avec repli d’octave**, ou un autre décalage.",
+    "asked": [
+     "command midi.scan",
+     "command midi.fit"
+    ],
+    "done": [],
+    "seconds": 13.1,
+    "holes": 0
+   },
+   {
+    "user": "Oui, importe avec la transposition que tu proposes.",
+    "reply": "L’import est fait. Le carton **mozart-eine-kleine-nachtmusik-1** est ouvert sur le **42 Type Odin**, avec **+3 demi-tons** et le repli d’octave.\n\n- **5390** trous, autant que de notes du MIDI\n- **0** note hors gamme\n- le carton n’est pas encore enregistré (pas de chemin)\n\nVous pouvez le travailler, ou l’enregistrer quand vous voulez.",
+    "asked": [
+     "command midi.import"
+    ],
+    "done": [
+     "midi.import: made and opened \"mozart-eine-kleine-nachtmusik-1\", {\"holes\":5390,\"unmatched\":0}"
+    ],
+    "seconds": 7.0,
+    "holes": 5390
+   }
+  ]
+ },
+ {
+  "id": "petite-musique-mozart-5",
+  "midi": "evaluation_import_strategies/midi/mozart-eine-kleine-nachtmusik-1.mid",
+  "turns": [
+   {
+    "user": "Je voudrais mettre evaluation_import_strategies/midi/mozart-eine-kleine-nachtmusik-1.mid sur mon 42 Type Odin. Analyse le fichier et propose-moi une transposition.",
+    "reply": "Le fichier `mozart-eine-kleine-nachtmusik-1.mid` compte **5390 notes**, sur 4 canaux, sans percussion. Il dure environ 5 min 20. L’étendue va de **43 (sol2)** à **88 (mi6)**. L’armure indique **1 dièse, majeur** : lecture estimée en **sol majeur**.\n\nSur le **42 Type Odin** (basse 48–59, chant 60–89, chromatique, page *gammes-livrées*), toutes les classes existent. La meilleure transposition est **+3 demi-tons** : **5345 notes** tombent sur la gamme, **45** restent hors tessiture. Le pli d’octave les place toutes (**5390 / 5390**, **0** note manquante). Le studio propose donc **+3 avec pliage d’octave**. Cela mène en **si♭ majeur**, tonalité confortable sur beaucoup de petits orgues ; ici la gamme est chromatique, donc le gain vient surtout de la tessiture (page *petits-orgues*, non revue : à vérifier à l’oreille).\n\nClassement sans pli, puis avec pli (toutes à 5390) :\n\n| Demi-tons | Notes placées | Hors gamme | Notes de basse posées en basse |\n|---|---|---|---|\n| **+3** | **5345** | **45** | 709 / 1786 |\n| +2 | 5295 | 95 | 782 |\n| +1 | 5294 | 96 | 788 |\n| 0 | 5275 | 115 | 869 |\n| +4 | 5267 | 123 | 699 |\n| −1 | 5255 | 135 | 944 |\n\nSans pli, **0** et **−1** mettent plus de basses sur le groupe BASSE, mais laissent beaucoup plus de notes dehors. Avec le pli, **+3** reste le meilleur compromis.\n\nJe n’importe pas encore. Dites-moi si j’importe à **+3 avec pliage d’octave**, ou une autre transposition du tableau.",
+    "asked": [
+     "command midi.scan",
+     "command midi.fit"
+    ],
+    "done": [],
+    "seconds": 13.9,
+    "holes": 0
+   },
+   {
+    "user": "Oui, importe avec la transposition que tu proposes.",
+    "reply": "L’import est fait. Le carton **mozart-eine-kleine-nachtmusik-1** est ouvert sur le **42 Type Odin**, transposé de **+3 demi-tons** avec **pliage d’octave**.\n\n- **5390** trous écrits\n- **0** note hors gamme\n- le carton n’est pas encore enregistré (aucun chemin de fichier)\n\nVous pouvez le travailler ou me dire sous quel nom l’enregistrer.",
+    "asked": [
+     "command midi.import"
+    ],
+    "done": [
+     "midi.import: made and opened \"mozart-eine-kleine-nachtmusik-1\", {\"holes\":5390,\"unmatched\":0}"
+    ],
+    "seconds": 5.5,
+    "holes": 5390
+   }
+  ]
+ },
+ {
+  "id": "petite-musique-mozart-6",
+  "midi": "evaluation_import_strategies/midi/mozart-eine-kleine-nachtmusik-1.mid",
+  "turns": [
+   {
+    "user": "Je voudrais mettre evaluation_import_strategies/midi/mozart-eine-kleine-nachtmusik-1.mid sur mon 42 Type Odin. Analyse le fichier et propose-moi une transposition.",
+    "reply": "Le fichier `evaluation_import_strategies/midi/mozart-eine-kleine-nachtmusik-1.mid` compte **5 390 notes** sur 4 canaux, sans percussion. L’ambitus va de **43** (sol2) à **88** (mi6). La signature indique **1 dièse, majeur** : lecture estimée **sol majeur**. Durée d’environ 5 min 20 s.\n\nLe **42 Type Odin** est chromatique (basse 48–59, chant 60–89). Toutes les classes sont jouables, mais la basse ne couvre qu’une octave.\n\n**Meilleure transposition : +3 demi-tons** (sol majeur vers **si♭ majeur**).\n\n| Décalage | Notes posées | Manquantes | Avec repli d’octave | Basse sur piste basse |\n|---|---|---|---|---|\n| **+3** | **5 345** | **45** | **5 390** | 709 / 1 786 |\n| +2 | 5 295 | 95 | 5 390 | 782 |\n| +1 | 5 294 | 96 | 5 390 | 788 |\n| 0 | 5 275 | 115 | 5 390 | 869 |\n| +4 | 5 267 | 123 | 5 390 | 699 |\n| −1 | 5 255 | 135 | 5 390 | 944 |\n| +5 | 5 242 | 148 | 5 390 | 428 |\n| −2 | 5 235 | 155 | 5 390 | 956 |\n\nSans repli, **45 notes** tombent hors de la gamme (surtout trop graves pour la basse, qui commence à 48). Avec le **repli d’octave**, les 5 390 notes se posent. Sur cette gamme, « toutes les tonalités » reste relatif : la basse n’a qu’une octave, donc beaucoup de fondamentales seront reportées plus haut (page *Gammes livrées avec APrint Studio*, *Petits orgues de rue*). Ces pages ne sont pas relues : à vérifier à l’oreille ou avec un arrangeur.\n\nJe propose d’importer à **+3** avec repli d’octave. Dites-moi si vous acceptez, ou si vous préférez un autre décalage (par exemple 0, qui met plus de basses sur la piste basse, au prix de 115 notes hors gamme sans repli).",
+    "asked": [
+     "command midi.scan",
+     "command midi.fit"
+    ],
+    "done": [],
+    "seconds": 16.5,
+    "holes": 0
+   },
+   {
+    "user": "Oui, importe avec la transposition que tu proposes.",
+    "reply": "L’import est fait : le carton **mozart-eine-kleine-nachtmusik-1** est ouvert sur le **42 Type Odin**, à **+3 demi-tons**, avec repli d’octave.\n\n- **5 390** trous\n- **0** note hors gamme\n- aucun groupe en double\n\nLe fichier n’est pas encore enregistré sur disque (pas de chemin). On peut l’enregistrer, ou relire les contrôles et l’harmonie avant d’arranger.",
+    "asked": [
+     "command midi.import"
+    ],
+    "done": [
+     "midi.import: made and opened \"mozart-eine-kleine-nachtmusik-1\", {\"holes\":5390,\"unmatched\":0}"
+    ],
+    "seconds": 11.8,
+    "holes": 5390
+   }
+  ]
+ }
+]

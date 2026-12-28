@@ -76,7 +76,8 @@ fn loop_points(start: i64, end: i64, length: usize) -> (u32, u32, bool) {
     (0, length, false)
 }
 
-fn decode_wav(bytes: &[u8]) -> Option<(u32, Vec<i16>)> {
+/// Sample rate and mono samples of a WAV.
+pub(crate) fn decode_wav(bytes: &[u8]) -> Option<(u32, Vec<i16>)> {
     let mut reader = hound::WavReader::new(Cursor::new(bytes)).ok()?;
     let spec = reader.spec();
     if spec.channels == 0 || spec.sample_rate == 0 {

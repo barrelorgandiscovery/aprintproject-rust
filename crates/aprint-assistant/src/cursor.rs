@@ -96,12 +96,18 @@ fn root_url(base_url: &str) -> String {
 
 fn full_prompt(messages: &[ChatMessage], tools: &[ToolSpec]) -> String {
     let mut out = String::from(
-        "You are the APrint Studio assistant running through the Cursor API.\n\
+         "You are the APrint Studio assistant running through the Cursor API.\n\
          Do not edit files, do not run a shell, and do not clone a repository.\n\
          Act only with the tools below. The studio runs those tools on this computer.\n\
-         The SYSTEM block already contains desk, book, catalog, library, instrument, and capabilities.\n\
+         The SYSTEM block already contains desk, book, catalog, library, and compact capabilities.\n\
          Do not query those again unless you need a fresh state after a command.\n\
          After the needed tools have run, reply with plain text. Do not repeat the same query.\n\
+         One book edit per turn. If a command returns needs_confirm, ask the person and wait for yes.\n\
+         MIDI: midi.scan, midi.fit, propose the best transposition, import only after the person accepts.\n\
+         Export: export.wav, export.ogg, export.pdf, export.movie, or export.midi. Show the path.\n\
+         Arrangement: propose under the scale constraints, ask, then hole.add_many once.\n\
+         To remove, shorten, or move holes: script.run with args.source (Lua) and args.dry_run true, then again without dry_run.\n\
+         query target help with topic lua gives the script rules and tested scripts. model.build and model.run use the model editor.\n\
          query target checks lists book problems. There is no target book.problems.\n\
          To show the staff score, command view.score with args.show true.\n\
          query target capabilities returns uncovered_notes. An empty list means every scale note has a sample.\n\

@@ -235,6 +235,11 @@ pub fn catalog() -> &'static [CommandDesc] {
             edits: true,
         },
         CommandDesc {
+            id: "hole.add_many",
+            label: "Add holes",
+            edits: true,
+        },
+        CommandDesc {
             id: "view.fit",
             label: "Fit",
             edits: false,
@@ -277,6 +282,16 @@ pub fn catalog() -> &'static [CommandDesc] {
         CommandDesc {
             id: "play.rewind",
             label: "Rewind",
+            edits: false,
+        },
+        CommandDesc {
+            id: "play.preview",
+            label: "Preview holes",
+            edits: false,
+        },
+        CommandDesc {
+            id: "chord.voice",
+            label: "Voice chords",
             edits: false,
         },
         CommandDesc {
@@ -380,6 +395,21 @@ pub fn catalog() -> &'static [CommandDesc] {
             edits: true,
         },
         CommandDesc {
+            id: "model.build",
+            label: "Build a model",
+            edits: false,
+        },
+        CommandDesc {
+            id: "model.script",
+            label: "Edit a script box",
+            edits: false,
+        },
+        CommandDesc {
+            id: "model.run",
+            label: "Run the model",
+            edits: true,
+        },
+        CommandDesc {
             id: "guide.highlight",
             label: "Highlight",
             edits: false,
@@ -387,6 +417,46 @@ pub fn catalog() -> &'static [CommandDesc] {
         CommandDesc {
             id: "guide.clear",
             label: "Clear highlight",
+            edits: false,
+        },
+        CommandDesc {
+            id: "midi.scan",
+            label: "Scan MIDI",
+            edits: false,
+        },
+        CommandDesc {
+            id: "midi.fit",
+            label: "Fit MIDI",
+            edits: false,
+        },
+        CommandDesc {
+            id: "midi.import",
+            label: "Import MIDI",
+            edits: false,
+        },
+        CommandDesc {
+            id: "export.wav",
+            label: "Export WAV",
+            edits: false,
+        },
+        CommandDesc {
+            id: "export.ogg",
+            label: "Export Ogg",
+            edits: false,
+        },
+        CommandDesc {
+            id: "export.midi",
+            label: "Export MIDI",
+            edits: false,
+        },
+        CommandDesc {
+            id: "export.pdf",
+            label: "Export PDF",
+            edits: false,
+        },
+        CommandDesc {
+            id: "export.movie",
+            label: "Export movie",
             edits: false,
         },
     ]

@@ -17,7 +17,7 @@ Trois outils suffisent.
 
 | Outil | Rôle |
 |---|---|
-| `query` | Lire la session, le bureau, le carton, la gamme, les trous, les contrôles, la bibliothèque, le catalogue ou l’aide |
+| `query` | Lire la session, le bureau, le carton, la gamme, les trous, l’harmonie, les contrôles, la justesse d’un instrument, la bibliothèque, un MIDI, le catalogue ou l’aide |
 | `command` | Lancer une commande du catalogue, par exemple `book.open`, `edit.merge` ou `play.start` |
 | `view` | Montrer une fenêtre, déplacer la lecture, ou mettre un contrôle en évidence |
 

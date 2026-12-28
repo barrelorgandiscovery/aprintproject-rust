@@ -5,7 +5,7 @@ use midly::{
     Format as MidiFormat, Header, MetaMessage, MidiMessage, Smf, Timing, TrackEvent, TrackEventKind,
 };
 
-use crate::{Book, Event, FormatError, Hole, Scale, TimeUs, TrackDef, TrackIndex};
+use crate::{bass_group_name, Book, Event, FormatError, Hole, Scale, TimeUs, TrackDef, TrackIndex};
 
 const EXPORT_PPQ: i64 = 1000;
 const EXPORT_TEMPO: i64 = 1_000_000;
@@ -1037,19 +1037,6 @@ pub fn double_targets(scale: &Scale) -> Vec<DoubleTarget> {
         .collect();
     rows.sort_by(|a, b| a.group.cmp(&b.group));
     rows
-}
-
-/// Name of the bass group, when the scale has one.
-pub fn bass_group_name(scale: &Scale) -> Option<String> {
-    let profile = scale.profile();
-    if let Some(name) = profile
-        .group_names
-        .iter()
-        .find(|name| name.eq_ignore_ascii_case("BASSE") || name.eq_ignore_ascii_case("BASS"))
-    {
-        return Some(name.clone());
-    }
-    None
 }
 
 fn bass_flags(notes: &[MidiNote]) -> Vec<bool> {

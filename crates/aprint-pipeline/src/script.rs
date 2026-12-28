@@ -469,6 +469,10 @@ impl UserData for LuaBook {
             Ok(list)
         });
         methods.add_method("scale", |_, this, ()| Ok(LuaScale(this.0.scale().clone())));
+        methods.add_method("tempos", |lua, this, ()| book_tempo_rows(lua, &this.0));
+        methods.add_method("signatures", |lua, this, ()| {
+            book_signature_rows(lua, &this.0)
+        });
     }
 }
 
@@ -536,6 +540,38 @@ fn lyric_rows(lua: &Lua, song: &MidiFile) -> Result<Table, LuaError> {
         row.set("kind", lyric.kind.name())?;
         row.set("track", i64::from(lyric.track))?;
         list.set(index + 1, row)?;
+    }
+    Ok(list)
+}
+
+/// Tempo events of a book, with the fields of a MIDI file.
+fn book_tempo_rows(lua: &Lua, book: &Book) -> Result<Table, LuaError> {
+    let list = lua.create_table()?;
+    for (_, time, event) in book.events() {
+        if let aprint_kernel::Event::Tempo { crotchet } = event {
+            let row = lua.create_table()?;
+            row.set("start", time.0)?;
+            row.set("crotchet", crotchet.0)?;
+            list.push(row)?;
+        }
+    }
+    Ok(list)
+}
+
+fn book_signature_rows(lua: &Lua, book: &Book) -> Result<Table, LuaError> {
+    let list = lua.create_table()?;
+    for (_, time, event) in book.events() {
+        if let aprint_kernel::Event::Signature {
+            numerator,
+            denominator,
+        } = event
+        {
+            let row = lua.create_table()?;
+            row.set("start", time.0)?;
+            row.set("numerator", i64::from(numerator))?;
+            row.set("denominator", i64::from(denominator))?;
+            list.push(row)?;
+        }
     }
     Ok(list)
 }

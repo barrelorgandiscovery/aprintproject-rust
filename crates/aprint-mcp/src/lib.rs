@@ -20,8 +20,8 @@ use aprint_host::{AgentCall, AgentClient, AgentReply};
 pub use aprint_host::AGENT_PORT;
 pub use server::AprintMcp;
 
-/// How long a tool waits for the UI thread, including a screenshot frame.
-pub const CALL_TIMEOUT: Duration = Duration::from_secs(8);
+/// How long a tool waits for the UI thread, including a screenshot or an export.
+pub const CALL_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// Shared caller used by the MCP handler.
 pub trait AgentBackend: Send + Sync {

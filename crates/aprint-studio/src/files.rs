@@ -295,11 +295,24 @@ pub fn begin_open_book(ctx: &egui::Context, parent: &eframe::Frame, tx: Sender<M
         .add_filter(text.filter_book, &["book"])
         .set_parent(parent);
     spawn_work(ctx.clone(), tx, chooser_failed, move || {
+        let dialog = starting_in(dialog, crate::preferences::last_book_folder());
         match dialog.pick_file() {
-            Some(path) => load_book(path, true),
+            Some(path) => {
+                crate::preferences::update(|edit| edit.set_last_book_folder_of(&path));
+                load_book(path, true)
+            }
             None => Msg::Dismissed,
         }
     });
+}
+
+/// Opens the chooser in `folder`. With none, the system picks the folder.
+#[cfg(not(target_arch = "wasm32"))]
+fn starting_in(dialog: rfd::FileDialog, folder: Option<PathBuf>) -> rfd::FileDialog {
+    match folder {
+        Some(folder) => dialog.set_directory(folder),
+        None => dialog,
+    }
 }
 
 /// Reads and parses a book the user already named: a drop, or a book written
@@ -341,11 +354,15 @@ pub fn begin_save_dialog(
         .set_file_name(suggested)
         .set_parent(parent);
     spawn_work(ctx.clone(), tx, chooser_failed, move || {
+        let dialog = starting_in(dialog, crate::preferences::last_book_folder());
         match dialog.save_file() {
-            Some(path) => Msg::SaveTo {
-                path: ensure_book_extension(path),
-                as_2010,
-            },
+            Some(path) => {
+                crate::preferences::update(|edit| edit.set_last_book_folder_of(&path));
+                Msg::SaveTo {
+                    path: ensure_book_extension(path),
+                    as_2010,
+                }
+            }
             None => Msg::Dismissed,
         }
     });
@@ -371,9 +388,11 @@ pub fn begin_import_midi(ctx: &egui::Context, parent: &eframe::Frame, tx: Sender
         .add_filter("MIDI", &["mid", "midi", "kar"])
         .set_parent(parent);
     spawn_work(ctx.clone(), tx, chooser_failed, move || {
+        let dialog = starting_in(dialog, crate::preferences::last_midi_folder());
         let Some(path) = dialog.pick_file() else {
             return Msg::Dismissed;
         };
+        crate::preferences::update(|edit| edit.set_last_midi_folder_of(&path));
         let name = path.display().to_string();
         match std::fs::read(&path) {
             Ok(bytes) => Msg::Midi {
@@ -484,11 +503,13 @@ pub fn begin_export(
     let started = std::thread::Builder::new()
         .name("export".into())
         .spawn(move || {
+            let dialog = starting_in(dialog, crate::preferences::last_export_folder());
             let Some(path) = dialog.save_file() else {
                 let _ = tx_for_job.send(Msg::Dismissed);
                 ctx_for_job.request_repaint();
                 return;
             };
+            crate::preferences::update(|edit| edit.set_last_export_folder_of(&path));
             let path = match &kind {
                 ExportKind::Movie(_) => ensure_movie_extension(path),
                 _ => ensure_extension(path, extension),
@@ -574,6 +595,20 @@ fn stopped(cancel: Option<&AtomicBool>) -> bool {
 enum ExportError {
     Failed(String),
     Cancelled,
+}
+
+/// Writes one export to `path`. The agent catalog uses this without a file dialog.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn write_export_file(
+    path: &std::path::Path,
+    book: &aprint_kernel::Book,
+    soundfont: Option<&[u8]>,
+    kind: &ExportKind,
+) -> Result<(), String> {
+    write_export(path, book, soundfont, kind, None, None).map_err(|err| match err {
+        ExportError::Failed(message) => message,
+        ExportError::Cancelled => "export cancelled".into(),
+    })
 }
 
 #[cfg(not(target_arch = "wasm32"))]

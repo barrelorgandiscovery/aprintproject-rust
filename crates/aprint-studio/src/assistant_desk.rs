@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use aprint_app::LocalMcp;
 use aprint_assistant::{
-    run_turn, transcribe, ClientConfig, Provider, StudioTools, TurnEvent, TurnRequest,
+    run_turn, transcribe, ClientConfig, Done, Fact, Provider, StudioTools, TurnEvent, TurnRequest,
 };
 use eframe::egui;
 use serde_json::Value;
@@ -32,13 +32,23 @@ impl StudioTools for McpTools {
     }
 }
 
+/// One message of the chat.
+struct Message {
+    user: bool,
+    text: String,
+    /// What the commands of a reply did, whatever its text says.
+    facts: Vec<Fact>,
+}
+
 /// Chat state for the optional assistant.
 pub struct AssistantDesk {
     open: bool,
     floating: bool,
     open_preferences: bool,
     draft: String,
-    lines: Vec<(bool, String)>,
+    lines: Vec<Message>,
+    /// Effects of the turn that is running.
+    facts: Vec<Fact>,
     busy: bool,
     status: String,
     partial: String,
@@ -49,6 +59,8 @@ pub struct AssistantDesk {
     recorder: Option<crate::voice::Recorder>,
     speech_rx: Option<Receiver<Result<String, String>>>,
     transcribing: bool,
+    /// The selection of the book in one line.
+    selection: Option<String>,
 }
 
 impl AssistantDesk {
@@ -61,6 +73,7 @@ impl AssistantDesk {
             open_preferences: false,
             draft: String::new(),
             lines: Vec::new(),
+            facts: Vec::new(),
             busy: false,
             status: String::new(),
             partial: String::new(),
@@ -71,6 +84,7 @@ impl AssistantDesk {
             recorder: None,
             speech_rx: None,
             transcribing: false,
+            selection: None,
         }
     }
 
@@ -143,12 +157,17 @@ impl AssistantDesk {
                 Ok(WorkerMsg::Event(TurnEvent::Tool { name, detail })) => {
                     self.status = tool_status(&name, &detail);
                 }
+                Ok(WorkerMsg::Event(TurnEvent::Fact(fact))) => self.facts.push(fact),
                 Ok(WorkerMsg::Done(Ok(text))) => {
-                    self.lines.push((false, text));
+                    self.push_reply(text);
                     self.finish_turn();
                     break;
                 }
                 Ok(WorkerMsg::Done(Err(err))) => {
+                    // A turn that failed late may have changed the book first.
+                    if !self.facts.is_empty() {
+                        self.push_reply(String::new());
+                    }
                     if err != "stopped" {
                         self.error = Some(localize_assistant_error(&err));
                     }
@@ -162,6 +181,15 @@ impl AssistantDesk {
                 }
             }
         }
+    }
+
+    fn push_reply(&mut self, text: String) {
+        let facts = std::mem::take(&mut self.facts);
+        self.lines.push(Message {
+            user: false,
+            text,
+            facts,
+        });
     }
 
     fn poll_speech(&mut self) {
@@ -190,6 +218,11 @@ impl AssistantDesk {
                 self.speech_rx = None;
             }
         }
+    }
+
+    /// What the next question can call "this". `None` when nothing is selected.
+    pub fn set_selection(&mut self, line: Option<String>) {
+        self.selection = line;
     }
 
     pub fn show_docked(&mut self, ui: &mut egui::Ui, client: Option<LocalMcp>) {
@@ -268,7 +301,8 @@ impl AssistantDesk {
             }
             ui.add_space(f32::from(theme::SPACE_SM));
         }
-        let composer = 96.0;
+        let selection = self.selection.as_deref().filter(|_| enabled);
+        let composer = if selection.is_some() { 120.0 } else { 96.0 };
         let available = ui.available_height();
         let scroll_h = if docked {
             // A bottom panel sizes to its content. Using the leftover window
@@ -292,8 +326,8 @@ impl AssistantDesk {
                         if self.lines.is_empty() {
                             editor_ui::hint_line(ui, text.assistant_empty);
                         }
-                        for (user, line) in &self.lines {
-                            message_bubble(ui, *user, line);
+                        for message in &self.lines {
+                            message_bubble(ui, message);
                         }
                         if self.busy {
                             pending_bubble(ui, &self.phase_text(), &self.partial);
@@ -321,6 +355,9 @@ impl AssistantDesk {
         } else {
             text.assistant_placeholder
         };
+        if let Some(line) = self.selection.as_deref().filter(|_| enabled) {
+            editor_ui::hint_line(ui, line);
+        }
         let edit = ui.add_enabled(
             composing,
             egui::TextEdit::multiline(&mut self.draft)
@@ -444,7 +481,12 @@ impl AssistantDesk {
         }
         self.draft.clear();
         self.error = None;
-        self.lines.push((true, user.clone()));
+        self.facts.clear();
+        self.lines.push(Message {
+            user: true,
+            text: user.clone(),
+            facts: Vec::new(),
+        });
         self.busy = true;
         self.status = "sending".into();
         self.partial.clear();
@@ -457,16 +499,17 @@ impl AssistantDesk {
             .lines
             .iter()
             .take(self.lines.len().saturating_sub(1))
-            .map(|(is_user, text)| {
-                (
-                    if *is_user {
-                        "user".into()
-                    } else {
-                        "assistant".into()
-                    },
-                    text.clone(),
-                )
+            .filter(|message| !message.text.is_empty())
+            .map(|message| {
+                let role = if message.user { "user" } else { "assistant" };
+                (role.into(), message.text.clone())
             })
+            .collect();
+        let facts = self
+            .lines
+            .iter()
+            .flat_map(|message| &message.facts)
+            .map(|fact| fact.log.clone())
             .collect();
         let language = crate::preferences::current().language.code().to_string();
         let config = match assistant_config() {
@@ -481,6 +524,7 @@ impl AssistantDesk {
             config,
             language,
             history,
+            facts,
             user,
             send_book_summary: crate::preferences::ai_send_book_summary(),
             send_hole_list: crate::preferences::ai_send_hole_list(),
@@ -532,7 +576,41 @@ impl AssistantDesk {
     }
 }
 
-fn message_bubble(ui: &mut egui::Ui, user: bool, line: &str) {
+/// What a reply did, one line per effect. A reply without any says so, because
+/// its text may tell otherwise.
+fn done_lines(facts: &[Fact]) -> Vec<String> {
+    let text = crate::i18n::t();
+    if facts.is_empty() {
+        return vec![text.assistant_done_nothing.into()];
+    }
+    let fill = crate::i18n::fill;
+    facts
+        .iter()
+        .map(|fact| match &fact.done {
+            Done::Edited { before, after } => fill(
+                text.assistant_done_edited,
+                &[
+                    ("before", &before.to_string()),
+                    ("after", &after.to_string()),
+                ],
+            ),
+            Done::Opened { title, holes: None } => {
+                fill(text.assistant_done_opened, &[("name", title)])
+            }
+            Done::Opened {
+                title,
+                holes: Some(holes),
+            } => fill(
+                text.assistant_done_made,
+                &[("name", title), ("n", &holes.to_string())],
+            ),
+            Done::Written { path } => fill(text.assistant_done_written, &[("path", path)]),
+        })
+        .collect()
+}
+
+fn message_bubble(ui: &mut egui::Ui, message: &Message) {
+    let user = message.user;
     let text = crate::i18n::t();
     let label = if user {
         text.assistant_you
@@ -556,7 +634,15 @@ fn message_bubble(ui: &mut egui::Ui, user: bool, line: &str) {
                     ui.set_width((bubble - 16.0).max(80.0));
                     editor_ui::hint_line(ui, label);
                     ui.add_space(f32::from(theme::SPACE_XS));
-                    ui.label(egui::RichText::new(line).color(theme::TEXT));
+                    if !message.text.is_empty() {
+                        ui.label(egui::RichText::new(&message.text).color(theme::TEXT));
+                    }
+                    if !user {
+                        ui.add_space(f32::from(theme::SPACE_XS));
+                        for line in done_lines(&message.facts) {
+                            editor_ui::hint_line(ui, &line);
+                        }
+                    }
                 });
         });
     });
@@ -748,7 +834,23 @@ fn speech_ready_for(provider: Provider, base_url: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{phase_label, query_label, tool_status, with_elapsed};
+    use super::{done_lines, phase_label, query_label, tool_status, with_elapsed};
+    use aprint_assistant::{Done, Fact};
+
+    #[test]
+    fn a_reply_shows_what_it_did_or_that_it_did_nothing() {
+        let nothing = crate::i18n::t().assistant_done_nothing;
+        assert_eq!(done_lines(&[]), vec![nothing]);
+        let edit = Fact {
+            done: Done::Edited {
+                before: 1614,
+                after: 885,
+            },
+            log: String::new(),
+        };
+        let lines = done_lines(&[edit]);
+        assert!(lines[0].contains("1614") && lines[0].contains("885"));
+    }
 
     #[test]
     fn send_and_think_are_named() {

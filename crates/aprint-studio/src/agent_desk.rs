@@ -5,7 +5,7 @@
 use std::time::Duration;
 
 use aprint_host::{catalog_json, command_known, AgentCall, AgentInbox, AgentReply};
-use aprint_kernel::{check, Book, Hole, HoleId, TimeUs, TrackIndex};
+use aprint_kernel::{Book, Hole, HoleId, TimeUs, TrackIndex};
 use eframe::egui::{self, ColorImage};
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
@@ -108,7 +108,10 @@ impl StudioApp {
     fn handle_agent(&mut self, call: AgentCall) -> AgentReply {
         match call {
             AgentCall::Query { target, args } => self.handle_query(&target, &args),
-            AgentCall::Command { id, args } => self.handle_command(&id, &args),
+            AgentCall::Command { id, args } if command_known(&id) => {
+                self.reported_command(&id, &args)
+            }
+            AgentCall::Command { id, .. } => AgentReply::err(format!("unknown command {id}")),
             AgentCall::View { args } => self.handle_view(&args, false),
             AgentCall::Resource { uri } => self.handle_resource(&uri),
         }
@@ -125,40 +128,48 @@ impl StudioApp {
             }
             "instrument" => self.query_instrument(args),
             "capabilities" => self.query_capabilities(args),
+            "music" => self.query_music(args),
+            "tuning" => self.query_tuning(args),
+            "midi" => self.cmd_midi_scan(args),
+            "midi_fit" => self.cmd_midi_fit(args),
+            #[cfg(not(target_arch = "wasm32"))]
+            "model" => self.query_model(),
             "help" => AgentReply::ok(help_json(help_topic(args))),
-            "book" => match self.host.active_book() {
-                Some(book) => AgentReply::ok(book_json(book, self.host.is_dirty())),
-                None => AgentReply::err("no active book"),
+            "book" => match self.query_book(args) {
+                Ok(value) => AgentReply::ok(value),
+                Err(err) => AgentReply::err(err),
             },
-            "scale" => match self.host.active_book() {
-                Some(book) => AgentReply::ok(scale_json(book)),
-                None => AgentReply::err("no active book"),
+            "scale" => match self.query_scale(args) {
+                Ok(value) => AgentReply::ok(value),
+                Err(err) => AgentReply::err(err),
             },
             "holes" => self.query_holes(args),
             "checks" => match self.host.active_book() {
                 Some(book) => AgentReply::ok(json!({
-                    "issues": check(book).into_iter().map(|issue| json!({
-                        "kind": format!("{:?}", issue.kind),
-                        "holes": issue.holes.iter().map(|id| id.0).collect::<Vec<_>>(),
-                    })).collect::<Vec<_>>()
+                    "length_us": book.length_us().0,
+                    "issues": super::agent_facts::check_rows(book),
                 })),
                 None => AgentReply::err("no active book"),
             },
             other => AgentReply::err(format!(
-                "unknown query target {other}. Use session, desk, book, scale, holes, checks, library, instrument, capabilities, catalog, or help."
+                "unknown query target {other}. Use session, desk, book, scale, holes, music, checks, library, instrument, capabilities, tuning, midi, midi_fit, model, catalog, or help."
             )),
         }
     }
 
-    fn query_holes(&self, args: &Value) -> AgentReply {
-        let Some(book) = self.host.active_book() else {
-            return AgentReply::err("no active book");
+    pub(super) fn query_holes(&self, args: &Value) -> AgentReply {
+        let (book, _) = match self.book_for_query(args) {
+            Ok(value) => value,
+            Err(err) => return AgentReply::err(err),
         };
         let start = args.get("start_us").and_then(Value::as_i64);
         let end = args.get("end_us").and_then(Value::as_i64);
+        let group = args.get("group").and_then(Value::as_str);
+        let only_selected = args.get("selected").and_then(Value::as_bool) == Some(true);
         let holes: Vec<Value> = book
             .holes()
             .into_iter()
+            .filter(|(id, _)| !only_selected || self.selection.contains(id))
             .filter(|(_, hole)| match (start, end) {
                 (Some(start), Some(end)) => {
                     hole.start.0 < end && hole.start.0 + hole.length.0 > start
@@ -166,6 +177,15 @@ impl StudioApp {
                 (Some(start), None) => hole.start.0 + hole.length.0 > start,
                 (None, Some(end)) => hole.start.0 < end,
                 (None, None) => true,
+            })
+            .filter(|(_, hole)| {
+                group.is_none_or(|group| {
+                    matches!(
+                        book.scale().tracks().get(hole.track.0 as usize),
+                        Some(aprint_kernel::TrackDef::Note { pipe_stop_group: Some(name), .. })
+                            if name.eq_ignore_ascii_case(group)
+                    )
+                })
             })
             .map(|(id, hole)| {
                 let mut row = json!({
@@ -198,10 +218,8 @@ impl StudioApp {
         AgentReply::ok(json!({ "holes": holes }))
     }
 
-    fn handle_command(&mut self, id: &str, args: &Value) -> AgentReply {
-        if !command_known(id) {
-            return AgentReply::err(format!("unknown command {id}"));
-        }
+    /// One catalog command. `reported_command` calls it and adds the numbers.
+    pub(super) fn run_command(&mut self, id: &str, args: &Value) -> AgentReply {
         match id {
             "book.open" => self.cmd_open(args),
             "book.new" => self.cmd_new(args),
@@ -222,7 +240,7 @@ impl StudioApp {
                 AgentReply::ok(self.desk_json())
             }
             "edit.clear_selection" => {
-                self.selection.clear();
+                self.clear_selection();
                 AgentReply::ok(self.desk_json())
             }
             "edit.select" => self.cmd_select(args),
@@ -282,6 +300,7 @@ impl StudioApp {
                 AgentReply::ok(self.desk_json())
             }
             "hole.add" => self.cmd_add_hole(args),
+            "hole.add_many" => self.cmd_add_holes(args),
             "view.fit" => {
                 self.pending_view = PendingView::FitHeight;
                 AgentReply::ok(self.desk_json())
@@ -320,6 +339,8 @@ impl StudioApp {
                 self.rewind();
                 AgentReply::ok(self.desk_json())
             }
+            "play.preview" => self.cmd_play_preview(args),
+            "chord.voice" => self.cmd_chord_voice(args),
             "library.open" => self.cmd_library(args),
             "instrument.open" => self.cmd_instrument_open(args),
             "instrument.new" => self.cmd_instrument_new(args),
@@ -364,7 +385,9 @@ impl StudioApp {
                 AgentReply::ok(self.desk_json())
             }
             "window.focus" => self.cmd_focus(args),
-            "script.run" => self.cmd_script(args),
+            "script.run" | "model.build" | "model.script" | "model.run" => {
+                self.run_script_command(id, args)
+            }
             "guide.highlight" => {
                 self.guide = args.get("name").and_then(Value::as_str).map(str::to_string);
                 if let Some(ids) = args.get("hole_ids").and_then(Value::as_array) {
@@ -379,6 +402,14 @@ impl StudioApp {
                 self.guide = None;
                 AgentReply::ok(self.desk_json())
             }
+            "midi.scan" => self.cmd_midi_scan(args),
+            "midi.fit" => self.cmd_midi_fit(args),
+            "midi.import" => self.cmd_midi_import(args),
+            "export.wav" => self.cmd_export(args, "wav"),
+            "export.ogg" => self.cmd_export(args, "ogg"),
+            "export.midi" => self.cmd_export(args, "midi"),
+            "export.pdf" => self.cmd_export(args, "pdf"),
+            "export.movie" => self.cmd_export(args, "movie"),
             other => AgentReply::err(format!("command {other} is not wired")),
         }
     }
@@ -470,7 +501,7 @@ impl StudioApp {
             self.selected_instrument = Some(name);
         }
         self.open_document(Book::new(scale, title), None);
-        self.selection.clear();
+        self.clear_selection();
         self.status = format!("Opened {title}.");
         AgentReply::ok(self.session_json())
     }
@@ -514,7 +545,7 @@ impl StudioApp {
         if index < self.document_views.len() {
             self.document_views.remove(index);
         }
-        self.selection.clear();
+        self.clear_selection();
         AgentReply::ok(self.session_json())
     }
 
@@ -558,6 +589,328 @@ impl StudioApp {
             AgentReply::ok(self.desk_json())
         } else {
             AgentReply::err(self.status.clone())
+        }
+    }
+
+    fn cmd_add_holes(&mut self, args: &Value) -> AgentReply {
+        let Some(rows) = args.get("holes").and_then(Value::as_array) else {
+            return AgentReply::err("hole.add_many needs holes");
+        };
+        if rows.is_empty() {
+            return AgentReply::err("hole.add_many needs at least one hole");
+        }
+        let Some(book) = self.host.active_book() else {
+            return AgentReply::err("no active book");
+        };
+        let track_count = book.scale().tracks().len();
+        let ids =
+            crate::view::fresh_hole_ids(book.holes().into_iter().map(|(id, _)| id), rows.len());
+        let mut holes = Vec::with_capacity(rows.len());
+        for (index, row) in rows.iter().enumerate() {
+            let track = row.get("track").and_then(Value::as_u64).unwrap_or(0) as usize;
+            if track >= track_count {
+                return AgentReply::err(format!("hole.add_many track {track} is not on the scale"));
+            }
+            let start = row.get("start_us").and_then(Value::as_i64).unwrap_or(0);
+            let length = row
+                .get("length_us")
+                .and_then(Value::as_i64)
+                .unwrap_or(200_000);
+            if length <= 0 {
+                return AgentReply::err("hole.add_many length_us must be positive");
+            }
+            holes.push((
+                ids[index],
+                Hole::new(TrackIndex(track as u16), TimeUs(start), TimeUs(length)),
+            ));
+        }
+        let count = holes.len();
+        if self.apply_edit(
+            aprint_kernel::Edit::AddHoles { holes },
+            &format!("Added {count} holes."),
+        ) {
+            AgentReply::ok(json!({
+                "added": count,
+                "desk": self.desk_json(),
+            }))
+        } else {
+            AgentReply::err(self.status.clone())
+        }
+    }
+
+    fn query_book(&self, args: &Value) -> Result<Value, String> {
+        let (book, dirty) = self.book_for_query(args)?;
+        Ok(book_json(book, dirty))
+    }
+
+    fn query_scale(&self, args: &Value) -> Result<Value, String> {
+        let (book, _) = self.book_for_query(args)?;
+        Ok(scale_json(book))
+    }
+
+    pub(super) fn book_for_query(&self, args: &Value) -> Result<(&Book, bool), String> {
+        if let Some(index) = args.get("book").and_then(Value::as_u64) {
+            let index = index as usize;
+            let Some(book) = self.host.book(index) else {
+                return Err(format!("no book at index {index}"));
+            };
+            return Ok((book, self.host.document_dirty(index)));
+        }
+        let Some(book) = self.host.active_book() else {
+            return Err("no active book".into());
+        };
+        Ok((book, self.host.is_dirty()))
+    }
+
+    fn cmd_midi_scan(&mut self, args: &Value) -> AgentReply {
+        match read_midi_arg(args) {
+            Ok((path, data)) => match aprint_formats::scan_midi(&data) {
+                Ok(scan) => AgentReply::ok(midi_scan_json(&path, &scan)),
+                Err(err) => AgentReply::err(err.to_string()),
+            },
+            Err(err) => AgentReply::err(err),
+        }
+    }
+
+    fn cmd_midi_fit(&mut self, args: &Value) -> AgentReply {
+        match self.midi_fit_report(args) {
+            Ok(value) => AgentReply::ok(value),
+            Err(err) => AgentReply::err(err),
+        }
+    }
+
+    fn cmd_midi_import(&mut self, args: &Value) -> AgentReply {
+        let report = match self.midi_fit_report(args) {
+            Ok(value) => value,
+            Err(err) => return AgentReply::err(err),
+        };
+        if args.get("confirm").and_then(Value::as_bool) != Some(true) {
+            let mut body = report;
+            if let Some(object) = body.as_object_mut() {
+                object.insert("needs_confirm".into(), json!(true));
+                object.insert(
+                    "confirm_with".into(),
+                    json!("midi.import with the same path and instrument, args.confirm true, and the proposed semitones"),
+                );
+            }
+            return AgentReply::ok(body);
+        }
+        let path = match read_midi_arg(args) {
+            Ok((path, _)) => path,
+            Err(err) => return AgentReply::err(err),
+        };
+        let data = match std::fs::read(&path) {
+            Ok(data) => data,
+            Err(err) => return AgentReply::err(err.to_string()),
+        };
+        let (instrument, scale) = match self.midi_scale(args) {
+            Ok(value) => value,
+            Err(err) => return AgentReply::err(err),
+        };
+        let options = midi_options(args, report.get("proposed"));
+        match aprint_formats::import_midi_with(&data, &scale, options.clone()) {
+            Ok(imported) => {
+                let unmatched = imported.unmatched.len();
+                let leftover = imported.unmatched;
+                let mut book = imported.book;
+                let title = crate::midi_import::book_title(&path.display().to_string());
+                book.set_title(title.clone());
+                if let Some(name) = instrument.clone() {
+                    book.meta_mut().instrument_name = name;
+                }
+                let holes = book.hole_count();
+                let prefix = format!("Imported {title}. {unmatched} notes unmatched.");
+                if let Some(name) = instrument.clone() {
+                    self.open_generated_book(book, name, prefix);
+                } else {
+                    self.halt_audio();
+                    self.adopt_book_scale(&book);
+                    self.open_document(book, None);
+                    self.clear_selection();
+                    self.playhead_us = 0;
+                    self.audition_holes.clear();
+                    self.announce_book_instrument(prefix);
+                }
+                self.remember_unmatched(leftover);
+                AgentReply::ok(json!({
+                    "imported": true,
+                    "title": title,
+                    "instrument": instrument,
+                    "holes": holes,
+                    "unmatched": unmatched,
+                    "semitones": options.semitones,
+                    "fold_octaves": options.fold_octaves,
+                    "double_groups": options.double_groups,
+                    "session": self.session_json(),
+                }))
+            }
+            Err(err) => AgentReply::err(err.to_string()),
+        }
+    }
+
+    fn midi_fit_report(&mut self, args: &Value) -> Result<Value, String> {
+        let (path, data) = read_midi_arg(args)?;
+        let scan = aprint_formats::scan_midi(&data).map_err(|err| err.to_string())?;
+        let (instrument, scale) = self.midi_scale(args)?;
+        let ranked = aprint_formats::rank_transpositions(&scan.notes, &scale, 24);
+        let best = ranked.first().copied();
+        let requested = args
+            .get("semitones")
+            .and_then(Value::as_i64)
+            .map(|value| value as i32);
+        let semitones = requested.unwrap_or_else(|| best.map(|fit| fit.semitones).unwrap_or(0));
+        let fold = args
+            .get("fold_octaves")
+            .and_then(Value::as_bool)
+            .unwrap_or_else(|| {
+                best.is_some_and(|fit| {
+                    fit.semitones == semitones && fit.folded_matched > fit.matched
+                })
+            });
+        let options = aprint_formats::MidiImportOptions {
+            semitones,
+            fold_octaves: fold,
+            double_groups: string_list(args.get("double_groups")),
+        };
+        let fit = aprint_formats::fit_midi(&scan.notes, &scale, options.clone());
+        let coverage = aprint_formats::scale_coverage(&scan.notes, &scale, semitones);
+        let doubles = aprint_formats::double_targets(&scale);
+        Ok(json!({
+            "path": path.display().to_string(),
+            "instrument": instrument,
+            "scale": scale.name(),
+            "scan": midi_scan_json(&path, &scan),
+            "best": best.map(transpose_json),
+            "ranked": ranked.iter().take(8).copied().map(transpose_json).collect::<Vec<_>>(),
+            "proposed": {
+                "semitones": semitones,
+                "fold_octaves": fold,
+                "double_groups": options.double_groups,
+                "matched": fit.matched,
+                "unmatched": fit.unmatched,
+                "holes": fit.holes,
+                "bass_on_bass": fit.bass_on_bass,
+                "bass_notes": fit.bass_notes,
+            },
+            "unmatched_pitches": fit.pitches.iter().take(24).map(|pitch| json!({
+                "midi": pitch.midi,
+                "channel": pitch.channel,
+                "count": pitch.count,
+                "kind": format!("{:?}", pitch.kind),
+            })).collect::<Vec<_>>(),
+            "coverage": {
+                "whole": coverage.whole,
+                "demand": coverage.demand,
+                "groups": coverage.groups.iter().map(|group| json!({
+                    "name": group.name,
+                    "bass": group.bass,
+                    "class_tracks": group.class_tracks,
+                })).collect::<Vec<_>>(),
+            },
+            "double_targets": doubles.iter().map(|target| json!({
+                "group": target.group,
+                "shared": target.shared,
+            })).collect::<Vec<_>>(),
+        }))
+    }
+
+    fn midi_scale(
+        &mut self,
+        args: &Value,
+    ) -> Result<(Option<String>, aprint_kernel::Scale), String> {
+        self.ensure_instrument_library();
+        if let Some(name) = args.get("instrument").and_then(Value::as_str) {
+            let found = match_instrument_name(&self.instrument_names(), name)?;
+            let scale = self
+                .instruments
+                .iter()
+                .find(|item| item.instrument.name == found)
+                .map(|item| item.instrument.scale.clone())
+                .ok_or_else(|| format!("unknown instrument {found}"))?;
+            return Ok((Some(found), scale));
+        }
+        if let Some(name) = self.selected_instrument.clone() {
+            if let Some(item) = self
+                .instruments
+                .iter()
+                .find(|item| item.instrument.name == name)
+            {
+                return Ok((Some(name), item.instrument.scale.clone()));
+            }
+        }
+        if let Some(book) = self.host.active_book() {
+            let name = book.meta().instrument_name.clone();
+            return Ok((
+                if name.is_empty() { None } else { Some(name) },
+                book.scale().clone(),
+            ));
+        }
+        Err("midi.fit needs args.instrument, a selected instrument, or an open book".into())
+    }
+
+    fn cmd_export(&mut self, args: &Value, kind: &str) -> AgentReply {
+        let Some(book) = self.host.active_book().cloned() else {
+            return AgentReply::err("no active book");
+        };
+        let path = match export_path(args, self.host.active_path(), &book, kind) {
+            Ok(path) => path,
+            Err(err) => return AgentReply::err(err),
+        };
+        if path.exists() && args.get("confirm").and_then(Value::as_bool) != Some(true) {
+            return AgentReply::ok(json!({
+                "needs_confirm": true,
+                "path": path.display().to_string(),
+                "kind": kind,
+            }));
+        }
+        if let Some(parent) = path.parent() {
+            if !parent.as_os_str().is_empty() {
+                if let Err(err) = std::fs::create_dir_all(parent) {
+                    return AgentReply::err(err.to_string());
+                }
+            }
+        }
+        let result = match kind {
+            "midi" => aprint_formats::export_midi(&book)
+                .map_err(|err| err.to_string())
+                .and_then(|bytes| std::fs::write(&path, bytes).map_err(|err| err.to_string())),
+            "wav" => crate::files::write_export_file(
+                &path,
+                &book,
+                self.soundfont.as_deref(),
+                &crate::files::ExportKind::Wav,
+            ),
+            "ogg" => crate::files::write_export_file(
+                &path,
+                &book,
+                self.soundfont.as_deref(),
+                &crate::files::ExportKind::Ogg,
+            ),
+            "pdf" => crate::files::write_export_file(
+                &path,
+                &book,
+                None,
+                &crate::files::ExportKind::Pdf(pdf_options(args)),
+            ),
+            "movie" => crate::files::write_export_file(
+                &path,
+                &book,
+                self.soundfont.as_deref(),
+                &crate::files::ExportKind::Movie(movie_options(args)),
+            ),
+            other => Err(format!("unknown export {other}")),
+        };
+        match result {
+            Ok(()) => AgentReply::ok(json!({
+                "exported": true,
+                "kind": kind,
+                "path": path.display().to_string(),
+                "title": book.title(),
+                "instrument": book.meta().instrument_name,
+                "length_us": book.length_us().0,
+                "holes": book.hole_count(),
+            })),
+            Err(err) => AgentReply::err(err),
         }
     }
 
@@ -670,67 +1023,19 @@ impl StudioApp {
         AgentReply::ok(self.desk_json())
     }
 
-    fn cmd_script(&mut self, args: &Value) -> AgentReply {
-        #[cfg(target_arch = "wasm32")]
-        {
-            let _ = args;
-            return AgentReply::err("scripts stay on the desktop studio");
+    #[cfg(not(target_arch = "wasm32"))]
+    fn run_script_command(&mut self, id: &str, args: &Value) -> AgentReply {
+        match id {
+            "model.build" => self.cmd_model_build(args),
+            "model.script" => self.cmd_model_script(args),
+            "model.run" => self.cmd_model_run(args),
+            _ => self.cmd_script(args),
         }
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            let Some(book) = self.host.active_book().cloned() else {
-                return AgentReply::err("no active book");
-            };
-            let source = if let Some(source) = args.get("source").and_then(Value::as_str) {
-                source.to_string()
-            } else if let Some(name) = args.get("name").and_then(Value::as_str) {
-                let Some(library) = self.library.as_ref() else {
-                    return AgentReply::err("open an instrument folder first");
-                };
-                match library.read_book_script(name) {
-                    Ok(source) => source,
-                    Err(err) => return AgentReply::err(err.to_string()),
-                }
-            } else {
-                return AgentReply::err("script.run needs name or source");
-            };
-            let root = self
-                .library
-                .as_ref()
-                .map(|library| library.root().to_path_buf());
-            let host = aprint_pipeline::share(aprint_pipeline::FolderHost::new(root));
-            let selection: Vec<Hole> = self
-                .selected_holes()
-                .into_iter()
-                .map(|(_, hole)| hole)
-                .collect();
-            match aprint_pipeline::run_book_script(
-                &source,
-                &book,
-                &selection,
-                self.selected_instrument.as_deref(),
-                &[],
-                &host,
-            ) {
-                Ok(run) => {
-                    match run.effect {
-                        aprint_pipeline::BookEffect::None => {}
-                        aprint_pipeline::BookEffect::ReplaceHoles(holes) => {
-                            self.apply_script_holes(&holes);
-                        }
-                        aprint_pipeline::BookEffect::ReplaceSelection(holes) => {
-                            let ids: Vec<HoleId> = self.selection.iter().copied().collect();
-                            self.apply_script_selection(&ids, &holes);
-                        }
-                    }
-                    AgentReply::ok(json!({
-                        "printed": run.printed,
-                        "desk": self.desk_json(),
-                    }))
-                }
-                Err(err) => AgentReply::err(err),
-            }
-        }
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn run_script_command(&mut self, _id: &str, _args: &Value) -> AgentReply {
+        AgentReply::err("scripts stay on the desktop studio")
     }
 
     fn session_json(&self) -> Value {
@@ -748,14 +1053,16 @@ impl StudioApp {
         })
     }
 
-    fn desk_json(&self) -> Value {
+    pub(super) fn desk_json(&self) -> Value {
         json!({
             "windows": self.open_window_ids(),
             "focus": self.focus_window,
             "tool": tool_name(self.tool),
             "selection": self.selection.iter().map(|id| id.0).collect::<Vec<_>>(),
+            "selected": self.selected_json(),
             "playhead_us": self.shown_us(),
             "playing": self.playing,
+            "previewing": self.preview_end_us.is_some(),
             "status": self.status,
             "highlight": self.guide,
             "layers": {
@@ -842,7 +1149,7 @@ impl StudioApp {
         self.query_instrument(args)
     }
 
-    fn selected_instrument_samples(&self) -> Vec<aprint_repository::InstrumentSample> {
+    pub(super) fn selected_instrument_samples(&self) -> Vec<aprint_repository::InstrumentSample> {
         let Some(name) = self.selected_instrument.as_deref() else {
             return Vec::new();
         };
@@ -1165,14 +1472,14 @@ impl StudioApp {
         Ok(())
     }
 
-    fn instrument_names(&self) -> Vec<String> {
+    pub(super) fn instrument_names(&self) -> Vec<String> {
         self.instruments
             .iter()
             .map(|item| item.instrument.name.clone())
             .collect()
     }
 
-    fn ensure_instrument_library(&mut self) {
+    pub(super) fn ensure_instrument_library(&mut self) {
         if !self.instruments.is_empty() {
             return;
         }
@@ -1239,7 +1546,7 @@ impl StudioApp {
             }
             "model" => self
                 .model_tools
-                .first_window_id()
+                .latest_window_id()
                 .map(|id| egui::ViewportId::from_hash_of(("aprint-model-editor", id))),
             _ => None,
         }
@@ -1410,8 +1717,12 @@ fn help_json(topic: &str) -> Value {
         "instruments" | "instrument.new" => {
             "Open an instrument folder, then query instrument or capabilities. Build a scale with scale.set, scale.add_notes, and scale.add_group. Add WAV files with sample.add, map their key range, then instrument.save. instrument.new starts a blank instrument; it does not load the repository."
         }
-        "scripts" => "Open the scripts window and run a Lua file on the open book.",
-        "checks" => "query target checks lists short holes, short gaps, and overlaps. There is no target book.problems.",
+        "scripts" => "command window.scripts opens the scripts window. command script.run runs a Lua script on the open book. query target help with topic lua gives the script rules, the functions, and tested scripts.",
+        #[cfg(not(target_arch = "wasm32"))]
+        "script.run" | "script" | "lua" | "model" | "model.build" | "model.script" | "model.run" => {
+            aprint_assistant::scripting_notes()
+        }
+        "checks" => "query target checks lists short holes, short gaps, and overlaps, with track, midi, and start_us. touch_only true means two holes meet end to end; false means they cover each other. There is no target book.problems.",
         "view.score" | "score" => {
             "command id view.score with args.show true shows the staff score under the book. There is no window named partition."
         }
@@ -1419,20 +1730,270 @@ fn help_json(topic: &str) -> Value {
             "query target capabilities returns uncovered_notes. An empty list means every scale note has a sample."
         }
         "edit.merge" => {
-            "command id edit.merge joins overlapping holes. Undo restores the book."
+            "command id edit.merge joins overlapping holes. It also joins notes that touch, so a repeated note is no longer struck again. Undo restores the book."
+        }
+        "edit" | "edit.delete" | "edit.ligature" | "edit.pick" | "edit.octave_up" | "edit.octave_down" | "edit.select" | "edit.copy" => {
+            "These commands work on the selection. args.hole_ids sets it in the same call. edit.delete removes the holes. edit.ligature joins notes of one track that follow each other closely into one hole. edit.pick cuts each hole to one short length and keeps its start. edit.octave_up and edit.octave_down add the same notes one octave away. The reply gives changed, before, and after. To remove, shorten, lengthen, or move many notes by a rule, use script.run; query help with topic lua."
+        }
+        "edit.transpose" => {
+            "command id edit.transpose with args.semitones moves every hole of the book. A note without a track at the new pitch stays."
         }
         "hole.add" => {
             "command id hole.add with args.track, args.start_us, and args.length_us. Undo restores the book."
         }
+        "selection" | "selected" => {
+            "query target desk has selected: the number of holes, their start_us and end_us, tracks, groups, and bars. dragged is what the person dragged: start_us and end_us for a passage, tracks for tracks, all of them for a rectangle. A dragged passage with 0 holes is an empty place. selected null means nothing is selected. query target holes with selected true lists only these holes. script.run gives them to the script as selection. edit.transpose moves the whole book, never the selection alone."
+        }
         "scale" | "holes" | "chords" | "fondamentale" => {
-            "query target scale lists every track with index, kind, midi, and group. query target holes lists holes with track, midi, start_us, and length_us. There is no target tracks, notes, groups, or fundamental."
+            "query target scale lists every track with index, kind, midi, and group. query target music gives the key and the chord of each bar. query target holes lists holes with track, midi, start_us, and length_us. There is no target tracks, notes, groups, or fundamental."
+        }
+        "music" | "key" | "tempo" | "bars" => {
+            "query target music gives the tempo, the time signature, an estimated key with its second candidate, and the chord of each bar. A chord with a field or is close to that other reading. Add start_us and end_us to also get the notes by group in time order, the upper line, the percussion, and the registers. next_start_us says where to continue. source assumed on tempo or meter means the book does not store it."
+        }
+        "chord.voice" | "voicing" => {
+            "command chord.voice with args.chords, for example [\"Dm7\", \"G7\", \"C\"] or [{symbol, start_us, length_us, melody_midi}]. Optional: group, bass_group, bass false, voices from 1 to 6 (3 by default), start_us. A chord without a time follows the one before and fills its bar. Returns playable tracks, the tones left out, and holes ready for play.preview or hole.add_many. already_sounding lists holes of the book on the same tracks, which are left alone. Writes nothing."
+        }
+        "play.preview" | "preview" => {
+            "command play.preview plays an idea without writing it. args.chords as in chord.voice, or args.holes as [{track, start_us, length_us}]. with_book true adds the holes of the book over the same span. stops as [{group, stop}] chooses the pipe stops; without it the stops open in the book are used, and a silent group gets its first stop. 30 seconds at most. play.stop stops it. You cannot hear the result: ask the person."
+        }
+        "tuning" | "temperament" => {
+            "query target tuning with an optional name measures the recordings of an instrument, in cents from equal temperament at A 440 Hz. rough_unisons are two ranks that beat on one note. rough_fifths are fifths far from pure. It measures the recordings, not the organ."
         }
         "guide.highlight" => {
             "command id guide.highlight with args.name set to a control, for example Create tool. Leave the book unchanged."
         }
+        "midi" | "midi.scan" => {
+            "command midi.scan with args.path or args.name. Returns notes, duration, range, channels, and key signature. Does not write a book."
+        }
+        "midi.fit" | "midi_fit" => {
+            "command midi.fit with args.path and args.instrument. Ranks transpositions. proposed.semitones is the best shift. Propose that shift to the person. Do not import yet."
+        }
+        "midi.import" => {
+            "command midi.import first without confirm: it returns needs_confirm and the proposed transposition. After the person says yes, call midi.import again with confirm true and the accepted semitones."
+        }
+        "export" | "export.wav" | "export.ogg" | "export.midi" | "export.pdf" | "export.movie" => {
+            "command export.wav, export.ogg, export.midi, export.pdf, or export.movie. args.path is optional; the default sits beside the open book. An existing file returns needs_confirm unless confirm is true."
+        }
+        "hole.add_many" => {
+            "command hole.add_many with args.holes as [{track, start_us, length_us}]. One undo step. Use it after the person accepts an arrangement."
+        }
+        "harmony" | "arrangement" => {
+            "Read query music, then the bars you need with start_us and end_us. chord.voice puts chords on existing tracks. play.preview lets the person hear an option. Ask which one to keep. After they choose, hole.add_many once with the holes of that option."
+        }
+        id if command_known(id) => {
+            return json!({
+                "topic": id,
+                "text": "A catalog command with no other notes. Call it with command and this id.",
+                "command": catalog_query(&json!({ "name": id })),
+            });
+        }
         _ => "Read aprint://desk, then query, then command. Use view to show a window. book.new creates a book. book.open needs args.path or args.name. query library lists instruments and books. If instruments is empty, the default repository is data/repository relative to the current directory.",
     };
     json!({ "topic": topic, "text": text })
+}
+
+fn midi_scan_json(path: &std::path::Path, scan: &aprint_formats::MidiScan) -> Value {
+    json!({
+        "path": path.display().to_string(),
+        "notes": scan.notes.len(),
+        "duration_us": scan.duration.0,
+        "lowest": scan.lowest,
+        "highest": scan.highest,
+        "channels": scan.channels,
+        "percussion_notes": scan.percussion_notes,
+        "key_signature": scan.key_signature.map(|(alter, minor)| json!({
+            "alter": alter,
+            "minor": minor,
+        })),
+    })
+}
+
+fn transpose_json(fit: aprint_formats::TransposeFit) -> Value {
+    json!({
+        "semitones": fit.semitones,
+        "matched": fit.matched,
+        "unmatched": fit.unmatched,
+        "folded_matched": fit.folded_matched,
+        "bass_on_bass": fit.bass_on_bass,
+        "bass_notes": fit.bass_notes,
+    })
+}
+
+fn midi_options(args: &Value, proposed: Option<&Value>) -> aprint_formats::MidiImportOptions {
+    let semitones = args
+        .get("semitones")
+        .and_then(Value::as_i64)
+        .or_else(|| {
+            proposed
+                .and_then(|value| value.get("semitones"))
+                .and_then(Value::as_i64)
+        })
+        .unwrap_or(0) as i32;
+    let fold = args
+        .get("fold_octaves")
+        .and_then(Value::as_bool)
+        .or_else(|| {
+            proposed
+                .and_then(|value| value.get("fold_octaves"))
+                .and_then(Value::as_bool)
+        })
+        .unwrap_or(false);
+    aprint_formats::MidiImportOptions {
+        semitones,
+        fold_octaves: fold,
+        double_groups: string_list(args.get("double_groups")),
+    }
+}
+
+fn string_list(value: Option<&Value>) -> Vec<String> {
+    value
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(str::to_string)
+        .collect()
+}
+
+fn read_midi_arg(args: &Value) -> Result<(std::path::PathBuf, Vec<u8>), String> {
+    let path = resolve_midi_path(args)?;
+    let data = std::fs::read(&path).map_err(|err| format!("{}: {err}", path.display()))?;
+    Ok((path, data))
+}
+
+fn resolve_midi_path(args: &Value) -> Result<std::path::PathBuf, String> {
+    if let Some(path) = args.get("path").and_then(Value::as_str) {
+        let candidate = std::path::PathBuf::from(path);
+        if candidate.is_file() {
+            return Ok(candidate);
+        }
+        if let Some(found) = find_midi(path) {
+            return Ok(found);
+        }
+        return Err(format!("midi.scan could not find {path}"));
+    }
+    let needle = args
+        .get("name")
+        .or_else(|| args.get("query"))
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    if needle.is_empty() {
+        return Err("midi.scan needs args.path or args.name".into());
+    }
+    find_midi(needle).ok_or_else(|| format!("midi.scan could not find a MIDI file named {needle}"))
+}
+
+fn find_midi(needle: &str) -> Option<std::path::PathBuf> {
+    let tokens: Vec<String> = needle
+        .split(|ch: char| !ch.is_ascii_alphanumeric())
+        .filter(|token| token.len() >= 2)
+        .map(|token| token.to_ascii_lowercase())
+        .collect();
+    if tokens.is_empty() {
+        return None;
+    }
+    let mut found = Vec::new();
+    for root in book_search_roots() {
+        collect_midis(&root, &mut found, 80);
+    }
+    found.into_iter().find(|path| {
+        let hay = path.display().to_string().to_ascii_lowercase();
+        tokens.iter().all(|token| hay.contains(token))
+    })
+}
+
+fn collect_midis(root: &std::path::Path, out: &mut Vec<std::path::PathBuf>, limit: usize) {
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return;
+    };
+    let mut entries: Vec<_> = entries.flatten().collect();
+    entries.sort_by_key(|entry| entry.file_name());
+    for entry in entries {
+        if out.len() >= limit {
+            return;
+        }
+        let path = entry.path();
+        if path.is_dir() {
+            collect_midis(&path, out, limit);
+        } else if path
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("mid") || ext.eq_ignore_ascii_case("kar"))
+        {
+            out.push(path);
+        }
+    }
+}
+
+fn export_path(
+    args: &Value,
+    active: Option<&std::path::Path>,
+    book: &Book,
+    kind: &str,
+) -> Result<std::path::PathBuf, String> {
+    let extension = match kind {
+        "wav" => "wav",
+        "ogg" => "ogg",
+        "midi" => "mid",
+        "pdf" => "pdf",
+        "movie" => "mp4",
+        other => return Err(format!("unknown export {other}")),
+    };
+    if let Some(path) = args.get("path").and_then(Value::as_str) {
+        let mut path = std::path::PathBuf::from(path);
+        if path.extension().is_none() {
+            path.set_extension(extension);
+        }
+        return Ok(path);
+    }
+    let stem = active
+        .and_then(|path| path.file_stem())
+        .and_then(|name| name.to_str())
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| {
+            let title = book.title().trim();
+            if title.is_empty() {
+                "untitled"
+            } else {
+                title
+            }
+        });
+    let folder = active
+        .and_then(|path| path.parent())
+        .map(std::path::Path::to_path_buf)
+        .unwrap_or_else(|| {
+            std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."))
+        });
+    Ok(folder.join(format!("{stem}.{extension}")))
+}
+
+fn pdf_options(args: &Value) -> aprint_print::PrintOptions {
+    let paper = match args.get("paper").and_then(Value::as_str).unwrap_or("a4") {
+        "a3" | "A3" => aprint_print::Paper::A3,
+        "letter" | "Letter" => aprint_print::Paper::Letter,
+        _ => aprint_print::Paper::A4,
+    };
+    let orientation = if args.get("landscape").and_then(Value::as_bool) == Some(true) {
+        aprint_print::Orientation::Landscape
+    } else {
+        aprint_print::Orientation::Portrait
+    };
+    aprint_print::PrintOptions {
+        paper,
+        orientation,
+        copy: aprint_print::PrintCopy::default(),
+    }
+}
+
+fn movie_options(args: &Value) -> aprint_video::MovieOptions {
+    let mut options = aprint_video::MovieOptions::default();
+    if let Some(width) = args.get("width").and_then(Value::as_u64) {
+        options.width = width as u32;
+    }
+    if let Some(height) = args.get("height").and_then(Value::as_u64) {
+        options.height = height as u32;
+    }
+    options
 }
 
 fn default_repository() -> std::path::PathBuf {
@@ -1463,7 +2024,7 @@ fn resolve_instrument_folder(path: &std::path::Path) -> Result<std::path::PathBu
     ))
 }
 
-fn match_instrument_name(names: &[String], query: &str) -> Result<String, String> {
+pub(super) fn match_instrument_name(names: &[String], query: &str) -> Result<String, String> {
     let query = query.trim();
     if query.is_empty() {
         return Err("instrument name is empty".into());
@@ -1900,6 +2461,24 @@ mod tests {
         let text = help["text"].as_str().unwrap();
         assert!(text.contains("query target scale"), "{text}");
         assert!(text.contains("midi"), "{text}");
+    }
+
+    #[test]
+    fn help_lua_gives_the_script_rules() {
+        for topic in ["lua", "script.run", "model.build"] {
+            let help = help_json(topic);
+            let text = help["text"].as_str().unwrap();
+            assert!(text.contains("replace_holes"), "{topic}");
+            assert!(text.contains("function ports()"), "{topic}");
+        }
+    }
+
+    #[test]
+    fn help_midi_fit_proposes_the_best_shift() {
+        let help = help_json("midi.fit");
+        let text = help["text"].as_str().unwrap();
+        assert!(text.contains("proposed.semitones"), "{text}");
+        assert!(text.contains("Do not import yet"), "{text}");
     }
 
     #[test]

@@ -54,6 +54,9 @@ La langue est enregistrée sous le code `en`, `fr`, `nl` ou `de`. `--language` r
 | `recent_books` | liste vide | Dix derniers cartons, le plus récent en premier |
 | `recent_instrument_folders` | liste vide | Dix derniers dossiers d’instruments |
 | `recent_instruments` | liste vide | Dix derniers `.instrumentbundle` |
+| `last_book_folder` | absent | Dossier du dernier carton choisi dans la fenêtre d’ouverture ou d’enregistrement |
+| `last_midi_folder` | absent | Dossier du dernier MIDI choisi dans la fenêtre d’import |
+| `last_export_folder` | absent | Dossier du dernier export WAV, Ogg, film ou PDF |
 | `ai_enabled` | faux | Assistant allumé |
 | `ai_provider` | `off` | Fournisseur de l’assistant |
 | `ai_model` | vide | Modèle |
@@ -63,6 +66,8 @@ La langue est enregistrée sous le code `en`, `fr`, `nl` ou `de`. `--language` r
 | `ai_max_steps` | 24 | Tours d’outils avant une réponse, borné de 4 à 64 |
 
 `reload_last_instrument_folder` ne s’applique qu’au bureau. Au démarrage, le studio prend le premier chemin encore présent dans `recent_instrument_folders`. `--repository` gagne pour ce lancement.
+
+`last_book_folder`, `last_midi_folder` et `last_export_folder` ne s’appliquent qu’au bureau. La fenêtre de choix s’ouvre dans ce dossier. S’il est absent ou n’existe plus, le système choisit le dossier de départ.
 
 ## Préférences dans la fenêtre
 

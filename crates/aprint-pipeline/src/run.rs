@@ -438,7 +438,7 @@ fn walk_upstream(graph: &Graph, id: u64, kept: &mut HashSet<u64>) {
     }
 }
 
-fn depth_of(graph: &Graph, id: u64) -> i32 {
+pub(crate) fn depth_of(graph: &Graph, id: u64) -> i32 {
     fn walk(graph: &Graph, id: u64, seen: &mut HashSet<u64>) -> i32 {
         if !seen.insert(id) {
             return 1;

@@ -350,6 +350,7 @@ catalog! {
     stop: { en: "Stop", fr: "Arrêter", nl: "Stoppen", de: "Stopp" }
     play_at_time: { en: "Play at time", fr: "Jouer à l'instant", nl: "Afspelen op tijdstip", de: "Ab Zeitpunkt abspielen" }
     stopped: { en: "Stopped", fr: "Arrêté", nl: "Gestopt", de: "Gestoppt" }
+    previewing: { en: "Playing an idea. The book is unchanged.", fr: "Écoute d'une idée. Le carton d'orgue est inchangé.", nl: "Een idee wordt afgespeeld. Het boek is ongewijzigd.", de: "Eine Idee wird abgespielt. Das Buch ist unverändert." }
     guide_banner: { en: "Guide: {name}", fr: "Guide : {name}", nl: "Gids: {name}", de: "Hinweis: {name}" }
     playing: { en: "playing", fr: "lecture", nl: "afspelen", de: "Wiedergabe" }
     pan: { en: "Pan", fr: "Déplacer", nl: "Schuiven", de: "Verschieben" }
@@ -418,6 +419,9 @@ catalog! {
     assistant_disabled: { en: "Turn the assistant on in Preferences.", fr: "Activez l'assistant dans les Préférences.", nl: "Zet de assistent aan in Voorkeuren.", de: "Schalten Sie den Assistenten in den Einstellungen ein." }
     assistant_open_preferences: { en: "Open Preferences", fr: "Ouvrir les Préférences", nl: "Voorkeuren openen", de: "Einstellungen öffnen" }
     assistant_placeholder: { en: "Ask the assistant", fr: "Demander à l'assistant", nl: "Vraag de assistent", de: "Assistenten fragen" }
+    assistant_selection_time: { en: "The assistant sees your selection: {from} to {to}, {n} holes.", fr: "L'assistant voit votre sélection : de {from} à {to}, {n} trous.", nl: "De assistent ziet je selectie: {from} tot {to}, {n} gaten.", de: "Der Assistent sieht Ihre Auswahl: {from} bis {to}, {n} Löcher." }
+    assistant_selection_tracks: { en: "The assistant sees your selection: tracks {tracks}, {n} holes.", fr: "L'assistant voit votre sélection : pistes {tracks}, {n} trous.", nl: "De assistent ziet je selectie: sporen {tracks}, {n} gaten.", de: "Der Assistent sieht Ihre Auswahl: Spuren {tracks}, {n} Löcher." }
+    assistant_selection_both: { en: "The assistant sees your selection: {from} to {to}, tracks {tracks}, {n} holes.", fr: "L'assistant voit votre sélection : de {from} à {to}, pistes {tracks}, {n} trous.", nl: "De assistent ziet je selectie: {from} tot {to}, sporen {tracks}, {n} gaten.", de: "Der Assistent sieht Ihre Auswahl: {from} bis {to}, Spuren {tracks}, {n} Löcher." }
     assistant_send: { en: "Send", fr: "Envoyer", nl: "Versturen", de: "Senden" }
     assistant_stop: { en: "Stop", fr: "Arrêter", nl: "Stoppen", de: "Stopp" }
     assistant_you: { en: "You", fr: "Vous", nl: "U", de: "Sie" }
@@ -436,6 +440,11 @@ catalog! {
     assistant_thinking: { en: "The assistant is thinking…", fr: "L'assistant réfléchit…", nl: "De assistent denkt na…", de: "Der Assistent denkt nach…" }
     assistant_writing: { en: "The assistant is writing…", fr: "L'assistant rédige…", nl: "De assistent schrijft…", de: "Der Assistent schreibt…" }
     assistant_waiting: { en: "Still waiting for a reply. This can take a while…", fr: "Toujours en attente d'une réponse. Cela peut prendre un moment…", nl: "Nog wachten op een antwoord. Dit kan even duren…", de: "Noch keine Antwort. Das kann eine Weile dauern…" }
+    assistant_done_nothing: { en: "Book unchanged", fr: "Carton d'orgue inchangé", nl: "Boek ongewijzigd", de: "Buch unverändert" }
+    assistant_done_edited: { en: "Book changed: {before} → {after} holes", fr: "Carton d'orgue modifié : {before} → {after} trous", nl: "Boek gewijzigd: {before} → {after} gaten", de: "Buch geändert: {before} → {after} Löcher" }
+    assistant_done_opened: { en: "Book opened: {name}", fr: "Carton d'orgue ouvert : {name}", nl: "Boek geopend: {name}", de: "Buch geöffnet: {name}" }
+    assistant_done_made: { en: "Book created: {name}, {n} holes", fr: "Carton d'orgue créé : {name}, {n} trous", nl: "Boek gemaakt: {name}, {n} gaten", de: "Buch erstellt: {name}, {n} Löcher" }
+    assistant_done_written: { en: "File written: {path}", fr: "Fichier écrit : {path}", nl: "Bestand geschreven: {path}", de: "Datei geschrieben: {path}" }
     assistant_waiting_run: { en: "Waiting for the previous reply to finish…", fr: "Attente de la fin de la réponse précédente…", nl: "Wachten tot het vorige antwoord klaar is…", de: "Warten, bis die vorige Antwort fertig ist…" }
     assistant_working: { en: "The assistant is acting on the studio…", fr: "L'assistant agit sur le studio…", nl: "De assistent werkt in de studio…", de: "Der Assistent arbeitet im Studio…" }
     assistant_commanding: { en: "Running a studio command…", fr: "L'assistant lance une commande…", nl: "Studio-opdracht wordt uitgevoerd…", de: "Studio-Befehl wird ausgeführt…" }

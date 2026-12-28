@@ -37,6 +37,16 @@ The test fails when a bound name has no heading, when a heading on those two pag
 
 5. Say in the page whether a script box can call it today. `book_holes` returns a holes value with `count()` only. Walking holes is `book:holes()`, and that method is registered for a script box. `replace_holes` is a book-script return key. A script box does not apply it.
 
+## The assistant's notes
+
+`crates/aprint-assistant/corpus/scripting.md` gives the assistant the script rules, the functions, and tested scripts. When a name or a return key changes, update that page too, then run:
+
+```bash
+cargo test -p aprint-assistant --test scripting_notes
+```
+
+The test runs every Lua block and builds the JSON graph of the page.
+
 ## Read the site
 
 ```bash

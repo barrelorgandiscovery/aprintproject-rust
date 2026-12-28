@@ -15,7 +15,7 @@ A picture of a named window is allowed. It confirms what the person sees. Hole d
 | Surface | What it is |
 |---|---|
 | Session | Open books, paths, dirty flags, undo, the active instrument, playback position |
-| Desk | Named windows, focus, active tool, selection, playhead, layers, status line, open dialogs |
+| Desk | Named windows, focus, active tool, selection with its time, bars, tracks, and dragged range, playhead, layers, status line, open dialogs |
 | Command catalog | Stable ids the menus, keys, Lua, and MCP all call |
 | Resources | Reads that need no filter: session, desk, one book, the library, the catalog, short help |
 | Prompts | Guided turns: explain the desk, check a book, import MIDI, edit the selection |
@@ -26,11 +26,13 @@ Window ids are stable names: `studio`, `new-book`, `instrument`, `scripts`, `mod
 
 | Tool | Job |
 |---|---|
-| `query` | A filtered read: session, book, holes in a time range, checks, library, catalog, help. A book read includes the title, the metadata, and the scale profile |
+| `query` | A filtered read: session, book, holes in a time range, music (tempo, time signature, estimated key, chord of each bar), checks, tuning of an instrument, library, catalog, help. A book read includes the title, the metadata, and the scale profile |
 | `command` | Run one catalog id with JSON arguments. An edit is one undo step. The reply carries the new desk summary and any report |
 | `view` | Visual help. Optional PNG of a named window, scroll to a time or a hole, highlight a named control or hole |
 
 `run_script`, `play.start`, `book.save`, and `window.scripts` are command ids. They are not extra tools.
+
+`chord.voice` and `play.preview` never change the book. `chord.voice` returns holes that `hole.add_many` can write. `play.preview` plays them.
 
 A missing book, a missing instrument, or an unknown command id is an MCP error. A dirty close, an overwrite, or a library write returns `needs_confirm` unless the call sets `confirm`.
 
@@ -41,9 +43,9 @@ Each user-facing operation has one id. The studio menu calls that id. MCP `comma
 | Group | Examples |
 |---|---|
 | Books | `book.new`, `book.open`, `book.save`, `book.save_2010`, `book.close`, `book.activate` |
-| Edit | `edit.undo`, `edit.redo`, `edit.select`, `edit.copy`, `edit.paste`, `edit.delete`, `hole.add`, `hole.move`, `edit.merge`, `edit.transpose`, `edit.octave_up`, `edit.octave_down`, `edit.pick`, `edit.ligature` |
+| Edit | `edit.undo`, `edit.redo`, `edit.select`, `edit.copy`, `edit.paste`, `edit.delete`, `hole.add`, `hole.move`, `chord.voice`, `edit.merge`, `edit.transpose`, `edit.octave_up`, `edit.octave_down`, `edit.pick`, `edit.ligature` |
 | View | `view.fit`, `view.zoom`, `view.scroll`, `view.tool`, `view.layer`, `view.playhead`, `view.score` |
-| Hear and export | `play.start`, `play.stop`, `play.rewind`, `export.wav`, `export.ogg`, `export.midi`, `export.pdf`, `export.movie` |
+| Hear and export | `play.start`, `play.stop`, `play.rewind`, `play.preview`, `export.wav`, `export.ogg`, `export.midi`, `export.pdf`, `export.movie` |
 | Library | `library.open`, `instrument.open`, `scale.open` |
 | Tools | `window.scripts`, `window.model`, `window.recognition`, `window.capture`, `script.run`, `midi.import` |
 | Guide | `window.focus`, `guide.highlight`, `guide.clear` |

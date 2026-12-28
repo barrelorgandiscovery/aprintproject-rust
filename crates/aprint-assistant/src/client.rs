@@ -75,22 +75,27 @@ pub fn mcp_tools() -> Vec<ToolSpec> {
     vec![
         ToolSpec {
             name: "query",
-            description: "Read the studio. target is session, desk, book, scale, holes, checks, library, instrument, capabilities, catalog, or help. scale lists tracks with midi and group. holes include midi. catalog and help accept name or topic.",
+            description: "Read the studio. target is session, desk, book, scale, holes, music, checks, library, instrument, capabilities, tuning, midi, midi_fit, model, catalog, or help. scale lists tracks with midi and group. holes come in time order with midi, and take start_us, end_us, group, and selected true for the holes the person selected. music gives tempo, time signature, estimated key, and the chord of each bar, with the notes by group when start_us or end_us is set. tuning measures the recordings of an instrument in cents. midi and midi_fit need path or name. model reads the graph of the model editor. catalog and help accept name or topic; help topic lua gives the script rules.",
             parameters: json!({
                 "type": "object",
                 "properties": {
                     "target": { "type": "string" },
+                    "book": { "type": "integer" },
                     "start_us": { "type": "integer" },
                     "end_us": { "type": "integer" },
+                    "group": { "type": "string" },
+                    "selected": { "type": "boolean" },
                     "name": { "type": "string" },
-                    "topic": { "type": "string" }
+                    "topic": { "type": "string" },
+                    "path": { "type": "string" },
+                    "instrument": { "type": "string" }
                 },
                 "required": ["target"]
             }),
         },
         ToolSpec {
             name: "command",
-            description: "Run one catalog command id. book.new needs args.instrument. book.open needs args.path or args.name. library.open uses args.path or data/repository. Other examples: edit.merge, instrument.select, play.start.",
+            description: "Run one catalog command id. book.new needs args.instrument. book.open needs args.path or args.name. midi.fit ranks transpositions. midi.import needs confirm after the person accepts. export.wav writes a file. hole.add_many adds several holes in one undo. script.run runs Lua on the open book: args.source or args.name, args.parameters, args.dry_run. chord.voice puts args.chords, such as Dm7 and G7, on playable tracks and writes nothing. play.preview plays args.chords or args.holes without writing them. model.build opens a graph from args.boxes and args.links, model.run runs it. Other examples: edit.merge, instrument.select, play.start.",
             parameters: json!({
                 "type": "object",
                 "properties": {
@@ -102,11 +107,12 @@ pub fn mcp_tools() -> Vec<ToolSpec> {
         },
         ToolSpec {
             name: "view",
-            description: "Show the desk. highlight names a control. hole_ids selects holes. scroll_to_us moves the playhead.",
+            description: "Show the desk. highlight names a control. hole_ids selects holes. scroll_to_us moves the playhead. include_image asks for a PNG; hole counts still come from query.",
             parameters: json!({
                 "type": "object",
                 "properties": {
                     "window": { "type": "string" },
+                    "include_image": { "type": "boolean" },
                     "highlight": { "type": "string" },
                     "hole_ids": { "type": "array", "items": { "type": "integer" } },
                     "scroll_to_us": { "type": "integer" }

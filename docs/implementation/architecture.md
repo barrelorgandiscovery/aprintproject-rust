@@ -16,7 +16,7 @@ APrint Studio est un espace de travail Cargo. Chaque crate a un rôle. Les fenê
 | `aprint-pipeline` | Graphe du model editor et scripts Lua. |
 | `aprint-model-editor` | Fenêtre du graphe. |
 | `aprint-mcp` | Serveur MCP : `query`, `command`, `view`. |
-| `aprint-assistant` | Tour de chat : RAG, Rig, appels d’outils. |
+| `aprint-assistant` | Tour de chat : RAG sur `corpus/` et `docs/connaissance/`, Rig, appels d’outils. |
 | `aprint-app` | Chargement des extensions à la compilation, démarrage MCP. |
 | `aprint-print` | PDF du carton imprimé. |
 | `aprint-recognize`, `aprint-scan` | Lecture d’une photo de carton. |

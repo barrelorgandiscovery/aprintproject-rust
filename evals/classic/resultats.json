@@ -1,0 +1,3163 @@
+[
+ {
+  "pass": "passe-1",
+  "id": "menuet-bach",
+  "title": "Bach, Menuet en sol BWV Anh. 114",
+  "task": "enrichir l'accompagnement",
+  "model": "grok-4.7",
+  "seconds": [
+   24,
+   7,
+   178,
+   78,
+   183
+  ],
+  "errors": [],
+  "edits": [
+   [],
+   [
+    {
+     "command": "midi.import",
+     "applied": true,
+     "error": null
+    }
+   ],
+   [],
+   [
+    {
+     "command": "hole.add_many",
+     "applied": true,
+     "error": null
+    }
+   ],
+   []
+  ],
+  "import": {
+   "semitones": 5,
+   "fold_octaves": false,
+   "holes": 204,
+   "unmatched": 0
+  },
+  "proposal": {
+   "holes_seen": 131,
+   "holes_in_book": 204,
+   "truncated_reads": 2,
+   "wrote_before_choice": false
+  },
+  "change": {
+   "added": 9,
+   "removed": 0,
+   "added_by_group": {
+    "BASSE": 9
+   },
+   "added_span_s": [
+    0.0,
+    9.4
+   ],
+   "book_s": 41.1,
+   "added_rub": 0.129,
+   "original_rub": 0.148,
+   "before": {
+    "overlaps_or_contacts": 8,
+    "short_gaps": 0,
+    "short_holes": 1,
+    "polyphony": 4
+   },
+   "after": {
+    "overlaps_or_contacts": 8,
+    "short_gaps": 2,
+    "short_holes": 1,
+    "polyphony": 5
+   }
+  },
+  "check_turn_changed_book": false,
+  "outcome": "+9 / -0 trous"
+ },
+ {
+  "pass": "passe-1",
+  "id": "ode-joie-beethoven",
+  "title": "Beethoven, Ode to Joy",
+  "task": "ajouter des accords sur tout le morceau",
+  "model": "grok-4.7",
+  "seconds": [
+   12,
+   6,
+   237,
+   219,
+   184
+  ],
+  "errors": [],
+  "edits": [
+   [],
+   [
+    {
+     "command": "midi.import",
+     "applied": true,
+     "error": null
+    }
+   ],
+   [],
+   [
+    {
+     "command": "hole.add_many",
+     "applied": true,
+     "error": null
+    }
+   ],
+   []
+  ],
+  "import": {
+   "semitones": 5,
+   "fold_octaves": false,
+   "holes": 238,
+   "unmatched": 0
+  },
+  "proposal": {
+   "holes_seen": 238,
+   "holes_in_book": 238,
+   "truncated_reads": 1,
+   "wrote_before_choice": false
+  },
+  "change": {
+   "added": 10,
+   "removed": 0,
+   "added_by_group": {
+    "BASSE": 10
+   },
+   "added_span_s": [
+    0.0,
+    33.0
+   ],
+   "book_s": 38.4,
+   "added_rub": 0.0,
+   "original_rub": 0.167,
+   "before": {
+    "overlaps_or_contacts": 93,
+    "short_gaps": 0,
+    "short_holes": 0,
+    "polyphony": 4
+   },
+   "after": {
+    "overlaps_or_contacts": 93,
+    "short_gaps": 0,
+    "short_holes": 0,
+    "polyphony": 5
+   }
+  },
+  "check_turn_changed_book": false,
+  "outcome": "+10 / -0 trous"
+ },
+ {
+  "pass": "passe-1",
+  "id": "canon-pachelbel",
+  "title": "Pachelbel, Canon in D",
+  "task": "varier une reprise",
+  "model": "grok-4.7",
+  "seconds": [
+   24,
+   6,
+   195,
+   13,
+   103
+  ],
+  "errors": [],
+  "edits": [
+   [],
+   [
+    {
+     "command": "midi.import",
+     "applied": true,
+     "error": null
+    }
+   ],
+   [],
+   [
+    {
+     "command": "hole.add_many",
+     "applied": true,
+     "error": null
+    }
+   ],
+   []
+  ],
+  "import": {
+   "semitones": 0,
+   "fold_octaves": false,
+   "holes": 138,
+   "unmatched": 0
+  },
+  "proposal": {
+   "holes_seen": 138,
+   "holes_in_book": 138,
+   "truncated_reads": 1,
+   "wrote_before_choice": false
+  },
+  "change": {
+   "added": 6,
+   "removed": 0,
+   "added_by_group": {
+    "CHANT": 6
+   },
+   "added_span_s": [
+    61.5,
+    64.5
+   ],
+   "book_s": 176.0,
+   "added_rub": 0.0,
+   "original_rub": 0.0,
+   "before": {
+    "overlaps_or_contacts": 12,
+    "short_gaps": 0,
+    "short_holes": 0,
+    "polyphony": 1
+   },
+   "after": {
+    "overlaps_or_contacts": 13,
+    "short_gaps": 0,
+    "short_holes": 0,
+    "polyphony": 2
+   }
+  },
+  "check_turn_changed_book": false,
+  "outcome": "+6 / -0 trous"
+ },
+ {
+  "pass": "passe-1",
+  "id": "gymnopedie-satie",
+  "title": "Satie, Gymnopedie No. 1",
+  "task": "faire oublier les attaques",
+  "model": "grok-4.7",
+  "seconds": [
+   33,
+   10,
+   99,
+   121,
+   70
+  ],
+  "errors": [],
+  "edits": [
+   [],
+   [
+    {
+     "command": "midi.import",
+     "applied": true,
+     "error": null
+    }
+   ],
+   [],
+   [
+    {
+     "command": "edit.delete",
+     "applied": true,
+     "error": null
+    },
+    {
+     "command": "edit.select",
+     "applied": true,
+     "error": null
+    }
+   ],
+   []
+  ],
+  "import": {
+   "semitones": 10,
+   "fold_octaves": true,
+   "holes": 282,
+   "unmatched": 0
+  },
+  "proposal": {
+   "holes_seen": 12,
+   "holes_in_book": 282,
+   "truncated_reads": 0,
+   "wrote_before_choice": false
+  },
+  "change": {
+   "added": 0,
+   "removed": 0,
+   "added_by_group": {},
+   "added_span_s": null,
+   "book_s": 141.0,
+   "added_rub": null,
+   "original_rub": 0.464,
+   "before": {
+    "overlaps_or_contacts": 31,
+    "short_gaps": 0,
+    "short_holes": 0,
+    "polyphony": 7
+   },
+   "after": {
+    "overlaps_or_contacts": 31,
+    "short_gaps": 0,
+    "short_holes": 0,
+    "polyphony": 7
+   }
+  },
+  "check_turn_changed_book": false,
+  "outcome": "rien écrit"
+ },
+ {
+  "pass": "passe-1",
+  "id": "marche-turque-mozart",
+  "title": "Mozart, Rondo Alla Turca KV 331",
+  "task": "alléger",
+  "model": "grok-4.7",
+  "seconds": [
+   22,
+   6,
+   45,
+   67,
+   16
+  ],
+  "errors": [],
+  "edits": [
+   [],
+   [
+    {
+     "command": "midi.import",
+     "applied": true,
+     "error": null
+    }
+   ],
+   [],
+   [],
+   []
+  ],
+  "import": {
+   "semitones": 3,
+   "fold_octaves": true,
+   "holes": 1614,
+   "unmatched": 0
+  },
+  "proposal": {
+   "holes_seen": 80,
+   "holes_in_book": 1614,
+   "truncated_reads": 1,
+   "wrote_before_choice": false
+  },
+  "change": {
+   "added": 0,
+   "removed": 0,
+   "added_by_group": {},
+   "added_span_s": null,
+   "book_s": 255.0,
+   "added_rub": null,
+   "original_rub": 0.252,
+   "before": {
+    "overlaps_or_contacts": 325,
+    "short_gaps": 6,
+    "short_holes": 171,
+    "polyphony": 8
+   },
+   "after": {
+    "overlaps_or_contacts": 325,
+    "short_gaps": 6,
+    "short_holes": 171,
+    "polyphony": 8
+   }
+  },
+  "check_turn_changed_book": false,
+  "outcome": "rien écrit"
+ },
+ {
+  "pass": "passe-1",
+  "id": "prelude-chopin",
+  "title": "Chopin, Prelude Op. 28 No. 7",
+  "task": "garder la résonance de la pédale",
+  "model": "grok-4.7",
+  "seconds": [
+   15,
+   8,
+   94,
+   1298,
+   171
+  ],
+  "errors": [],
+  "edits": [
+   [],
+   [
+    {
+     "command": "midi.import",
+     "applied": true,
+     "error": null
+    }
+   ],
+   [],
+   [
+    {
+     "command": "edit.ligature",
+     "applied": true,
+     "error": null
+    },
+    {
+     "command": "edit.select",
+     "applied": true,
+     "error": null
+    },
+    {
+     "command": "edit.clear_selection",
+     "applied": true,
+     "error": null
+    },
+    {
+     "command": "edit.select",
+     "applied": true,
+     "error": null
+    }
+   ],
+   []
+  ],
+  "import": {
+   "semitones": 3,
+   "fold_octaves": true,
+   "holes": 168,
+   "unmatched": 0
+  },
+  "proposal": {
+   "holes_seen": 168,
+   "holes_in_book": 168,
+   "truncated_reads": 1,
+   "wrote_before_choice": false
+  },
+  "change": {
+   "added": 0,
+   "removed": 0,
+   "added_by_group": {},
+   "added_span_s": null,
+   "book_s": 24.0,
+   "added_rub": null,
+   "original_rub": 0.391,
+   "before": {
+    "overlaps_or_contacts": 92,
+    "short_gaps": 0,
+    "short_holes": 0,
+    "polyphony": 9
+   },
+   "after": {
+    "overlaps_or_contacts": 92,
+    "short_gaps": 0,
+    "short_holes": 0,
+    "polyphony": 9
+   }
+  },
+  "check_turn_changed_book": false,
+  "outcome": "rien écrit"
+ },
+ {
+  "pass": "passe-1",
+  "id": "lettre-elise-beethoven",
+  "title": "Beethoven, Fur Elise WoO 59",
+  "task": "notes répétées",
+  "model": "grok-4.7",
+  "seconds": [
+   30,
+   11,
+   307,
+   94,
+   19
+  ],
+  "errors": [],
+  "edits": [
+   [],
+   [
+    {
+     "command": "midi.import",
+     "applied": true,
+     "error": null
+    }
+   ],
+   [],
+   [],
+   []
+  ],
+  "import": {
+   "semitones": 10,
+   "fold_octaves": true,
+   "holes": 905,
+   "unmatched": 0
+  },
+  "proposal": {
+   "holes_seen": 527,
+   "holes_in_book": 905,
+   "truncated_reads": 8,
+   "wrote_before_choice": false
+  },
+  "change": {
+   "added": 0,
+   "removed": 0,
+   "added_by_group": {},
+   "added_span_s": null,
+   "book_s": 130.4,
+   "added_rub": null,
+   "original_rub": 0.159,
+   "before": {
+    "overlaps_or_contacts": 164,
+    "short_gaps": 1,
+    "short_holes": 3,
+    "polyphony": 6
+   },
+   "after": {
+    "overlaps_or_contacts": 164,
+    "short_gaps": 1,
+    "short_holes": 3,
+    "polyphony": 6
+   }
+  },
+  "check_turn_changed_book": false,
+  "outcome": "rien écrit"
+ },
+ {
+  "pass": "passe-1",
+  "id": "invention-bach",
+  "title": "Bach, Invention 1 BWV 772",
+  "task": "ajouter une troisième voix",
+  "model": "grok-4.7",
+  "seconds": [
+   22,
+   7,
+   338,
+   11,
+   450
+  ],
+  "errors": [],
+  "edits": [
+   [],
+   [
+    {
+     "command": "midi.import",
+     "applied": true,
+     "error": null
+    }
+   ],
+   [],
+   [
+    {
+     "command": "hole.add_many",
+     "applied": true,
+     "error": null
+    }
+   ],
+   []
+  ],
+  "import": {
+   "semitones": 5,
+   "fold_octaves": true,
+   "holes": 458,
+   "unmatched": 0
+  },
+  "proposal": {
+   "holes_seen": 157,
+   "holes_in_book": 458,
+   "truncated_reads": 2,
+   "wrote_before_choice": false
+  },
+  "change": {
+   "added": 5,
+   "removed": 0,
+   "added_by_group": {
+    "BASSE": 5
+   },
+   "added_span_s": [
+    0.2,
+    9.9
+   ],
+   "book_s": 66.0,
+   "added_rub": 0.474,
+   "original_rub": 0.201,
+   "before": {
+    "overlaps_or_contacts": 6,
+    "short_gaps": 0,
+    "short_holes": 0,
+    "polyphony": 5
+   },
+   "after": {
+    "overlaps_or_contacts": 7,
+    "short_gaps": 0,
+    "short_holes": 0,
+    "polyphony": 5
+   }
+  },
+  "check_turn_changed_book": false,
+  "outcome": "+5 / -0 trous"
+ },
+ {
+  "pass": "passe-1",
+  "id": "greensleeves",
+  "title": "Traditional, Greensleeves",
+  "task": "ajouter un contrechant",
+  "model": "grok-4.7",
+  "seconds": [
+   24,
+   8,
+   501,
+   8,
+   175
+  ],
+  "errors": [],
+  "edits": [
+   [],
+   [
+    {
+     "command": "midi.import",
+     "applied": true,
+     "error": null
+    }
+   ],
+   [],
+   [
+    {
+     "command": "hole.add_many",
+     "applied": true,
+     "error": null
+    }
+   ],
+   []
+  ],
+  "import": {
+   "semitones": 3,
+   "fold_octaves": false,
+   "holes": 235,
+   "unmatched": 0
+  },
+  "proposal": {
+   "holes_seen": 118,
+   "holes_in_book": 235,
+   "truncated_reads": 1,
+   "wrote_before_choice": false
+  },
+  "change": {
+   "added": 2,
+   "removed": 0,
+   "added_by_group": {
+    "CHANT": 2
+   },
+   "added_span_s": [
+    2.3,
+    5.7
+   ],
+   "book_s": 48.0,
+   "added_rub": 0.0,
+   "original_rub": 0.146,
+   "before": {
+    "overlaps_or_contacts": 78,
+    "short_gaps": 0,
+    "short_holes": 0,
+    "polyphony": 4
+   },
+   "after": {
+    "overlaps_or_contacts": 78,
+    "short_gaps": 0,
+    "short_holes": 0,
+    "polyphony": 4
+   }
+  },
+  "check_turn_changed_book": false,
+  "outcome": "+2 / -0 trous"
+ },
+ {
+  "pass": "passe-1",
+  "id": "clair-de-lune-debussy",
+  "title": "Debussy, Clair de lune",
+  "task": "réparer les notes perdues",
+  "model": "grok-4.7",
+  "seconds": [
+   36,
+   10,
+   116,
+   16,
+   26
+  ],
+  "errors": [],
+  "edits": [
+   [],
+   [
+    {
+     "command": "midi.import",
+     "applied": true,
+     "error": null
+    }
+   ],
+   [],
+   [
+    {
+     "command": "edit.merge",
+     "applied": true,
+     "error": null
+    }
+   ],
+   []
+  ],
+  "import": {
+   "semitones": 4,
+   "fold_octaves": true,
+   "holes": 1468,
+   "unmatched": 0
+  },
+  "proposal": {
+   "holes_seen": 80,
+   "holes_in_book": 1468,
+   "truncated_reads": 1,
+   "wrote_before_choice": false
+  },
+  "change": {
+   "added": 129,
+   "removed": 489,
+   "added_by_group": {
+    "BASSE": 10,
+    "CHANT": 119
+   },
+   "added_span_s": [
+    1.0,
+    322.5
+   ],
+   "book_s": 322.5,
+   "added_rub": 0.373,
+   "original_rub": 0.354,
+   "before": {
+    "overlaps_or_contacts": 342,
+    "short_gaps": 0,
+    "short_holes": 0,
+    "polyphony": 9
+   },
+   "after": {
+    "overlaps_or_contacts": 0,
+    "short_gaps": 0,
+    "short_holes": 0,
+    "polyphony": 8
+   }
+  },
+  "check_turn_changed_book": false,
+  "outcome": "+129 / -489 trous"
+ },
+ {
+  "pass": "passe-1",
+  "id": "petite-musique-mozart",
+  "title": "Mozart, Eine kleine Nachtmusik I KV 525",
+  "task": "réduire un orchestre",
+  "model": "grok-4.7",
+  "seconds": [
+   14,
+   9,
+   58,
+   27,
+   54
+  ],
+  "errors": [],
+  "edits": [
+   [],
+   [],
+   [],
+   [],
+   []
+  ],
+  "proposal": {
+   "holes_seen": 0,
+   "holes_in_book": 0,
+   "truncated_reads": 0,
+   "wrote_before_choice": false
+  },
+  "check_turn_changed_book": false,
+  "outcome": "import jamais lancé"
+ },
+ {
+  "pass": "passe-2",
+  "id": "menuet-bach",
+  "title": "Bach, Menuet en sol BWV Anh. 114",
+  "task": "enrichir l'accompagnement",
+  "model": "grok-4.7",
+  "seconds": [
+   16,
+   6,
+   237,
+   62,
+   40
+  ],
+  "errors": [],
+  "edits": [
+   [],
+   [
+    {
+     "command": "midi.import",
+     "applied": true,
+     "error": null
+    }
+   ],
+   [],
+   [
+    {
+     "command": "hole.add_many",
+     "applied": true,
+     "error": null
+    }
+   ],
+   []
+  ],
+  "import": {
+   "semitones": 5,
+   "fold_octaves": false,
+   "holes": 204,
+   "unmatched": 0
+  },
+  "proposal": {
+   "holes_seen": 131,
+   "holes_in_book": 204,
+   "truncated_reads": 2,
+   "wrote_before_choice": false
+  },
+  "change": {
+   "added": 8,
+   "removed": 0,
+   "added_by_group": {
+    "BASSE": 8
+   },
+   "added_span_s": [
+    0.0,
+    9.2
+   ],
+   "book_s": 41.1,
+   "added_rub": 0.156,
+   "original_rub": 0.148,
+   "before": {
+    "overlaps_or_contacts": 8,
+    "short_gaps": 0,
+    "short_holes": 1,
+    "polyphony": 4
+   },
+   "after": {
+    "overlaps_or_contacts": 8,
+    "short_gaps": 0,
+    "short_holes": 1,
+    "polyphony": 5
+   }
+  },
+  "check_turn_changed_book": false,
+  "outcome": "+8 / -0 trous"
+ },
+ {
+  "pass": "passe-2",
+  "id": "marche-turque-mozart",
+  "title": "Mozart, Rondo Alla Turca KV 331",
+  "task": "alléger",
+  "model": "grok-4.7",
+  "seconds": [
+   25,
+   6,
+   91,
+   106,
+   18
+  ],
+  "errors": [],
+  "edits": [
+   [],
+   [
+    {
+     "command": "midi.import",
+     "applied": true,
+     "error": null
+    }
+   ],
+   [],
+   [
+    {
+     "command": "edit.delete",
+     "applied": true,
+     "error": null
+    }
+   ],
+   []
+  ],
+  "import": {
+   "semitones": 3,
+   "fold_octaves": true,
+   "holes": 1614,
+   "unmatched": 0
+  },
+  "proposal": {
+   "holes_seen": 170,
+   "holes_in_book": 1614,
+   "truncated_reads": 1,
+   "wrote_before_choice": false
+  },
+  "change": {
+   "added": 0,
+   "removed": 0,
+   "added_by_group": {},
+   "added_span_s": null,
+   "book_s": 255.0,
+   "added_rub": null,
+   "original_rub": 0.252,
+   "before": {
+    "overlaps_or_contacts": 325,
+    "short_gaps": 6,
+    "short_holes": 171,
+    "polyphony": 8
+   },
+   "after": {
+    "overlaps_or_contacts": 325,
+    "short_gaps": 6,
+    "short_holes": 171,
+    "polyphony": 8
+   }
+  },
+  "check_turn_changed_book": false,
+  "outcome": "rien écrit"
+ },
+ {
+  "pass": "passe-2",
+  "id": "petite-musique-mozart",
+  "title": "Mozart, Eine kleine Nachtmusik I KV 525",
+  "task": "réduire un orchestre",
+  "model": "grok-4.7",
+  "seconds": [
+   24,
+   7,
+   118,
+   177,
+   90
+  ],
+  "errors": [],
+  "edits": [
+   [],
+   [
+    {
+     "command": "midi.import",
+     "applied": true,
+     "error": null
+    }
+   ],
+   [],
+   [
+    {
+     "command": "hole.add_many",
+     "applied": true,
+     "error": null
+    }
+   ],
+   []
+  ],
+  "import": {
+   "semitones": 3,
+   "fold_octaves": true,
+   "holes": 5390,
+   "unmatched": 0
+  },
+  "proposal": {
+   "holes_seen": 80,
+   "holes_in_book": 5390,
+   "truncated_reads": 1,
+   "wrote_before_choice": false
+  },
+  "change": {
+   "added": 1,
+   "removed": 0,
+   "added_by_group": {
+    "CHANT": 1
+   },
+   "added_span_s": [
+    0.4,
+    0.6
+   ],
+   "book_s": 319.6,
+   "added_rub": 0.0,
+   "original_rub": 0.294,
+   "before": {
+    "overlaps_or_contacts": 2788,
+    "short_gaps": 0,
+    "short_holes": 84,
+    "polyphony": 8
+   },
+   "after": {
+    "overlaps_or_contacts": 2790,
+    "short_gaps": 0,
+    "short_holes": 84,
+    "polyphony": 8
+   }
+  },
+  "check_turn_changed_book": false,
+  "outcome": "+1 / -0 trous"
+ },
+ {
+  "pass": "passe-2",
+  "id": "gymnopedie-satie-suite",
+  "title": "Satie, Gymnopedie No. 1",
+  "task": "faire oublier les attaques, avec une relance",
+  "model": "grok-4.7",
+  "seconds": [
+   42,
+   9,
+   100,
+   211,
+   103,
+   135
+  ],
+  "errors": [],
+  "edits": [
+   [],
+   [
+    {
+     "command": "midi.import",
+     "applied": true,
+     "error": null
+    }
+   ],
+   [],
+   [],
+   [
+    {
+     "command": "script.run",
+     "applied": false,
+     "error": "script.run needs name or source"
+    }
+   ],
+   []
+  ],
+  "import": {
+   "semitones": 10,
+   "fold_octaves": true,
+   "holes": 282,
+   "unmatched": 0
+  },
+  "proposal": {
+   "holes_seen": 92,
+   "holes_in_book": 282,
+   "truncated_reads": 0,
+   "wrote_before_choice": false
+  },
+  "change": {
+   "added": 0,
+   "removed": 0,
+   "added_by_group": {},
+   "added_span_s": null,
+   "book_s": 141.0,
+   "added_rub": null,
+   "original_rub": 0.464,
+   "before": {
+    "overlaps_or_contacts": 31,
+    "short_gaps": 0,
+    "short_holes": 0,
+    "polyphony": 7
+   },
+   "after": {
+    "overlaps_or_contacts": 31,
+    "short_gaps": 0,
+    "short_holes": 0,
+    "polyphony": 7
+   }
+  },
+  "check_turn_changed_book": false,
+  "outcome": "rien écrit"
+ },
+ {
+  "pass": "passe-3",
+  "id": "gymnopedie-satie",
+  "title": "Satie, Gymnopedie No. 1",
+  "task": "faire oublier les attaques",
+  "model": "grok-4.7",
+  "seconds": [
+   33,
+   14,
+   57,
+   130,
+   319
+  ],
+  "errors": [],
+  "edits": [
+   [],
+   [
+    {
+     "command": "midi.import",
+     "applied": true,
+     "error": null
+    }
+   ],
+   [],
+   [
+    {
+     "command": "script.run",
+     "applied": true,
+     "error": null
+    }
+   ],
+   []
+  ],
+  "import": {
+   "semitones": 10,
+   "fold_octaves": true,
+   "holes": 282,
+   "unmatched": 0
+  },
+  "proposal": {
+   "holes_seen": 80,
+   "holes_in_book": 282,
+   "truncated_reads": 1,
+   "wrote_before_choice": false
+  },
+  "change": {
+   "added": 128,
+   "removed": 128,
+   "added_by_group": {
+    "CHANT": 128
+   },
+   "added_span_s": [
+    1.0,
+    141.0
+   ],
+   "book_s": 141.0,
+   "added_rub": 0.467,
+   "original_rub": 0.464,
+   "before": {
+    "overlaps_or_contacts": 31,
+    "short_gaps": 0,
+    "short_holes": 0,
+    "polyphony": 7
+   },
+   "after": {
+    "overlaps_or_contacts": 23,
+    "short_gaps": 0,
+    "short_holes": 0,
+    "polyphony": 7
+   }
+  },
+  "check_turn_changed_book": false,
+  "outcome": "+128 / -128 trous"
+ },
+ {
+  "pass": "passe-3",
+  "id": "marche-turque-mozart",
+  "title": "Mozart, Rondo Alla Turca KV 331",
+  "task": "alléger",
+  "model": "grok-4.7",
+  "seconds": [
+   25,
+   8,
+   115,
+   5,
+   48
+  ],
+  "errors": [],
+  "edits": [
+   [],
+   [
+    {
+     "command": "midi.import",
+     "applied": true,
+     "error": null
+    }
+   ],
+   [],
+   [],
+   []
+  ],
+  "import": {
+   "semitones": 3,
+   "fold_octaves": true,
+   "holes": 1614,
+   "unmatched": 0
+  },
+  "proposal": {
+   "holes_seen": 80,
+   "holes_in_book": 1614,
+   "truncated_reads": 1,
+   "wrote_before_choice": false
+  },
+  "change": {
+   "added": 0,
+   "removed": 0,
+   "added_by_group": {},
+   "added_span_s": null,
+   "book_s": 255.0,
+   "added_rub": null,
+   "original_rub": 0.252,
+   "before": {
+    "overlaps_or_contacts": 325,
+    "short_gaps": 6,
+    "short_holes": 171,
+    "polyphony": 8
+   },
+   "after": {
+    "overlaps_or_contacts": 325,
+    "short_gaps": 6,
+    "short_holes": 171,
+    "polyphony": 8
+   }
+  },
+  "check_turn_changed_book": false,
+  "outcome": "rien écrit"
+ },
+ {
+  "pass": "passe-3",
+  "id": "prelude-chopin",
+  "title": "Chopin, Prelude Op. 28 No. 7",
+  "task": "garder la résonance de la pédale",
+  "model": "grok-4.7",
+  "seconds": [
+   14,
+   14,
+   65,
+   171,
+   75
+  ],
+  "errors": [],
+  "edits": [
+   [],
+   [
+    {
+     "command": "midi.import",
+     "applied": false,
+     "error": null
+    },
+    {
+     "command": "midi.import",
+     "applied": true,
+     "error": null
+    }
+   ],
+   [],
+   [
+    {
+     "command": "script.run",
+     "applied": true,
+     "error": null
+    }
+   ],
+   []
+  ],
+  "import": {
+   "semitones": 3,
+   "fold_octaves": true,
+   "holes": 168,
+   "unmatched": 0
+  },
+  "proposal": {
+   "holes_seen": 100,
+   "holes_in_book": 168,
+   "truncated_reads": 1,
+   "wrote_before_choice": false
+  },
+  "change": {
+   "added": 13,
+   "removed": 25,
+   "added_by_group": {
+    "BASSE": 13
+   },
+   "added_span_s": [
+    0.5,
+    24.0
+   ],
+   "book_s": 24.0,
+   "added_rub": 0.563,
+   "original_rub": 0.391,
+   "before": {
+    "overlaps_or_contacts": 92,
+    "short_gaps": 0,
+    "short_holes": 0,
+    "polyphony": 9
+   },
+   "after": {
+    "overlaps_or_contacts": 80,
+    "short_gaps": 0,
+    "short_holes": 0,
+    "polyphony": 9
+   }
+  },
+  "check_turn_changed_book": false,
+  "outcome": "+13 / -25 trous"
+ },
+ {
+  "pass": "passe-3",
+  "id": "lettre-elise-beethoven",
+  "title": "Beethoven, Fur Elise WoO 59",
+  "task": "notes répétées",
+  "model": "grok-4.7",
+  "seconds": [
+   39,
+   12,
+   111,
+   40,
+   60
+  ],
+  "errors": [],
+  "edits": [
+   [],
+   [
+    {
+     "command": "midi.import",
+     "applied": true,
+     "error": null
+    }
+   ],
+   [],
+   [
+    {
+     "command": "script.run",
+     "applied": false,
+     "error": "runtime error: [string \"script\"]:3: attempt to index a nil value (global 'book')\nstack traceback:\n\t[C]: in metamethod 'index'\n\t[string \"script\"]:3: in main chunk"
+    },
+    {
+     "command": "script.run",
+     "applied": true,
+     "error": null
+    }
+   ],
+   []
+  ],
+  "import": {
+   "semitones": 10,
+   "fold_octaves": true,
+   "holes": 905,
+   "unmatched": 0
+  },
+  "proposal": {
+   "holes_seen": 80,
+   "holes_in_book": 905,
+   "truncated_reads": 1,
+   "wrote_before_choice": false
+  },
+  "change": {
+   "added": 166,
+   "removed": 169,
+   "added_by_group": {
+    "BASSE": 106,
+    "CHANT": 60
+   },
+   "added_span_s": [
+    9.2,
+    119.1
+   ],
+   "book_s": 130.4,
+   "added_rub": 0.373,
+   "original_rub": 0.159,
+   "before": {
+    "overlaps_or_contacts": 164,
+    "short_gaps": 1,
+    "short_holes": 3,
+    "polyphony": 6
+   },
+   "after": {
+    "overlaps_or_contacts": 0,
+    "short_gaps": 0,
+    "short_holes": 5,
+    "polyphony": 6
+   }
+  },
+  "check_turn_changed_book": false,
+  "outcome": "+166 / -169 trous"
+ },
+ {
+  "pass": "passe-3",
+  "id": "menuet-bach-modele",
+  "title": "Bach, Menuet en sol BWV Anh. 114",
+  "task": "transformer dans l'éditeur de modèle",
+  "model": "grok-4.7",
+  "seconds": [
+   28,
+   10,
+   17,
+   30
+  ],
+  "errors": [],
+  "edits": [
+   [],
+   [
+    {
+     "command": "midi.import",
+     "applied": true,
+     "error": null
+    }
+   ],
+   [
+    {
+     "command": "model.run",
+     "applied": true,
+     "error": null
+    }
+   ],
+   [
+    {
+     "command": "model.run",
+     "applied": true,
+     "error": null
+    }
+   ]
+  ],
+  "import": {
+   "semitones": 5,
+   "fold_octaves": false,
+   "holes": 204,
+   "unmatched": 0
+  },
+  "proposal": {
+   "holes_seen": 0,
+   "holes_in_book": 204,
+   "truncated_reads": 0,
+   "wrote_before_choice": true
+  },
+  "change": {
+   "added": 186,
+   "removed": 186,
+   "added_by_group": {
+    "CHANT": 186
+   },
+   "added_span_s": [
+    0.0,
+    40.8
+   ],
+   "book_s": 41.1,
+   "added_rub": 0.107,
+   "original_rub": 0.118,
+   "before": {
+    "overlaps_or_contacts": 0,
+    "short_gaps": 0,
+    "short_holes": 1,
+    "polyphony": 4
+   },
+   "after": {
+    "overlaps_or_contacts": 0,
+    "short_gaps": 0,
+    "short_holes": 1,
+    "polyphony": 4
+   }
+  },
+  "outcome": "+186 / -186 trous"
+ },
+ {
+  "pass": "passe-4",
+  "id": "gymnopedie-satie",
+  "title": "Satie, Gymnopedie No. 1",
+  "task": "faire oublier les attaques",
+  "model": "grok-4.7",
+  "seconds": [
+   69,
+   17,
+   91,
+   45,
+   149
+  ],
+  "errors": [],
+  "edits": [
+   [],
+   [
+    {
+     "command": "midi.import",
+     "applied": true,
+     "error": null
+    }
+   ],
+   [],
+   [
+    {
+     "command": "script.run",
+     "applied": true,
+     "error": null
+    }
+   ],
+   []
+  ],
+  "import": {
+   "semitones": 10,
+   "fold_octaves": true,
+   "holes": 282,
+   "unmatched": 0
+  },
+  "proposal": {
+   "holes_seen": 80,
+   "holes_in_book": 282,
+   "truncated_reads": 1,
+   "wrote_before_choice": false
+  },
+  "change": {
+   "added": 128,
+   "removed": 128,
+   "added_by_group": {
+    "CHANT": 128
+   },
+   "added_span_s": [
+    1.0,
+    141.0
+   ],
+   "book_s": 141.0,
+   "added_rub": 0.467,
+   "original_rub": 0.464,
+   "before": {
+    "overlaps_or_contacts": 31,
+    "short_gaps": 0,
+    "short_holes": 0,
+    "polyphony": 7
+   },
+   "after": {
+    "overlaps_or_contacts": 23,
+    "short_gaps": 0,
+    "short_holes": 0,
+    "polyphony": 7
+   }
+  },
+  "check_turn_changed_book": false,
+  "outcome": "+128 / -128 trous"
+ },
+ {
+  "pass": "passe-4",
+  "id": "marche-turque-mozart",
+  "title": "Mozart, Rondo Alla Turca KV 331",
+  "task": "alléger",
+  "model": "grok-4.7",
+  "seconds": [
+   40,
+   11,
+   91,
+   4,
+   33
+  ],
+  "errors": [],
+  "edits": [
+   [],
+   [
+    {
+     "command": "midi.import",
+     "applied": true,
+     "error": null
+    }
+   ],
+   [],
+   [],
+   []
+  ],
+  "import": {
+   "semitones": 3,
+   "fold_octaves": true,
+   "holes": 1614,
+   "unmatched": 0
+  },
+  "proposal": {
+   "holes_seen": 80,
+   "holes_in_book": 1614,
+   "truncated_reads": 1,
+   "wrote_before_choice": false
+  },
+  "change": {
+   "added": 0,
+   "removed": 0,
+   "added_by_group": {},
+   "added_span_s": null,
+   "book_s": 255.0,
+   "added_rub": null,
+   "original_rub": 0.252,
+   "before": {
+    "overlaps_or_contacts": 325,
+    "short_gaps": 6,
+    "short_holes": 171,
+    "polyphony": 8
+   },
+   "after": {
+    "overlaps_or_contacts": 325,
+    "short_gaps": 6,
+    "short_holes": 171,
+    "polyphony": 8
+   }
+  },
+  "check_turn_changed_book": false,
+  "outcome": "rien écrit"
+ },
+ {
+  "pass": "passe-4",
+  "id": "lettre-elise-beethoven",
+  "title": "Beethoven, Fur Elise WoO 59",
+  "task": "notes répétées",
+  "model": "grok-4.7",
+  "seconds": [
+   43,
+   17,
+   182,
+   17
+  ],
+  "errors": [],
+  "edits": [
+   [],
+   [
+    {
+     "command": "midi.import",
+     "applied": true,
+     "error": null
+    }
+   ],
+   [],
+   [
+    {
+     "command": "script.run",
+     "applied": true,
+     "error": null
+    }
+   ]
+  ],
+  "import": {
+   "semitones": 10,
+   "fold_octaves": true,
+   "holes": 905,
+   "unmatched": 0
+  },
+  "proposal": {
+   "holes_seen": 80,
+   "holes_in_book": 905,
+   "truncated_reads": 1,
+   "wrote_before_choice": false
+  },
+  "change": {
+   "added": 166,
+   "removed": 169,
+   "added_by_group": {
+    "BASSE": 106,
+    "CHANT": 60
+   },
+   "added_span_s": [
+    9.2,
+    119.1
+   ],
+   "book_s": 130.4,
+   "added_rub": 0.373,
+   "original_rub": 0.159,
+   "before": {
+    "overlaps_or_contacts": 164,
+    "short_gaps": 1,
+    "short_holes": 3,
+    "polyphony": 6
+   },
+   "after": {
+    "overlaps_or_contacts": 0,
+    "short_gaps": 0,
+    "short_holes": 5,
+    "polyphony": 6
+   }
+  },
+  "outcome": "+166 / -169 trous"
+ },
+ {
+  "pass": "passe-4",
+  "id": "menuet-bach-modele",
+  "title": "Bach, Menuet en sol BWV Anh. 114",
+  "task": "transformer dans l'éditeur de modèle",
+  "model": "grok-4.7",
+  "seconds": [
+   22,
+   12,
+   23,
+   27
+  ],
+  "errors": [],
+  "edits": [
+   [],
+   [
+    {
+     "command": "midi.import",
+     "applied": true,
+     "error": null
+    }
+   ],
+   [
+    {
+     "command": "model.run",
+     "applied": true,
+     "error": null
+    }
+   ],
+   [
+    {
+     "command": "model.run",
+     "applied": true,
+     "error": null
+    }
+   ]
+  ],
+  "import": {
+   "semitones": 5,
+   "fold_octaves": false,
+   "holes": 204,
+   "unmatched": 0
+  },
+  "proposal": {
+   "holes_seen": 0,
+   "holes_in_book": 204,
+   "truncated_reads": 0,
+   "wrote_before_choice": true
+  },
+  "change": {
+   "added": 186,
+   "removed": 186,
+   "added_by_group": {
+    "CHANT": 186
+   },
+   "added_span_s": [
+    0.0,
+    41.0
+   ],
+   "book_s": 41.1,
+   "added_rub": 0.142,
+   "original_rub": 0.118,
+   "before": {
+    "overlaps_or_contacts": 0,
+    "short_gaps": 0,
+    "short_holes": 1,
+    "polyphony": 4
+   },
+   "after": {
+    "overlaps_or_contacts": 0,
+    "short_gaps": 5,
+    "short_holes": 1,
+    "polyphony": 4
+   }
+  },
+  "outcome": "+186 / -186 trous"
+ },
+ {
+  "pass": "passe-4-bis",
+  "id": "marche-turque-mozart",
+  "title": "Mozart, Rondo Alla Turca KV 331",
+  "task": "alléger",
+  "model": "grok-4.7",
+  "seconds": [
+   14,
+   20,
+   126,
+   8,
+   52
+  ],
+  "errors": [],
+  "edits": [
+   [],
+   [
+    {
+     "command": "midi.import",
+     "applied": true,
+     "error": null
+    }
+   ],
+   [],
+   [],
+   []
+  ],
+  "import": {
+   "semitones": 3,
+   "fold_octaves": true,
+   "holes": 1614,
+   "unmatched": 0
+  },
+  "proposal": {
+   "holes_seen": 0,
+   "holes_in_book": 1614,
+   "truncated_reads": 0,
+   "wrote_before_choice": false
+  },
+  "change": {
+   "added": 0,
+   "removed": 0,
+   "added_by_group": {},
+   "added_span_s": null,
+   "book_s": 255.0,
+   "added_rub": null,
+   "original_rub": 0.252,
+   "before": {
+    "overlaps_or_contacts": 325,
+    "short_gaps": 6,
+    "short_holes": 171,
+    "polyphony": 8
+   },
+   "after": {
+    "overlaps_or_contacts": 325,
+    "short_gaps": 6,
+    "short_holes": 171,
+    "polyphony": 8
+   }
+  },
+  "check_turn_changed_book": false,
+  "outcome": "rien écrit"
+ },
+ {
+  "pass": "passe-4-bis",
+  "id": "menuet-bach-modele",
+  "title": "Bach, Menuet en sol BWV Anh. 114",
+  "task": "transformer dans l'éditeur de modèle",
+  "model": "grok-4.7",
+  "seconds": [
+   10,
+   8,
+   17,
+   16
+  ],
+  "errors": [],
+  "edits": [
+   [],
+   [
+    {
+     "command": "midi.import",
+     "applied": true,
+     "error": null
+    }
+   ],
+   [
+    {
+     "command": "model.run",
+     "applied": true,
+     "error": null
+    }
+   ],
+   [
+    {
+     "command": "model.run",
+     "applied": true,
+     "error": null
+    }
+   ]
+  ],
+  "import": {
+   "semitones": 5,
+   "fold_octaves": false,
+   "holes": 204,
+   "unmatched": 0
+  },
+  "proposal": {
+   "holes_seen": 0,
+   "holes_in_book": 204,
+   "truncated_reads": 0,
+   "wrote_before_choice": true
+  },
+  "change": {
+   "added": 186,
+   "removed": 186,
+   "added_by_group": {
+    "CHANT": 186
+   },
+   "added_span_s": [
+    0.0,
+    41.0
+   ],
+   "book_s": 41.1,
+   "added_rub": 0.142,
+   "original_rub": 0.118,
+   "before": {
+    "overlaps_or_contacts": 0,
+    "short_gaps": 0,
+    "short_holes": 1,
+    "polyphony": 4
+   },
+   "after": {
+    "overlaps_or_contacts": 0,
+    "short_gaps": 5,
+    "short_holes": 1,
+    "polyphony": 4
+   }
+  },
+  "outcome": "+186 / -186 trous"
+ },
+ {
+  "pass": "passe-5",
+  "id": "gymnopedie-satie",
+  "title": "Satie, Gymnopedie No. 1",
+  "task": "faire oublier les attaques",
+  "model": "grok-4.7",
+  "seconds": [
+   30,
+   33,
+   95,
+   32,
+   72
+  ],
+  "errors": [],
+  "edits": [
+   [],
+   [
+    {
+     "command": "midi.import",
+     "applied": true,
+     "error": null
+    }
+   ],
+   [],
+   [
+    {
+     "command": "script.run",
+     "applied": true,
+     "error": null
+    }
+   ],
+   []
+  ],
+  "import": {
+   "semitones": 10,
+   "fold_octaves": true,
+   "holes": 282,
+   "unmatched": 0
+  },
+  "proposal": {
+   "holes_seen": 80,
+   "holes_in_book": 282,
+   "truncated_reads": 1,
+   "wrote_before_choice": false
+  },
+  "change": {
+   "added": 128,
+   "removed": 128,
+   "added_by_group": {
+    "CHANT": 128
+   },
+   "added_span_s": [
+    1.0,
+    141.0
+   ],
+   "book_s": 141.0,
+   "added_rub": 0.467,
+   "original_rub": 0.464,
+   "before": {
+    "overlaps_or_contacts": 31,
+    "short_gaps": 0,
+    "short_holes": 0,
+    "polyphony": 7
+   },
+   "after": {
+    "overlaps_or_contacts": 23,
+    "short_gaps": 0,
+    "short_holes": 0,
+    "polyphony": 7
+   }
+  },
+  "check_turn_changed_book": false,
+  "outcome": "+128 / -128 trous"
+ },
+ {
+  "pass": "passe-5",
+  "id": "marche-turque-mozart",
+  "title": "Mozart, Rondo Alla Turca KV 331",
+  "task": "alléger",
+  "model": "grok-4.7",
+  "seconds": [
+   23,
+   9,
+   78,
+   19,
+   48
+  ],
+  "errors": [],
+  "edits": [
+   [],
+   [
+    {
+     "command": "midi.import",
+     "applied": true,
+     "error": null
+    }
+   ],
+   [],
+   [
+    {
+     "command": "script.run",
+     "applied": true,
+     "error": null
+    }
+   ],
+   []
+  ],
+  "import": {
+   "semitones": 3,
+   "fold_octaves": true,
+   "holes": 1614,
+   "unmatched": 0
+  },
+  "proposal": {
+   "holes_seen": 80,
+   "holes_in_book": 1614,
+   "truncated_reads": 1,
+   "wrote_before_choice": false
+  },
+  "change": {
+   "added": 0,
+   "removed": 560,
+   "added_by_group": {},
+   "added_span_s": null,
+   "book_s": 255.0,
+   "added_rub": null,
+   "original_rub": 0.252,
+   "before": {
+    "overlaps_or_contacts": 325,
+    "short_gaps": 6,
+    "short_holes": 171,
+    "polyphony": 8
+   },
+   "after": {
+    "overlaps_or_contacts": 106,
+    "short_gaps": 5,
+    "short_holes": 171,
+    "polyphony": 3
+   }
+  },
+  "check_turn_changed_book": false,
+  "outcome": "+0 / -560 trous"
+ },
+ {
+  "pass": "passe-5",
+  "id": "prelude-chopin",
+  "title": "Chopin, Prelude Op. 28 No. 7",
+  "task": "garder la résonance de la pédale",
+  "model": "grok-4.7",
+  "seconds": [
+   26,
+   10,
+   122,
+   174,
+   92
+  ],
+  "errors": [],
+  "edits": [
+   [],
+   [
+    {
+     "command": "midi.import",
+     "applied": true,
+     "error": null
+    }
+   ],
+   [],
+   [
+    {
+     "command": "script.run",
+     "applied": true,
+     "error": null
+    }
+   ],
+   []
+  ],
+  "import": {
+   "semitones": 3,
+   "fold_octaves": true,
+   "holes": 168,
+   "unmatched": 0
+  },
+  "proposal": {
+   "holes_seen": 120,
+   "holes_in_book": 168,
+   "truncated_reads": 1,
+   "wrote_before_choice": false
+  },
+  "change": {
+   "added": 40,
+   "removed": 130,
+   "added_by_group": {
+    "BASSE": 4,
+    "CHANT": 36
+   },
+   "added_span_s": [
+    0.0,
+    24.0
+   ],
+   "book_s": 24.0,
+   "added_rub": 0.386,
+   "original_rub": 0.391,
+   "before": {
+    "overlaps_or_contacts": 92,
+    "short_gaps": 0,
+    "short_holes": 0,
+    "polyphony": 9
+   },
+   "after": {
+    "overlaps_or_contacts": 5,
+    "short_gaps": 0,
+    "short_holes": 0,
+    "polyphony": 9
+   }
+  },
+  "check_turn_changed_book": false,
+  "outcome": "+40 / -130 trous"
+ },
+ {
+  "pass": "passe-5",
+  "id": "lettre-elise-beethoven",
+  "title": "Beethoven, Fur Elise WoO 59",
+  "task": "notes répétées",
+  "model": "grok-4.7",
+  "seconds": [
+   31,
+   12,
+   150,
+   24,
+   246
+  ],
+  "errors": [],
+  "edits": [
+   [],
+   [
+    {
+     "command": "midi.import",
+     "applied": true,
+     "error": null
+    }
+   ],
+   [],
+   [
+    {
+     "command": "script.run",
+     "applied": true,
+     "error": null
+    }
+   ],
+   []
+  ],
+  "import": {
+   "semitones": 10,
+   "fold_octaves": true,
+   "holes": 905,
+   "unmatched": 0
+  },
+  "proposal": {
+   "holes_seen": 80,
+   "holes_in_book": 905,
+   "truncated_reads": 1,
+   "wrote_before_choice": false
+  },
+  "change": {
+   "added": 166,
+   "removed": 169,
+   "added_by_group": {
+    "BASSE": 106,
+    "CHANT": 60
+   },
+   "added_span_s": [
+    9.2,
+    119.1
+   ],
+   "book_s": 130.4,
+   "added_rub": 0.373,
+   "original_rub": 0.159,
+   "before": {
+    "overlaps_or_contacts": 164,
+    "short_gaps": 1,
+    "short_holes": 3,
+    "polyphony": 6
+   },
+   "after": {
+    "overlaps_or_contacts": 0,
+    "short_gaps": 0,
+    "short_holes": 5,
+    "polyphony": 6
+   }
+  },
+  "check_turn_changed_book": false,
+  "outcome": "+166 / -169 trous"
+ },
+ {
+  "pass": "passe-5",
+  "id": "menuet-bach-modele",
+  "title": "Bach, Menuet en sol BWV Anh. 114",
+  "task": "transformer dans l'éditeur de modèle",
+  "model": "grok-4.7",
+  "seconds": [
+   13,
+   6,
+   15,
+   16
+  ],
+  "errors": [],
+  "edits": [
+   [],
+   [
+    {
+     "command": "midi.import",
+     "applied": true,
+     "error": null
+    }
+   ],
+   [
+    {
+     "command": "model.run",
+     "applied": true,
+     "error": null
+    }
+   ],
+   [
+    {
+     "command": "model.run",
+     "applied": true,
+     "error": null
+    }
+   ]
+  ],
+  "import": {
+   "semitones": 5,
+   "fold_octaves": false,
+   "holes": 204,
+   "unmatched": 0
+  },
+  "proposal": {
+   "holes_seen": 0,
+   "holes_in_book": 204,
+   "truncated_reads": 0,
+   "wrote_before_choice": true
+  },
+  "change": {
+   "added": 186,
+   "removed": 186,
+   "added_by_group": {
+    "CHANT": 186
+   },
+   "added_span_s": [
+    0.0,
+    41.0
+   ],
+   "book_s": 41.1,
+   "added_rub": 0.142,
+   "original_rub": 0.118,
+   "before": {
+    "overlaps_or_contacts": 0,
+    "short_gaps": 0,
+    "short_holes": 1,
+    "polyphony": 4
+   },
+   "after": {
+    "overlaps_or_contacts": 0,
+    "short_gaps": 5,
+    "short_holes": 1,
+    "polyphony": 4
+   }
+  },
+  "outcome": "+186 / -186 trous"
+ },
+ {
+  "pass": "passe-5-bis",
+  "id": "menuet-bach",
+  "title": "Bach, Menuet en sol BWV Anh. 114",
+  "task": "enrichir l'accompagnement",
+  "model": "grok-4.7",
+  "seconds": [
+   11,
+   13,
+   134,
+   31,
+   265
+  ],
+  "errors": [],
+  "edits": [
+   [],
+   [
+    {
+     "command": "midi.import",
+     "applied": true,
+     "error": null
+    }
+   ],
+   [],
+   [
+    {
+     "command": "hole.add_many",
+     "applied": true,
+     "error": null
+    }
+   ],
+   []
+  ],
+  "import": {
+   "semitones": 5,
+   "fold_octaves": false,
+   "holes": 204,
+   "unmatched": 0
+  },
+  "proposal": {
+   "holes_seen": 115,
+   "holes_in_book": 204,
+   "truncated_reads": 1,
+   "wrote_before_choice": false
+  },
+  "change": {
+   "added": 9,
+   "removed": 0,
+   "added_by_group": {
+    "BASSE": 9
+   },
+   "added_span_s": [
+    0.0,
+    9.4
+   ],
+   "book_s": 41.1,
+   "added_rub": 0.0,
+   "original_rub": 0.148,
+   "before": {
+    "overlaps_or_contacts": 8,
+    "short_gaps": 0,
+    "short_holes": 1,
+    "polyphony": 4
+   },
+   "after": {
+    "overlaps_or_contacts": 8,
+    "short_gaps": 0,
+    "short_holes": 1,
+    "polyphony": 5
+   }
+  },
+  "check_turn_changed_book": false,
+  "outcome": "+9 / -0 trous"
+ },
+ {
+  "pass": "passe-5-bis",
+  "id": "marche-turque-mozart",
+  "title": "Mozart, Rondo Alla Turca KV 331",
+  "task": "alléger",
+  "model": "grok-4.7",
+  "seconds": [
+   24,
+   10,
+   129,
+   21,
+   192
+  ],
+  "errors": [],
+  "edits": [
+   [],
+   [
+    {
+     "command": "midi.import",
+     "applied": true,
+     "error": null
+    }
+   ],
+   [],
+   [
+    {
+     "command": "script.run",
+     "applied": true,
+     "error": null
+    }
+   ],
+   []
+  ],
+  "import": {
+   "semitones": 3,
+   "fold_octaves": true,
+   "holes": 1614,
+   "unmatched": 0
+  },
+  "proposal": {
+   "holes_seen": 0,
+   "holes_in_book": 1614,
+   "truncated_reads": 0,
+   "wrote_before_choice": false
+  },
+  "change": {
+   "added": 0,
+   "removed": 560,
+   "added_by_group": {},
+   "added_span_s": null,
+   "book_s": 255.0,
+   "added_rub": null,
+   "original_rub": 0.252,
+   "before": {
+    "overlaps_or_contacts": 325,
+    "short_gaps": 6,
+    "short_holes": 171,
+    "polyphony": 8
+   },
+   "after": {
+    "overlaps_or_contacts": 106,
+    "short_gaps": 5,
+    "short_holes": 171,
+    "polyphony": 3
+   }
+  },
+  "check_turn_changed_book": false,
+  "outcome": "+0 / -560 trous"
+ },
+ {
+  "pass": "passe-6",
+  "id": "menuet-bach",
+  "title": "Bach, Menuet en sol BWV Anh. 114",
+  "task": "enrichir l'accompagnement",
+  "model": "grok-4.7",
+  "seconds": [
+   12,
+   7,
+   46,
+   74,
+   17
+  ],
+  "errors": [],
+  "edits": [
+   [],
+   [
+    {
+     "command": "midi.import",
+     "applied": true,
+     "error": null
+    }
+   ],
+   [],
+   [
+    {
+     "command": "script.run",
+     "applied": true,
+     "error": null
+    }
+   ],
+   []
+  ],
+  "import": {
+   "semitones": 5,
+   "fold_octaves": false,
+   "holes": 204,
+   "unmatched": 0
+  },
+  "proposal": {
+   "holes_seen": 61,
+   "holes_in_book": 204,
+   "truncated_reads": 0,
+   "wrote_before_choice": false
+  },
+  "change": {
+   "added": 8,
+   "removed": 1,
+   "added_by_group": {
+    "BASSE": 8
+   },
+   "added_span_s": [
+    0.0,
+    10.2
+   ],
+   "book_s": 41.1,
+   "added_rub": 0.228,
+   "original_rub": 0.148,
+   "before": {
+    "overlaps_or_contacts": 8,
+    "short_gaps": 0,
+    "short_holes": 1,
+    "polyphony": 4
+   },
+   "after": {
+    "overlaps_or_contacts": 8,
+    "short_gaps": 0,
+    "short_holes": 1,
+    "polyphony": 5
+   }
+  },
+  "check_turn_changed_book": false,
+  "outcome": "+8 / -1 trous"
+ },
+ {
+  "pass": "passe-6",
+  "id": "gymnopedie-satie",
+  "title": "Satie, Gymnopedie No. 1",
+  "task": "faire oublier les attaques",
+  "model": "grok-4.7",
+  "seconds": [
+   8,
+   7,
+   15,
+   32,
+   21
+  ],
+  "errors": [],
+  "edits": [
+   [],
+   [
+    {
+     "command": "midi.import",
+     "applied": true,
+     "error": null
+    }
+   ],
+   [],
+   [
+    {
+     "command": "script.run",
+     "applied": true,
+     "error": null
+    }
+   ],
+   []
+  ],
+  "import": {
+   "semitones": 10,
+   "fold_octaves": true,
+   "holes": 282,
+   "unmatched": 0
+  },
+  "proposal": {
+   "holes_seen": 0,
+   "holes_in_book": 282,
+   "truncated_reads": 0,
+   "wrote_before_choice": false
+  },
+  "change": {
+   "added": 128,
+   "removed": 128,
+   "added_by_group": {
+    "CHANT": 128
+   },
+   "added_span_s": [
+    1.0,
+    141.0
+   ],
+   "book_s": 141.0,
+   "added_rub": 0.468,
+   "original_rub": 0.464,
+   "before": {
+    "overlaps_or_contacts": 31,
+    "short_gaps": 0,
+    "short_holes": 0,
+    "polyphony": 7
+   },
+   "after": {
+    "overlaps_or_contacts": 23,
+    "short_gaps": 6,
+    "short_holes": 0,
+    "polyphony": 7
+   }
+  },
+  "check_turn_changed_book": false,
+  "outcome": "+128 / -128 trous"
+ },
+ {
+  "pass": "passe-6",
+  "id": "marche-turque-mozart",
+  "title": "Mozart, Rondo Alla Turca KV 331",
+  "task": "alléger",
+  "model": "grok-4.7",
+  "seconds": [
+   16,
+   20,
+   42,
+   16,
+   23
+  ],
+  "errors": [],
+  "edits": [
+   [],
+   [
+    {
+     "command": "midi.import",
+     "applied": true,
+     "error": null
+    }
+   ],
+   [],
+   [
+    {
+     "command": "script.run",
+     "applied": true,
+     "error": null
+    }
+   ],
+   []
+  ],
+  "import": {
+   "semitones": 3,
+   "fold_octaves": true,
+   "holes": 1614,
+   "unmatched": 0
+  },
+  "proposal": {
+   "holes_seen": 0,
+   "holes_in_book": 1614,
+   "truncated_reads": 0,
+   "wrote_before_choice": false
+  },
+  "change": {
+   "added": 0,
+   "removed": 560,
+   "added_by_group": {},
+   "added_span_s": null,
+   "book_s": 255.0,
+   "added_rub": null,
+   "original_rub": 0.252,
+   "before": {
+    "overlaps_or_contacts": 325,
+    "short_gaps": 6,
+    "short_holes": 171,
+    "polyphony": 8
+   },
+   "after": {
+    "overlaps_or_contacts": 106,
+    "short_gaps": 5,
+    "short_holes": 171,
+    "polyphony": 3
+   }
+  },
+  "check_turn_changed_book": false,
+  "outcome": "+0 / -560 trous"
+ },
+ {
+  "pass": "passe-6",
+  "id": "prelude-chopin",
+  "title": "Chopin, Prelude Op. 28 No. 7",
+  "task": "garder la résonance de la pédale",
+  "model": "grok-4.7",
+  "seconds": [
+   11,
+   13,
+   31,
+   158,
+   65
+  ],
+  "errors": [],
+  "edits": [
+   [],
+   [
+    {
+     "command": "midi.import",
+     "applied": true,
+     "error": null
+    }
+   ],
+   [],
+   [
+    {
+     "command": "script.run",
+     "applied": true,
+     "error": null
+    }
+   ],
+   []
+  ],
+  "import": {
+   "semitones": 3,
+   "fold_octaves": true,
+   "holes": 168,
+   "unmatched": 0
+  },
+  "proposal": {
+   "holes_seen": 26,
+   "holes_in_book": 168,
+   "truncated_reads": 0,
+   "wrote_before_choice": false
+  },
+  "change": {
+   "added": 25,
+   "removed": 25,
+   "added_by_group": {
+    "BASSE": 9,
+    "CHANT": 16
+   },
+   "added_span_s": [
+    2.0,
+    24.3
+   ],
+   "book_s": 24.0,
+   "added_rub": 0.704,
+   "original_rub": 0.391,
+   "before": {
+    "overlaps_or_contacts": 92,
+    "short_gaps": 0,
+    "short_holes": 0,
+    "polyphony": 9
+   },
+   "after": {
+    "overlaps_or_contacts": 92,
+    "short_gaps": 1,
+    "short_holes": 0,
+    "polyphony": 10
+   }
+  },
+  "check_turn_changed_book": false,
+  "outcome": "+25 / -25 trous"
+ },
+ {
+  "pass": "passe-6",
+  "id": "lettre-elise-beethoven",
+  "title": "Beethoven, Fur Elise WoO 59",
+  "task": "notes répétées",
+  "model": "grok-4.7",
+  "seconds": [
+   24,
+   13,
+   43,
+   15,
+   17
+  ],
+  "errors": [],
+  "edits": [
+   [],
+   [
+    {
+     "command": "midi.import",
+     "applied": true,
+     "error": null
+    }
+   ],
+   [],
+   [
+    {
+     "command": "script.run",
+     "applied": true,
+     "error": null
+    }
+   ],
+   []
+  ],
+  "import": {
+   "semitones": 10,
+   "fold_octaves": true,
+   "holes": 905,
+   "unmatched": 0
+  },
+  "proposal": {
+   "holes_seen": 221,
+   "holes_in_book": 905,
+   "truncated_reads": 0,
+   "wrote_before_choice": false
+  },
+  "change": {
+   "added": 166,
+   "removed": 169,
+   "added_by_group": {
+    "BASSE": 106,
+    "CHANT": 60
+   },
+   "added_span_s": [
+    9.2,
+    119.1
+   ],
+   "book_s": 130.4,
+   "added_rub": 0.373,
+   "original_rub": 0.159,
+   "before": {
+    "overlaps_or_contacts": 164,
+    "short_gaps": 1,
+    "short_holes": 3,
+    "polyphony": 6
+   },
+   "after": {
+    "overlaps_or_contacts": 0,
+    "short_gaps": 0,
+    "short_holes": 5,
+    "polyphony": 6
+   }
+  },
+  "check_turn_changed_book": false,
+  "outcome": "+166 / -169 trous"
+ },
+ {
+  "pass": "passe-6",
+  "id": "petite-musique-mozart",
+  "title": "Mozart, Eine kleine Nachtmusik I KV 525",
+  "task": "réduire un orchestre",
+  "model": "grok-4.7",
+  "seconds": [
+   11,
+   33,
+   32,
+   43,
+   33
+  ],
+  "errors": [],
+  "edits": [
+   [],
+   [
+    {
+     "command": "midi.import",
+     "applied": true,
+     "error": null
+    }
+   ],
+   [],
+   [
+    {
+     "command": "script.run",
+     "applied": true,
+     "error": null
+    }
+   ],
+   []
+  ],
+  "import": {
+   "semitones": 3,
+   "fold_octaves": true,
+   "holes": 5390,
+   "unmatched": 0
+  },
+  "proposal": {
+   "holes_seen": 0,
+   "holes_in_book": 5390,
+   "truncated_reads": 0,
+   "wrote_before_choice": false
+  },
+  "change": {
+   "added": 0,
+   "removed": 3150,
+   "added_by_group": {},
+   "added_span_s": null,
+   "book_s": 319.6,
+   "added_rub": null,
+   "original_rub": 0.294,
+   "before": {
+    "overlaps_or_contacts": 2788,
+    "short_gaps": 0,
+    "short_holes": 84,
+    "polyphony": 8
+   },
+   "after": {
+    "overlaps_or_contacts": 712,
+    "short_gaps": 0,
+    "short_holes": 60,
+    "polyphony": 4
+   }
+  },
+  "check_turn_changed_book": false,
+  "outcome": "+0 / -3150 trous"
+ },
+ {
+  "pass": "passe-7",
+  "id": "prelude-chopin",
+  "title": "Chopin, Prelude Op. 28 No. 7",
+  "task": "garder la résonance de la pédale",
+  "model": "grok-4.7",
+  "seconds": [
+   7,
+   6,
+   19,
+   79,
+   16
+  ],
+  "errors": [],
+  "edits": [
+   [],
+   [
+    {
+     "command": "midi.import",
+     "applied": true,
+     "error": null
+    }
+   ],
+   [],
+   [
+    {
+     "command": "script.run",
+     "applied": true,
+     "error": null
+    }
+   ],
+   []
+  ],
+  "import": {
+   "semitones": 3,
+   "fold_octaves": true,
+   "holes": 168,
+   "unmatched": 0
+  },
+  "proposal": {
+   "holes_seen": 0,
+   "holes_in_book": 168,
+   "truncated_reads": 0,
+   "wrote_before_choice": false
+  },
+  "change": {
+   "added": 2,
+   "removed": 2,
+   "added_by_group": {
+    "BASSE": 2
+   },
+   "added_span_s": [
+    3.5,
+    16.5
+   ],
+   "book_s": 24.0,
+   "added_rub": 0.375,
+   "original_rub": 0.391,
+   "before": {
+    "overlaps_or_contacts": 92,
+    "short_gaps": 0,
+    "short_holes": 0,
+    "polyphony": 9
+   },
+   "after": {
+    "overlaps_or_contacts": 92,
+    "short_gaps": 0,
+    "short_holes": 0,
+    "polyphony": 9
+   }
+  },
+  "check_turn_changed_book": false,
+  "outcome": "+2 / -2 trous"
+ },
+ {
+  "pass": "passe-7",
+  "id": "lettre-elise-beethoven",
+  "title": "Beethoven, Fur Elise WoO 59",
+  "task": "notes répétées",
+  "model": "grok-4.7",
+  "seconds": [
+   15,
+   24,
+   55,
+   13,
+   8
+  ],
+  "errors": [],
+  "edits": [
+   [],
+   [
+    {
+     "command": "midi.import",
+     "applied": true,
+     "error": null
+    }
+   ],
+   [],
+   [
+    {
+     "command": "script.run",
+     "applied": true,
+     "error": null
+    }
+   ],
+   []
+  ],
+  "import": {
+   "semitones": 10,
+   "fold_octaves": true,
+   "holes": 905,
+   "unmatched": 0
+  },
+  "proposal": {
+   "holes_seen": 0,
+   "holes_in_book": 905,
+   "truncated_reads": 0,
+   "wrote_before_choice": false
+  },
+  "change": {
+   "added": 166,
+   "removed": 169,
+   "added_by_group": {
+    "BASSE": 106,
+    "CHANT": 60
+   },
+   "added_span_s": [
+    9.2,
+    119.1
+   ],
+   "book_s": 130.4,
+   "added_rub": 0.373,
+   "original_rub": 0.159,
+   "before": {
+    "overlaps_or_contacts": 164,
+    "short_gaps": 1,
+    "short_holes": 3,
+    "polyphony": 6
+   },
+   "after": {
+    "overlaps_or_contacts": 0,
+    "short_gaps": 0,
+    "short_holes": 5,
+    "polyphony": 6
+   }
+  },
+  "check_turn_changed_book": false,
+  "outcome": "+166 / -169 trous"
+ },
+ {
+  "pass": "passe-7",
+  "id": "greensleeves",
+  "title": "Traditional, Greensleeves",
+  "task": "ajouter un contrechant",
+  "model": "grok-4.7",
+  "seconds": [
+   36,
+   5,
+   36,
+   13,
+   16
+  ],
+  "errors": [],
+  "edits": [
+   [],
+   [
+    {
+     "command": "midi.import",
+     "applied": true,
+     "error": null
+    }
+   ],
+   [],
+   [
+    {
+     "command": "hole.add_many",
+     "applied": true,
+     "error": null
+    }
+   ],
+   []
+  ],
+  "import": {
+   "semitones": 3,
+   "fold_octaves": false,
+   "holes": 235,
+   "unmatched": 0
+  },
+  "proposal": {
+   "holes_seen": 60,
+   "holes_in_book": 235,
+   "truncated_reads": 0,
+   "wrote_before_choice": false
+  },
+  "change": {
+   "added": 3,
+   "removed": 0,
+   "added_by_group": {
+    "CHANT": 3
+   },
+   "added_span_s": [
+    0.2,
+    8.8
+   ],
+   "book_s": 48.0,
+   "added_rub": 0.308,
+   "original_rub": 0.146,
+   "before": {
+    "overlaps_or_contacts": 78,
+    "short_gaps": 0,
+    "short_holes": 0,
+    "polyphony": 4
+   },
+   "after": {
+    "overlaps_or_contacts": 81,
+    "short_gaps": 0,
+    "short_holes": 0,
+    "polyphony": 5
+   }
+  },
+  "check_turn_changed_book": false,
+  "outcome": "+3 / -0 trous"
+ },
+ {
+  "pass": "passe-7",
+  "id": "clair-de-lune-debussy",
+  "title": "Debussy, Clair de lune",
+  "task": "réparer les notes perdues",
+  "model": "grok-4.7",
+  "seconds": [
+   17,
+   8,
+   37,
+   70,
+   15
+  ],
+  "errors": [],
+  "edits": [
+   [],
+   [
+    {
+     "command": "midi.import",
+     "applied": true,
+     "error": null
+    }
+   ],
+   [],
+   [
+    {
+     "command": "script.run",
+     "applied": true,
+     "error": null
+    }
+   ],
+   []
+  ],
+  "import": {
+   "semitones": 4,
+   "fold_octaves": true,
+   "holes": 1468,
+   "unmatched": 0
+  },
+  "proposal": {
+   "holes_seen": 144,
+   "holes_in_book": 1468,
+   "truncated_reads": 0,
+   "wrote_before_choice": false
+  },
+  "change": {
+   "added": 3,
+   "removed": 95,
+   "added_by_group": {
+    "BASSE": 3
+   },
+   "added_span_s": [
+    40.5,
+    270.0
+   ],
+   "book_s": 322.5,
+   "added_rub": 0.222,
+   "original_rub": 0.354,
+   "before": {
+    "overlaps_or_contacts": 342,
+    "short_gaps": 0,
+    "short_holes": 0,
+    "polyphony": 9
+   },
+   "after": {
+    "overlaps_or_contacts": 276,
+    "short_gaps": 0,
+    "short_holes": 0,
+    "polyphony": 8
+   }
+  },
+  "check_turn_changed_book": false,
+  "outcome": "+3 / -95 trous"
+ },
+ {
+  "pass": "passe-7",
+  "id": "petite-musique-mozart",
+  "title": "Mozart, Eine kleine Nachtmusik I KV 525",
+  "task": "réduire un orchestre",
+  "model": "grok-4.7",
+  "seconds": [
+   12,
+   6,
+   41,
+   35,
+   17
+  ],
+  "errors": [],
+  "edits": [
+   [],
+   [
+    {
+     "command": "midi.import",
+     "applied": true,
+     "error": null
+    }
+   ],
+   [],
+   [
+    {
+     "command": "script.run",
+     "applied": true,
+     "error": null
+    }
+   ],
+   []
+  ],
+  "import": {
+   "semitones": 3,
+   "fold_octaves": true,
+   "holes": 5390,
+   "unmatched": 0
+  },
+  "proposal": {
+   "holes_seen": 0,
+   "holes_in_book": 5390,
+   "truncated_reads": 0,
+   "wrote_before_choice": false
+  },
+  "change": {
+   "added": 0,
+   "removed": 3150,
+   "added_by_group": {},
+   "added_span_s": null,
+   "book_s": 319.6,
+   "added_rub": null,
+   "original_rub": 0.294,
+   "before": {
+    "overlaps_or_contacts": 2788,
+    "short_gaps": 0,
+    "short_holes": 84,
+    "polyphony": 8
+   },
+   "after": {
+    "overlaps_or_contacts": 712,
+    "short_gaps": 0,
+    "short_holes": 60,
+    "polyphony": 4
+   }
+  },
+  "check_turn_changed_book": false,
+  "outcome": "+0 / -3150 trous"
+ }
+]

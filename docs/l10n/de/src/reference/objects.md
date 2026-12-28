@@ -56,7 +56,7 @@ Gibt die Zahl der Löcher als ganze Zahl zurück. Es gibt kein `notes[i]` und ke
 
 ## book
 
-Erzeugt von [`book_read`](functions.md) oder [`book_active`](functions.md), oder an einem Eingang `book` empfangen. Vier Methoden.
+Erzeugt von [`book_read`](functions.md) oder [`book_active`](functions.md), oder an einem Eingang `book` empfangen. Sechs Methoden.
 
 ### `title`
 
@@ -83,6 +83,22 @@ book:holes()
 Gibt ein Lua-Array von Lochwerten zurück, Index 1 zuerst, geordnet nach Spur, dann Beginn, dann id. `ipairs` geht es ab. Das ist nicht der holes-Wert von [`book_holes`](functions.md), der nur `count()` hat.
 
 Ein Skriptfeld kann das heute rufen.
+
+### `tempos`
+
+```lua
+book:tempos()
+```
+
+Gibt ein Lua-Array von Tabellen in zeitlicher Reihenfolge zurück. `start` sind Mikrosekunden. `crotchet` sind Mikrosekunden je Viertel. Ein Buch ohne Tempoereignis gibt ein leeres Array zurück: Geben Sie dem Skript für diesen Fall einen Tempoparameter.
+
+### `signatures`
+
+```lua
+book:signatures()
+```
+
+Gibt ein Lua-Array von Tabellen in zeitlicher Reihenfolge zurück. `start` sind Mikrosekunden. `numerator` und `denominator` sind die Taktart, 6 und 8 sind also 6/8. Ein Buch ohne Taktart gibt ein leeres Array zurück.
 
 ### `scale`
 

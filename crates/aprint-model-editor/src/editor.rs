@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::sync::Arc;
 use std::thread::JoinHandle;
+use std::time::Duration;
 
 use aprint_pipeline::{
     basic_script, book_change, connect, read_graph, schedule_order, write_graph, DataType,
@@ -185,6 +186,69 @@ impl ModelEditor {
     pub fn load_graph(&mut self, graph: Graph) {
         self.replace_graph(graph);
         self.status = i18n::text(self.language).title.into();
+    }
+
+    /// Places the boxes by dependency, as the Layout command does.
+    pub fn arrange(&mut self) {
+        self.layout();
+    }
+
+    /// The graph on the canvas. Box ids hold until a box is added or removed.
+    pub fn graph(&self) -> Graph {
+        snarl_to_graph(&self.snarl, &self.host).0
+    }
+
+    pub fn is_running(&self) -> bool {
+        self.report_rx.is_some()
+    }
+
+    /// Console text, oldest line first.
+    pub fn console_text(&self) -> Vec<String> {
+        self.console.iter().map(|row| row.text.clone()).collect()
+    }
+
+    /// Writes `source` onto the script box `id` of [`Self::graph`], as one undo.
+    ///
+    /// A source that does not load is refused and the box keeps its script.
+    pub fn set_script(&mut self, id: u64, source: &str) -> Result<(), String> {
+        let (_, boxes) = snarl_to_graph(&self.snarl, &self.host);
+        let node = *boxes
+            .get(&id)
+            .ok_or_else(|| format!("no box has the id {id}"))?;
+        if !matches!(self.snarl.get_node(node), Some(Kind::Script { .. })) {
+            return Err(format!("box {id} is not a script box"));
+        }
+        if self.config == Some(node) {
+            return Err(format!("the settings of box {id} are open"));
+        }
+        aprint_pipeline::compile_script(source, &self.host)?;
+        let host = self.host.clone();
+        self.edit(|snarl| {
+            if let Some(kind) = snarl.get_node_mut(node) {
+                *kind = Kind::Script {
+                    source: source.to_string(),
+                };
+            }
+            prune_pins(snarl, node, &host);
+        });
+        Ok(())
+    }
+
+    /// Runs the graph as the Run button does and waits up to `limit`.
+    ///
+    /// Returns nothing when the graph is still running. The run goes on, and
+    /// its lines reach the console when it ends.
+    pub fn run_within(&mut self, limit: Duration) -> Option<Vec<Line>> {
+        self.poll_run();
+        self.start_run();
+        let report = self.report_rx.as_ref()?.recv_timeout(limit).ok()?;
+        let lines = report.lines.clone();
+        self.finish_report(report);
+        self.report_rx = None;
+        if let Some(worker) = self.worker.take() {
+            let _ = worker.join();
+        }
+        Some(lines)
     }
 
     pub fn load_path(&mut self, path: &Path) -> Result<(), String> {

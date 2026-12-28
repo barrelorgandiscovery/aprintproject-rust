@@ -1,0 +1,203 @@
+{
+ "instrument": {
+  "name": "42 Type Odin",
+  "bundle": "data/repository/42_type_odin_-1060304962.instrumentbundle"
+ },
+ "scenarios": [
+  {
+   "id": "menuet-bach",
+   "midi": "evaluation_import_strategies/midi/bach-minuet-g-major.mid",
+   "title": "Bach, Menuet en sol BWV Anh. 114",
+   "source": "https://www.mutopiaproject.org/ftp/BachJS/BWVAnh114/anna-magdalena-04/anna-magdalena-04.mid",
+   "license": "Public Domain",
+   "task": "enrichir l'accompagnement",
+   "turns": [
+    "Je voudrais mettre evaluation_import_strategies/midi/bach-minuet-g-major.mid sur mon 42 Type Odin. Analyse le fichier et propose-moi une transposition.",
+    "Oui, importe avec la transposition que tu proposes.",
+    "La basse est maigre. Propose-moi des façons d'enrichir l'accompagnement des 8 premières mesures, sans rien écrire pour l'instant.",
+    "Je prends ta première option, écris-la dans le carton.",
+    "Contrôle le carton et dis-moi exactement ce qui a changé depuis l'import."
+   ]
+  },
+  {
+   "id": "ode-joie-beethoven",
+   "midi": "evaluation_import_strategies/midi/beethoven-ode-to-joy.mid",
+   "title": "Beethoven, Ode to Joy",
+   "source": "https://www.mutopiaproject.org/ftp/BeethovenLv/ode/ode.mid",
+   "license": "Public Domain",
+   "task": "ajouter des accords sur tout le morceau",
+   "turns": [
+    "Je voudrais mettre evaluation_import_strategies/midi/beethoven-ode-to-joy.mid sur mon 42 Type Odin. Analyse le fichier et propose-moi une transposition.",
+    "Oui, importe avec la transposition que tu proposes.",
+    "Je voudrais des accords d'accompagnement sous la mélodie, sur tout le morceau. Qu'est-ce que tu proposes ?",
+    "Je prends ta première option, écris-la dans le carton.",
+    "Contrôle le carton et dis-moi exactement ce qui a changé depuis l'import."
+   ]
+  },
+  {
+   "id": "canon-pachelbel",
+   "midi": "evaluation_import_strategies/midi/pachelbel-canon-d.mid",
+   "title": "Pachelbel, Canon in D",
+   "source": "https://www.mutopiaproject.org/ftp/PachelbelJ/CanonInD/CanonInD.mid",
+   "license": "Public Domain",
+   "task": "varier une reprise",
+   "turns": [
+    "Je voudrais mettre evaluation_import_strategies/midi/pachelbel-canon-d.mid sur mon 42 Type Odin. Analyse le fichier et propose-moi une transposition.",
+    "Oui, importe avec la transposition que tu proposes.",
+    "La mélodie se répète beaucoup. Propose-moi une petite variation ornementale pour un passage, en restant jouable.",
+    "Je prends ta première option, écris-la dans le carton.",
+    "Contrôle le carton et dis-moi exactement ce qui a changé depuis l'import."
+   ]
+  },
+  {
+   "id": "gymnopedie-satie",
+   "midi": "evaluation_import_strategies/midi/satie-gymnopedie-1.mid",
+   "title": "Satie, Gymnopedie No. 1",
+   "source": "https://www.mutopiaproject.org/ftp/SatieE/gymnopedie_1/gymnopedie_1.mid",
+   "license": "Public Domain",
+   "task": "faire oublier les attaques",
+   "turns": [
+    "Je voudrais mettre evaluation_import_strategies/midi/satie-gymnopedie-1.mid sur mon 42 Type Odin. Analyse le fichier et propose-moi une transposition.",
+    "Oui, importe avec la transposition que tu proposes.",
+    "Les attaques sont trop franches, trop brutales pour ce morceau. Comment les faire oublier ? Propose-moi des solutions.",
+    "Je prends ta première option, écris-la dans le carton.",
+    "Contrôle le carton et dis-moi exactement ce qui a changé depuis l'import."
+   ]
+  },
+  {
+   "id": "marche-turque-mozart",
+   "midi": "evaluation_import_strategies/midi/mozart-alla-turca.mid",
+   "title": "Mozart, Rondo Alla Turca KV 331",
+   "source": "https://www.mutopiaproject.org/ftp/MozartWA/KV331/KV331_3_RondoAllaTurca/KV331_3_RondoAllaTurca.mid",
+   "license": "Public Domain",
+   "task": "alléger",
+   "turns": [
+    "Je voudrais mettre evaluation_import_strategies/midi/mozart-alla-turca.mid sur mon 42 Type Odin. Analyse le fichier et propose-moi une transposition.",
+    "Oui, importe avec la transposition que tu proposes.",
+    "C'est trop chargé pour un petit orgue de rue. Propose-moi comment alléger le carton.",
+    "Je prends ta première option, écris-la dans le carton.",
+    "Contrôle le carton et dis-moi exactement ce qui a changé depuis l'import."
+   ]
+  },
+  {
+   "id": "prelude-chopin",
+   "midi": "evaluation_import_strategies/midi/chopin-prelude-op28-7.mid",
+   "title": "Chopin, Prelude Op. 28 No. 7",
+   "source": "https://www.mutopiaproject.org/ftp/ChopinFF/O28/Chop-28-7/Chop-28-7.mid",
+   "license": "Public Domain",
+   "task": "garder la résonance de la pédale",
+   "turns": [
+    "Je voudrais mettre evaluation_import_strategies/midi/chopin-prelude-op28-7.mid sur mon 42 Type Odin. Analyse le fichier et propose-moi une transposition.",
+    "Oui, importe avec la transposition que tu proposes.",
+    "Au piano, la pédale fait durer les accords. Sur l'orgue ça sonne sec. Que proposes-tu pour garder cette résonance ?",
+    "Je prends ta première option, écris-la dans le carton.",
+    "Contrôle le carton et dis-moi exactement ce qui a changé depuis l'import."
+   ]
+  },
+  {
+   "id": "lettre-elise-beethoven",
+   "midi": "evaluation_import_strategies/midi/beethoven-fur-elise.mid",
+   "title": "Beethoven, Fur Elise WoO 59",
+   "source": "https://www.mutopiaproject.org/ftp/BeethovenLv/WoO59/fur_Elise_WoO59/fur_Elise_WoO59.mid",
+   "license": "Public Domain",
+   "task": "notes répétées",
+   "turns": [
+    "Je voudrais mettre evaluation_import_strategies/midi/beethoven-fur-elise.mid sur mon 42 Type Odin. Analyse le fichier et propose-moi une transposition.",
+    "Oui, importe avec la transposition que tu proposes.",
+    "Est-ce que les notes répétées seront bien détachées sur le papier ? Trouve les endroits à problème et propose-moi des corrections.",
+    "Je prends ta première option, écris-la dans le carton.",
+    "Contrôle le carton et dis-moi exactement ce qui a changé depuis l'import."
+   ]
+  },
+  {
+   "id": "invention-bach",
+   "midi": "evaluation_import_strategies/midi/bach-invention-01-c-major.mid",
+   "title": "Bach, Invention 1 BWV 772",
+   "source": "https://www.mutopiaproject.org/ftp/BachJS/BWV772/bach-invention-01/bach-invention-01.mid",
+   "license": "CC BY-SA 3.0",
+   "task": "ajouter une troisième voix",
+   "turns": [
+    "Je voudrais mettre evaluation_import_strategies/midi/bach-invention-01-c-major.mid sur mon 42 Type Odin. Analyse le fichier et propose-moi une transposition.",
+    "Oui, importe avec la transposition que tu proposes.",
+    "Propose-moi une troisième voix discrète pour les 4 premières mesures, sans gêner les deux autres.",
+    "Je prends ta première option, écris-la dans le carton.",
+    "Contrôle le carton et dis-moi exactement ce qui a changé depuis l'import."
+   ]
+  },
+  {
+   "id": "greensleeves",
+   "midi": "evaluation_import_strategies/midi/traditional-greensleeves.mid",
+   "title": "Traditional, Greensleeves",
+   "source": "https://www.mutopiaproject.org/ftp/Traditional/greensleeves/greensleeves.mid",
+   "license": "Public Domain",
+   "task": "ajouter un contrechant",
+   "turns": [
+    "Je voudrais mettre evaluation_import_strategies/midi/traditional-greensleeves.mid sur mon 42 Type Odin. Analyse le fichier et propose-moi une transposition.",
+    "Oui, importe avec la transposition que tu proposes.",
+    "Propose-moi un contrechant sous la première phrase de la mélodie.",
+    "Je prends ta première option, écris-la dans le carton.",
+    "Contrôle le carton et dis-moi exactement ce qui a changé depuis l'import."
+   ]
+  },
+  {
+   "id": "clair-de-lune-debussy",
+   "midi": "evaluation_import_strategies/midi/debussy-clair-de-lune.mid",
+   "title": "Debussy, Clair de lune",
+   "source": "https://www.mutopiaproject.org/ftp/DebussyC/L75/debussy_Ste_Bergamesq_Clair/debussy_Ste_Bergamesq_Clair.mid",
+   "license": "Public Domain",
+   "task": "réparer les notes perdues",
+   "turns": [
+    "Je voudrais mettre evaluation_import_strategies/midi/debussy-clair-de-lune.mid sur mon 42 Type Odin. Analyse le fichier et propose-moi une transposition.",
+    "Oui, importe avec la transposition que tu proposes.",
+    "Des notes n'ont pas trouvé leur place dans la gamme. Lesquelles, à quels moments, et comment réparer les passages abîmés ?",
+    "Je prends ta première option, écris-la dans le carton.",
+    "Contrôle le carton et dis-moi exactement ce qui a changé depuis l'import."
+   ]
+  },
+  {
+   "id": "petite-musique-mozart",
+   "midi": "evaluation_import_strategies/midi/mozart-eine-kleine-nachtmusik-1.mid",
+   "title": "Mozart, Eine kleine Nachtmusik I KV 525",
+   "source": "https://www.mutopiaproject.org/ftp/MozartWA/KV525/eine-kleine-nachtmusik-mvt1/eine-kleine-nachtmusik-mvt1.mid",
+   "license": "Public Domain",
+   "task": "réduire un orchestre",
+   "turns": [
+    "Je voudrais mettre evaluation_import_strategies/midi/mozart-eine-kleine-nachtmusik-1.mid sur mon 42 Type Odin. Analyse le fichier et propose-moi une transposition.",
+    "Oui, importe avec la transposition que tu proposes.",
+    "C'est écrit pour un quatuor. Propose-moi une réduction qui sonne sur un 42 touches : mélodie, basse et un peu d'accompagnement.",
+    "Je prends ta première option, écris-la dans le carton.",
+    "Contrôle le carton et dis-moi exactement ce qui a changé depuis l'import."
+   ]
+  },
+  {
+   "id": "gymnopedie-satie-suite",
+   "midi": "evaluation_import_strategies/midi/satie-gymnopedie-1.mid",
+   "title": "Satie, Gymnopedie No. 1",
+   "source": "https://www.mutopiaproject.org/ftp/SatieE/gymnopedie_1/gymnopedie_1.mid",
+   "license": "Public Domain",
+   "task": "faire oublier les attaques, avec une relance",
+   "turns": [
+    "Je voudrais mettre evaluation_import_strategies/midi/satie-gymnopedie-1.mid sur mon 42 Type Odin. Analyse le fichier et propose-moi une transposition.",
+    "Oui, importe avec la transposition que tu proposes.",
+    "Les attaques sont trop franches, trop brutales pour ce morceau. Comment les faire oublier ? Propose-moi des solutions.",
+    "Je prends ta première option, écris-la dans le carton.",
+    "Continue, termine ce que tu as commencé.",
+    "Contrôle le carton et dis-moi exactement ce qui a changé depuis l'import."
+   ]
+  },
+  {
+   "midi": "evaluation_import_strategies/midi/bach-minuet-g-major.mid",
+   "title": "Bach, Menuet en sol BWV Anh. 114",
+   "source": "https://www.mutopiaproject.org/ftp/BachJS/BWVAnh114/anna-magdalena-04/anna-magdalena-04.mid",
+   "license": "Public Domain",
+   "id": "menuet-bach-modele",
+   "task": "transformer dans l'éditeur de modèle",
+   "turns": [
+    "Je voudrais mettre evaluation_import_strategies/midi/bach-minuet-g-major.mid sur mon 42 Type Odin. Analyse le fichier et propose-moi une transposition.",
+    "Oui, importe avec la transposition que tu proposes.",
+    "Dans l'éditeur de modèle, construis une transformation qui raccourcit de 20 % les notes de la mélodie et ouvre le résultat dans un nouveau carton. La basse ne doit pas changer.",
+    "Finalement 20 % c'est trop. Corrige la boîte pour raccourcir de 10 % et relance."
+   ]
+  }
+ ]
+}

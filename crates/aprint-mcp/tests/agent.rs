@@ -130,3 +130,28 @@ fn hole_count(agent: &MemoryAgent) -> u64 {
     });
     reply.body["holes"].as_u64().unwrap()
 }
+
+#[test]
+fn music_and_chords_leave_the_book_alone() {
+    let agent = MemoryAgent::with_overlapping_book();
+    let music = agent.call(AgentCall::Query {
+        target: "music".into(),
+        args: json!({ "start_us": 0 }),
+    });
+    assert!(music.ok, "{:?}", music.error);
+    assert_eq!(music.body["tempo"]["source"], "assumed");
+    assert_eq!(
+        music.body["notes"]["no group"].as_array().map(Vec::len),
+        Some(2)
+    );
+
+    let voiced = agent.call(AgentCall::Command {
+        id: "chord.voice".into(),
+        args: json!({ "chords": ["C"], "start_us": 5_000_000 }),
+    });
+    assert!(voiced.ok, "{:?}", voiced.error);
+    assert_eq!(voiced.body["changed"], false);
+    assert_eq!(voiced.body["holes"].as_array().map(Vec::len), Some(1));
+    assert_eq!(voiced.body["chords"][0]["left_out"][0]["note"], "E");
+    assert_eq!(hole_count(&agent), 2);
+}

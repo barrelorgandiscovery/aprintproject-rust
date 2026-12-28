@@ -53,6 +53,12 @@ const KEY_RECENT_BOOKS: &str = "recent_books";
 const KEY_RECENT_INSTRUMENT_FOLDERS: &str = "recent_instrument_folders";
 #[cfg(not(target_arch = "wasm32"))]
 const KEY_RECENT_INSTRUMENTS: &str = "recent_instruments";
+#[cfg(not(target_arch = "wasm32"))]
+const KEY_LAST_BOOK_FOLDER: &str = "last_book_folder";
+#[cfg(not(target_arch = "wasm32"))]
+const KEY_LAST_MIDI_FOLDER: &str = "last_midi_folder";
+#[cfg(not(target_arch = "wasm32"))]
+const KEY_LAST_EXPORT_FOLDER: &str = "last_export_folder";
 
 /// How many paths each recent list keeps. The newest is first.
 #[cfg(not(target_arch = "wasm32"))]
@@ -213,6 +219,24 @@ impl Edit<'_> {
     #[cfg(not(target_arch = "wasm32"))]
     pub fn remember_instrument(&mut self, path: &Path) {
         remember_in(self.doc, KEY_RECENT_INSTRUMENTS, path);
+    }
+
+    /// Keeps the folder that holds `file`, a book picked in the open or save window.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn set_last_book_folder_of(&mut self, file: &Path) {
+        set_folder_of(self.doc, KEY_LAST_BOOK_FOLDER, file);
+    }
+
+    /// Keeps the folder that holds `file`, a MIDI file picked in the import window.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn set_last_midi_folder_of(&mut self, file: &Path) {
+        set_folder_of(self.doc, KEY_LAST_MIDI_FOLDER, file);
+    }
+
+    /// Keeps the folder that holds `file`, a sound, movie, or PDF named in the export window.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn set_last_export_folder_of(&mut self, file: &Path) {
+        set_folder_of(self.doc, KEY_LAST_EXPORT_FOLDER, file);
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -425,6 +449,27 @@ pub fn recent_instruments() -> Vec<String> {
     read_recent(&lock().doc, KEY_RECENT_INSTRUMENTS)
 }
 
+/// Folder of the last book picked in the open or save window, when it is still a directory.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn last_book_folder() -> Option<std::path::PathBuf> {
+    let folder = read_folder(&lock().doc, KEY_LAST_BOOK_FOLDER);
+    folder.filter(|folder| folder.is_dir())
+}
+
+/// Folder of the last MIDI file picked in the import window, when it is still a directory.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn last_midi_folder() -> Option<std::path::PathBuf> {
+    let folder = read_folder(&lock().doc, KEY_LAST_MIDI_FOLDER);
+    folder.filter(|folder| folder.is_dir())
+}
+
+/// Folder of the last export, when it is still a directory.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn last_export_folder() -> Option<std::path::PathBuf> {
+    let folder = read_folder(&lock().doc, KEY_LAST_EXPORT_FOLDER);
+    folder.filter(|folder| folder.is_dir())
+}
+
 /// Puts `path` at the front of the recent books. A path that is not UTF-8 is skipped.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn remember_book(path: &Path) {
@@ -585,6 +630,23 @@ fn forget_in(doc: &mut Map<String, Value>, key: &str, path: &str) {
         key.into(),
         Value::Array(list.into_iter().map(Value::String).collect()),
     );
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn read_folder(doc: &Map<String, Value>, key: &str) -> Option<std::path::PathBuf> {
+    match doc.get(key) {
+        Some(Value::String(folder)) if !folder.is_empty() => Some(folder.into()),
+        _ => None,
+    }
+}
+
+/// Stores the folder that holds `file`. A relative path, or one that is not UTF-8, is skipped.
+#[cfg(not(target_arch = "wasm32"))]
+fn set_folder_of(doc: &mut Map<String, Value>, key: &str, file: &Path) {
+    let folder = file.parent().filter(|folder| folder.is_absolute());
+    if let Some(folder) = folder.and_then(Path::to_str) {
+        doc.insert(key.into(), Value::String(folder.into()));
+    }
 }
 
 fn read_score_height(doc: &Map<String, Value>) -> f32 {
@@ -844,6 +906,70 @@ mod tests {
         let books = read_recent(&doc, KEY_RECENT_BOOKS);
         assert!(!books.iter().any(|path| path == &gone));
         assert_eq!(books.len(), 9);
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn last_folders_start_empty_and_a_setter_keeps_the_rest() {
+        let absent = object(json!({"future": {"a": 1}}));
+        assert_eq!(read_folder(&absent, KEY_LAST_BOOK_FOLDER), None);
+        assert_eq!(read_folder(&absent, KEY_LAST_MIDI_FOLDER), None);
+        assert!(!absent.contains_key(KEY_LAST_BOOK_FOLDER));
+        assert!(!absent.contains_key(KEY_LAST_MIDI_FOLDER));
+        assert_eq!(read_folder(&absent, KEY_LAST_EXPORT_FOLDER), None);
+        assert!(!absent.contains_key(KEY_LAST_EXPORT_FOLDER));
+
+        let dir = std::env::temp_dir();
+        let mut wrong = object(json!({
+            "last_book_folder": 1,
+            "last_midi_folder": ["/midi"],
+            "last_export_folder": false,
+            "future": {"a": 1}
+        }));
+        assert_eq!(read_folder(&wrong, KEY_LAST_BOOK_FOLDER), None);
+        assert_eq!(read_folder(&wrong, KEY_LAST_MIDI_FOLDER), None);
+        Edit { doc: &mut wrong }.set_last_book_folder_of(Path::new("tune.book"));
+        assert_eq!(wrong.get(KEY_LAST_BOOK_FOLDER), Some(&json!(1)));
+        Edit { doc: &mut wrong }.set_last_book_folder_of(&dir.join("tune.book"));
+        assert_eq!(read_folder(&wrong, KEY_LAST_BOOK_FOLDER), Some(dir.clone()));
+        assert_eq!(wrong.get(KEY_LAST_MIDI_FOLDER), Some(&json!(["/midi"])));
+        assert_eq!(read_folder(&wrong, KEY_LAST_EXPORT_FOLDER), None);
+        assert_eq!(wrong.get(KEY_LAST_EXPORT_FOLDER), Some(&json!(false)));
+        assert_eq!(wrong.get("future"), Some(&json!({"a": 1})));
+
+        let mut newer = object(json!({"schema": 4, "future": {"a": 1}}));
+        assert!(!migrate(&mut newer));
+        Edit { doc: &mut newer }.set_last_midi_folder_of(&dir.join("tune.mid"));
+        Edit { doc: &mut newer }.set_last_export_folder_of(&dir.join("tune.ogg"));
+        let saved = object(serde_json::from_str(&encode(&newer)).expect("json"));
+        assert_eq!(saved[KEY_SCHEMA], json!(4));
+        assert_eq!(saved["future"], json!({"a": 1}));
+        assert_eq!(read_folder(&saved, KEY_LAST_MIDI_FOLDER), Some(dir.clone()));
+        assert_eq!(read_folder(&saved, KEY_LAST_EXPORT_FOLDER), Some(dir));
+        assert!(!saved.contains_key(KEY_LAST_BOOK_FOLDER));
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn last_folders_survive_a_restart_and_a_missing_one_is_ignored() {
+        let guard = SessionTest::begin();
+        begin_session(None);
+        let books = guard.dir.join("books");
+        let midi = guard.dir.join("midi");
+        std::fs::create_dir_all(&books).unwrap();
+        std::fs::create_dir_all(&midi).unwrap();
+        update(|edit| edit.set_last_book_folder_of(&books.join("tune.book")));
+        update(|edit| edit.set_last_midi_folder_of(&midi.join("tune.mid")));
+        update(|edit| edit.set_last_export_folder_of(&guard.dir.join("tune.ogg")));
+
+        begin_session(None);
+        assert_eq!(last_book_folder(), Some(books.clone()));
+        assert_eq!(last_midi_folder(), Some(midi.clone()));
+        assert_eq!(last_export_folder(), Some(guard.dir.clone()));
+
+        std::fs::remove_dir_all(&books).unwrap();
+        assert_eq!(last_book_folder(), None);
+        assert_eq!(last_midi_folder(), Some(midi));
     }
 
     #[test]

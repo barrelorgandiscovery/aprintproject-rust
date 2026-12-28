@@ -13,6 +13,33 @@ use eframe::egui;
 pub struct ModelTools {
     binding: Arc<Mutex<SessionBinding>>,
     editors: Vec<aprint_model_editor::ModelEditor>,
+    /// Books of the last run an agent asked for.
+    pub last_run: Option<ModelRun>,
+}
+
+/// Where a run read its book and where the result opened, as studio indexes.
+///
+/// The result becomes the open book. Without this, running the same graph again
+/// would transform the result a second time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ModelRun {
+    pub window: u64,
+    pub source: usize,
+    pub result: usize,
+    pub open_books: usize,
+}
+
+impl ModelRun {
+    /// The book a new run of `window` reads. The person may have changed tab,
+    /// or opened or closed a book: then it is the active one.
+    pub fn source_for(self, window: u64, active: usize, open_books: usize) -> usize {
+        let same = self.window == window && self.result == active && self.open_books == open_books;
+        if same {
+            self.source
+        } else {
+            active
+        }
+    }
 }
 
 impl ModelTools {
@@ -20,6 +47,7 @@ impl ModelTools {
         Self {
             binding: Arc::new(Mutex::new(SessionBinding::default())),
             editors: Vec::new(),
+            last_run: None,
         }
     }
 
@@ -41,14 +69,24 @@ impl ModelTools {
         !self.editors.is_empty()
     }
 
-    pub fn first_window_id(&self) -> Option<u64> {
-        self.editors.first().map(|editor| editor.window_id())
+    /// The editor opened last. An agent reads and writes that one.
+    pub fn latest(&mut self) -> Option<&mut aprint_model_editor::ModelEditor> {
+        self.editors.last_mut()
+    }
+
+    pub fn latest_window_id(&self) -> Option<u64> {
+        self.editors.last().map(|editor| editor.window_id())
+    }
+
+    pub fn host(&self) -> aprint_pipeline::HostHandle {
+        share(Bridge(Arc::clone(&self.binding)))
     }
 
     pub fn captures_keys(&self) -> bool {
         self.editors.iter().any(|editor| editor.captures_keys())
     }
 
+    /// Same as [`Self::sync_now`], and free when no editor is open.
     pub fn sync(
         &self,
         scales: Vec<Scale>,
@@ -58,6 +96,16 @@ impl ModelTools {
         if self.editors.is_empty() {
             return;
         }
+        self.sync_now(scales, instruments, active);
+    }
+
+    /// Gives the graphs the repository and the open book.
+    pub fn sync_now(
+        &self,
+        scales: Vec<Scale>,
+        instruments: Vec<(String, Scale)>,
+        active: Option<Book>,
+    ) {
         self.binding
             .lock()
             .unwrap_or_else(|err| err.into_inner())
@@ -143,5 +191,23 @@ impl PipelineHost for Bridge {
 impl Bridge {
     fn lock(&self) -> std::sync::MutexGuard<'_, SessionBinding> {
         self.0.lock().unwrap_or_else(|err| err.into_inner())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ModelRun;
+
+    #[test]
+    fn a_second_run_reads_the_first_book() {
+        let run = ModelRun {
+            window: 1,
+            source: 0,
+            result: 1,
+            open_books: 2,
+        };
+        assert_eq!(run.source_for(1, 1, 2), 0);
+        assert_eq!(run.source_for(2, 1, 2), 1, "another editor");
+        assert_eq!(run.source_for(1, 2, 3), 2, "another book was opened");
     }
 }
