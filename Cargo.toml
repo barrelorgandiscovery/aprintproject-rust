@@ -18,6 +18,7 @@ members = [
   "crates/aprint-video",
   "crates/aprint-print",
   "crates/aprint-mcp",
+  "crates/aprint-assistant",
 ]
 
 [workspace.package]
@@ -42,3 +43,4 @@ aprint-pipeline = { path = "crates/aprint-pipeline" }
 aprint-model-editor = { path = "crates/aprint-model-editor" }
 aprint-print = { path = "crates/aprint-print" }
 aprint-mcp = { path = "crates/aprint-mcp" }
+aprint-assistant = { path = "crates/aprint-assistant" }

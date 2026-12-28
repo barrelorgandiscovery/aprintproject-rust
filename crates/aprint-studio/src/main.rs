@@ -79,9 +79,9 @@ fn main() -> ExitCode {
         }
         let mut host = aprint_host::Host::new();
         aprint_app::load_extensions(&mut host);
+        let (client, inbox) = aprint_host::agent_channel();
         let started = if args.mcp {
-            let (client, inbox) = aprint_host::agent_channel();
-            match aprint_app::start_mcp(client, args.mcp_port) {
+            match aprint_app::start_mcp(client.clone(), args.mcp_port) {
                 Ok(server) => {
                     eprintln!(
                         "MCP listening on http://127.0.0.1:{}/mcp",
@@ -95,6 +95,7 @@ fn main() -> ExitCode {
                         args.file,
                         language,
                         Some(inbox),
+                        Some(client),
                     )
                 }
                 Err(err) => {
@@ -103,7 +104,14 @@ fn main() -> ExitCode {
                 }
             }
         } else {
-            aprint_studio::run(host, args.repository, args.file, language)
+            aprint_studio::run_with_agent(
+                host,
+                args.repository,
+                args.file,
+                language,
+                Some(inbox),
+                Some(client),
+            )
         };
         if let Err(err) = started {
             eprintln!("{err}");

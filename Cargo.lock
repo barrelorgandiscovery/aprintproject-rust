@@ -234,6 +234,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "aprint-assistant"
+version = "0.2.0"
+dependencies = [
+ "aprint-host",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "aprint-cli"
 version = "0.2.0"
 dependencies = [
@@ -395,6 +406,7 @@ version = "0.2.0"
 dependencies = [
  "anyhow",
  "aprint-app",
+ "aprint-assistant",
  "aprint-formats",
  "aprint-frames",
  "aprint-host",

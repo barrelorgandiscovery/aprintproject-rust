@@ -270,6 +270,56 @@ pub fn catalog() -> &'static [CommandDesc] {
             edits: false,
         },
         CommandDesc {
+            id: "instrument.new",
+            label: "New instrument",
+            edits: false,
+        },
+        CommandDesc {
+            id: "instrument.select",
+            label: "Select instrument",
+            edits: false,
+        },
+        CommandDesc {
+            id: "instrument.set",
+            label: "Set instrument fields",
+            edits: false,
+        },
+        CommandDesc {
+            id: "instrument.save",
+            label: "Save instrument",
+            edits: false,
+        },
+        CommandDesc {
+            id: "scale.open",
+            label: "Open scale",
+            edits: false,
+        },
+        CommandDesc {
+            id: "scale.set",
+            label: "Set scale paper",
+            edits: false,
+        },
+        CommandDesc {
+            id: "scale.add_notes",
+            label: "Add note tracks",
+            edits: false,
+        },
+        CommandDesc {
+            id: "scale.add_group",
+            label: "Add pipe-stop group",
+            edits: false,
+        },
+        CommandDesc {
+            id: "sample.add",
+            label: "Add WAV sample",
+            edits: false,
+        },
+        CommandDesc {
+            id: "sample.map",
+            label: "Map sample range",
+            edits: false,
+        },
+        CommandDesc {
             id: "window.scripts",
             label: "Scripts",
             edits: false,
@@ -297,6 +347,11 @@ pub fn catalog() -> &'static [CommandDesc] {
         CommandDesc {
             id: "window.preferences",
             label: "Preferences",
+            edits: false,
+        },
+        CommandDesc {
+            id: "window.assistant",
+            label: "Assistant",
             edits: false,
         },
         CommandDesc {

@@ -199,4 +199,4 @@ A missing book on `query` `target: "book"` is an error. Start without `--mcp` an
 - The browser studio has no agent port.
 - Search and punch join the catalog when those crates exist.
 - A picture confirms the window. It is not the source of hole data.
-- The first cut does not embed a model. You plug the LLM host of your choice onto MCP.
+- The optional in-studio assistant uses the same `query`, `command`, and `view` tools. See the [assistant guide](../assistant/README.md). MCP remains available for Cursor and other hosts.

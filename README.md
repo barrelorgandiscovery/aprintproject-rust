@@ -16,7 +16,7 @@ A 52-note Limonaire book. The carton is the strip the organ reads. The staff und
 
 A synthesizer plays notes. A sequencer stores MIDI events. APrint keeps the `.book` a barrel organ, street organ, or fairground organ will play: paper speed in millimetres per second, pipe stops, register holes, and the gaps a punch needs. Import MIDI, arrange the holes, hear the Limonaire samples, then export WAV, a scrolling movie, or a PDF at 1 mm = 1 mm.
 
-This repository is the next APrint Studio, written in Rust. The Java studio people already use is [APrint Studio](https://github.com/barrelorgandiscovery/aprintproject). The association site is [barrel-organ-discovery.org](https://www.barrel-organ-discovery.org). The same books and instrument bundles open here. Punching machines and the online instrument warehouse are still ahead. Start the desktop studio with `--mcp` to let an LLM host read the open books and windows; the [MCP tutorial](docs/mcp/README.md) lists the prompts.
+This repository is the next APrint Studio, written in Rust. The Java studio people already use is [APrint Studio](https://github.com/barrelorgandiscovery/aprintproject). The association site is [barrel-organ-discovery.org](https://www.barrel-organ-discovery.org). The same books and instrument bundles open here. Punching machines and the online instrument warehouse are still ahead. Start the desktop studio with `--mcp` to let an LLM host read the open books and windows; the [MCP tutorial](docs/mcp/README.md) lists the prompts. The optional in-studio assistant is described in the [assistant guide](docs/assistant/README.md).
 
 The interface is English, French, Dutch, and German. Open source, GNU GPL v3.0 or later. See [License](#license).
 

@@ -73,6 +73,17 @@ pub enum InstrumentWindow {
     Standalone,
 }
 
+/// Arguments for adding one WAV to the open instrument.
+#[derive(Clone, Debug, Default)]
+pub struct SampleAdd {
+    pub drum: bool,
+    pub midi: Option<u8>,
+    pub group: Option<String>,
+    pub root: Option<u8>,
+    pub key_lo: Option<u8>,
+    pub key_hi: Option<u8>,
+}
+
 /// Editable instrument, independent of the book window.
 pub struct InstrumentEditor {
     document: InstrumentDocument,
@@ -167,6 +178,112 @@ impl InstrumentEditor {
     /// Path written by the last successful save since this was last called.
     pub fn take_saved(&mut self) -> Option<PathBuf> {
         self.saved.take()
+    }
+
+    pub fn document(&self) -> &InstrumentDocument {
+        &self.document
+    }
+
+    pub fn path(&self) -> Option<&Path> {
+        self.path.as_deref()
+    }
+
+    pub fn set_description(&mut self, description: impl Into<String>) {
+        self.document.description = description.into();
+        self.touch();
+    }
+
+    /// Writes the bundle to `path`. The editor stays open on that file.
+    pub fn save_to(&mut self, path: &Path) -> Result<(), String> {
+        self.write_to(path);
+        if self.dirty {
+            Err(self.status.clone())
+        } else {
+            Ok(())
+        }
+    }
+
+    /// Adds a WAV from disk. Melodic samples use `group`, `root`, and the key range.
+    pub fn add_wav_from_path(&mut self, path: &Path, spec: SampleAdd) -> Result<usize, String> {
+        let drum = spec.drum;
+        let midi = spec.midi;
+        let group = spec.group.as_deref();
+        let root = spec.root;
+        let key_lo = spec.key_lo;
+        let key_hi = spec.key_hi;
+        let bytes = std::fs::read(path).map_err(|err| err.to_string())?;
+        if bytes.len() < 12 || &bytes[..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
+            return Err("not a WAV".into());
+        }
+        let stem = path
+            .file_stem()
+            .map(|stem| stem.to_string_lossy().into_owned())
+            .filter(|stem| !stem.is_empty())
+            .unwrap_or_else(|| "sample".into());
+        if drum {
+            let midi = midi.or(root).unwrap_or(60);
+            if let Some(index) = self
+                .document
+                .samples
+                .iter()
+                .position(|sample| sample.drum && sample.root == midi)
+            {
+                let sample = &mut self.document.samples[index];
+                sample.name = stem;
+                sample.bytes = bytes;
+                self.touch();
+                return Ok(index);
+            }
+            let index = self.document.samples.len();
+            self.document.samples.push(InstrumentSample {
+                name: stem,
+                group: String::new(),
+                key_lo: midi,
+                key_hi: midi,
+                root: midi,
+                loop_start: -1,
+                loop_end: -1,
+                drum: true,
+                mapped: true,
+                bytes,
+            });
+            self.touch();
+            return Ok(index);
+        }
+        let root = root.unwrap_or(60);
+        let lo = key_lo.unwrap_or(root);
+        let hi = key_hi.unwrap_or(root).max(lo);
+        let group = group
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+            .unwrap_or("DEFAULT")
+            .to_string();
+        let index = self.document.samples.len();
+        self.document.samples.push(InstrumentSample {
+            name: stem,
+            group,
+            key_lo: lo,
+            key_hi: hi,
+            root,
+            loop_start: -1,
+            loop_end: -1,
+            drum: false,
+            mapped: true,
+            bytes,
+        });
+        self.touch();
+        Ok(index)
+    }
+
+    pub fn map_sample(&mut self, index: usize, key_lo: u8, key_hi: u8) -> Result<(), String> {
+        if index >= self.document.samples.len() {
+            return Err("no sample at that index".into());
+        }
+        if self.document.samples[index].drum {
+            return Err("a percussion sample keeps its MIDI code".into());
+        }
+        self.set_range(index, key_lo, key_hi.max(key_lo));
+        Ok(())
     }
 
     /// Draws the editor. File commands and the five pages live in this panel,

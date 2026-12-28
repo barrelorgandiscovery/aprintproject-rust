@@ -35,6 +35,12 @@ const KEY_TOOLBAR_EXPORTS: &str = "toolbar_exports";
 const KEY_SCORE_SHOWN: &str = "score_shown";
 const KEY_SCORE_FOLDED: &str = "score_folded";
 const KEY_SCORE_HEIGHT: &str = "score_height";
+const KEY_AI_ENABLED: &str = "ai_enabled";
+const KEY_AI_PROVIDER: &str = "ai_provider";
+const KEY_AI_MODEL: &str = "ai_model";
+const KEY_AI_BASE_URL: &str = "ai_base_url";
+const KEY_AI_SEND_BOOK: &str = "ai_send_book_summary";
+const KEY_AI_SEND_HOLES: &str = "ai_send_hole_list";
 #[cfg(not(target_arch = "wasm32"))]
 const KEY_RECENT_BOOKS: &str = "recent_books";
 #[cfg(not(target_arch = "wasm32"))]
@@ -140,6 +146,33 @@ impl Edit<'_> {
         let height = height.clamp(crate::score_view::MIN_HEIGHT, crate::score_view::MAX_HEIGHT);
         self.doc
             .insert(KEY_SCORE_HEIGHT.into(), Value::from(f64::from(height)));
+    }
+
+    pub fn set_ai_enabled(&mut self, enabled: bool) {
+        self.doc.insert(KEY_AI_ENABLED.into(), Value::Bool(enabled));
+    }
+
+    pub fn set_ai_provider(&mut self, provider: &str) {
+        self.doc
+            .insert(KEY_AI_PROVIDER.into(), Value::String(provider.into()));
+    }
+
+    pub fn set_ai_model(&mut self, model: &str) {
+        self.doc
+            .insert(KEY_AI_MODEL.into(), Value::String(model.into()));
+    }
+
+    pub fn set_ai_base_url(&mut self, url: &str) {
+        self.doc
+            .insert(KEY_AI_BASE_URL.into(), Value::String(url.into()));
+    }
+
+    pub fn set_ai_send_book_summary(&mut self, send: bool) {
+        self.doc.insert(KEY_AI_SEND_BOOK.into(), Value::Bool(send));
+    }
+
+    pub fn set_ai_send_hole_list(&mut self, send: bool) {
+        self.doc.insert(KEY_AI_SEND_HOLES.into(), Value::Bool(send));
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -271,6 +304,43 @@ pub fn update(edit: impl FnOnce(&mut Edit<'_>)) {
 /// Writes the language after [`i18n::set_language`], once a session has started.
 pub fn persist_language(language: Language) {
     update(|edit| edit.set_language(language));
+}
+
+/// Assistant stays off until the person turns it on.
+pub fn ai_enabled() -> bool {
+    read_flag_or(&lock().doc, KEY_AI_ENABLED, false)
+}
+
+/// Stored provider code. Missing or unknown reads as `off`.
+pub fn ai_provider() -> String {
+    read_code(&lock().doc, KEY_AI_PROVIDER, "off")
+}
+
+/// Model id typed or chosen for the current provider.
+pub fn ai_model() -> String {
+    read_code(&lock().doc, KEY_AI_MODEL, "")
+}
+
+/// Base URL for Ollama, Cursor, or an OpenAI-compatible endpoint.
+pub fn ai_base_url() -> String {
+    read_code(&lock().doc, KEY_AI_BASE_URL, "")
+}
+
+/// Send the open book summary to the model. Missing means send.
+pub fn ai_send_book_summary() -> bool {
+    read_flag_or(&lock().doc, KEY_AI_SEND_BOOK, true)
+}
+
+/// Send the hole list to the model. Missing means withhold.
+pub fn ai_send_hole_list() -> bool {
+    read_flag_or(&lock().doc, KEY_AI_SEND_HOLES, false)
+}
+
+fn read_code(doc: &Map<String, Value>, key: &str, default: &str) -> String {
+    match doc.get(key) {
+        Some(Value::String(value)) => value.clone(),
+        _ => default.to_string(),
+    }
 }
 
 /// Recent `.book` paths, newest first. Empty when the key is missing or unreadable.
@@ -616,6 +686,13 @@ mod tests {
         assert!(!doc.contains_key(KEY_SCORE_SHOWN));
         assert!(!doc.contains_key(KEY_SCORE_FOLDED));
         assert!(!doc.contains_key(KEY_SCORE_HEIGHT));
+        assert!(!read_flag_or(&doc, KEY_AI_ENABLED, false));
+        assert_eq!(read_code(&doc, KEY_AI_PROVIDER, "off"), "off");
+        assert_eq!(read_code(&doc, KEY_AI_MODEL, ""), "");
+        assert!(read_flag_or(&doc, KEY_AI_SEND_BOOK, true));
+        assert!(!read_flag_or(&doc, KEY_AI_SEND_HOLES, false));
+        assert!(!doc.contains_key(KEY_AI_ENABLED));
+        assert!(!doc.contains_key(KEY_AI_PROVIDER));
         #[cfg(not(target_arch = "wasm32"))]
         {
             assert!(read_recent(&doc, KEY_RECENT_BOOKS).is_empty());
@@ -786,6 +863,45 @@ mod tests {
         assert_eq!(saved[KEY_SCHEMA], json!(4));
         assert_eq!(saved["future"], json!({"a": 1}));
         assert_eq!(saved[KEY_TOOLBAR_EXPORTS], json!(false));
+    }
+
+    #[test]
+    fn assistant_starts_off_and_a_setter_keeps_the_rest() {
+        let absent = object(json!({"future": {"a": 1}}));
+        assert!(!read_flag_or(&absent, KEY_AI_ENABLED, false));
+        assert_eq!(read_code(&absent, KEY_AI_PROVIDER, "off"), "off");
+        assert!(!absent.contains_key(KEY_AI_ENABLED));
+        assert!(!absent.contains_key(KEY_AI_PROVIDER));
+
+        let mut wrong = object(json!({
+            "ai_enabled": "yes",
+            "ai_provider": 1,
+            "ai_model": false,
+            "future": {"a": 1}
+        }));
+        assert!(!read_flag_or(&wrong, KEY_AI_ENABLED, false));
+        assert_eq!(read_code(&wrong, KEY_AI_PROVIDER, "off"), "off");
+        assert_eq!(read_code(&wrong, KEY_AI_MODEL, ""), "");
+        Edit { doc: &mut wrong }.set_ai_enabled(true);
+        Edit { doc: &mut wrong }.set_ai_provider("ollama");
+        Edit { doc: &mut wrong }.set_ai_model("llama3.2");
+        Edit { doc: &mut wrong }.set_ai_base_url("http://127.0.0.1:11434/v1");
+        Edit { doc: &mut wrong }.set_ai_send_book_summary(false);
+        Edit { doc: &mut wrong }.set_ai_send_hole_list(true);
+        assert_eq!(wrong.get(KEY_AI_ENABLED), Some(&json!(true)));
+        assert_eq!(wrong.get(KEY_AI_PROVIDER), Some(&json!("ollama")));
+        assert_eq!(wrong.get("future"), Some(&json!({"a": 1})));
+        assert_eq!(wrong.get("ai_model"), Some(&json!("llama3.2")));
+
+        let mut newer = object(json!({"schema": 4, "future": {"a": 1}}));
+        assert!(!migrate(&mut newer));
+        Edit { doc: &mut newer }.set_ai_enabled(true);
+        Edit { doc: &mut newer }.set_ai_provider("openai");
+        let saved: Value = serde_json::from_str(&encode(&newer)).expect("json");
+        assert_eq!(saved[KEY_SCHEMA], json!(4));
+        assert_eq!(saved["future"], json!({"a": 1}));
+        assert_eq!(saved[KEY_AI_ENABLED], json!(true));
+        assert_eq!(saved[KEY_AI_PROVIDER], json!("openai"));
     }
 
     #[test]

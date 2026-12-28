@@ -23,7 +23,7 @@ pub struct AprintMcp {
 
 #[derive(Debug, Deserialize, rmcp::schemars::JsonSchema)]
 pub struct QueryArgs {
-    /// session, desk, book, holes, checks, library, catalog, or help
+    /// session, desk, book, holes, checks, library, instrument, capabilities, catalog, or help
     pub target: String,
     #[serde(default)]
     pub book: Option<usize>,
@@ -89,7 +89,7 @@ impl AprintMcp {
 impl AprintMcp {
     /// Read the session, desk, book, holes, checks, library, catalog, or help.
     #[tool(
-        description = "Read the studio. target is session, desk, book, holes, checks, library, catalog, or help."
+        description = "Read the studio. target is session, desk, book, holes, checks, library, instrument, capabilities, catalog, or help."
     )]
     fn query(&self, Parameters(args): Parameters<QueryArgs>) -> Result<CallToolResult, McpError> {
         self.invoke(AgentCall::Query {

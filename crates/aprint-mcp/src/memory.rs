@@ -92,6 +92,7 @@ fn query(state: &MemoryState, target: &str, args: &Value) -> AgentReply {
         "desk" => AgentReply::ok(desk_json(state)),
         "catalog" => AgentReply::ok(catalog_json()),
         "library" => AgentReply::ok(json!({ "instruments": [], "scales": [] })),
+        "instrument" | "capabilities" => AgentReply::err("no instrument is open or selected"),
         "help" => AgentReply::ok(json!({
             "topic": args.get("topic").and_then(Value::as_str).unwrap_or("help"),
             "text": "Read the desk, then run a catalog command."
