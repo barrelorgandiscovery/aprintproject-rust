@@ -1,15 +1,21 @@
 //! Cursor Cloud Agents API. Official chat path: URL plus a user API key.
 
+use std::io::{BufRead, BufReader};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
-use crate::client::{ChatMessage, ClientConfig, ClientError, ModelTurn, ToolCall, ToolSpec};
+use crate::client::{
+    ChatMessage, ClientConfig, ClientError, ClientProgress, ModelTurn, ToolCall, ToolSpec,
+};
 
 const DEFAULT_ROOT: &str = "https://api.cursor.com";
 const POLL: Duration = Duration::from_secs(1);
-const WAIT: Duration = Duration::from_secs(180);
+const WAIT: Duration = Duration::from_secs(600);
+const GET_TIMEOUT: Duration = Duration::from_secs(60);
+const POST_TIMEOUT: Duration = Duration::from_secs(120);
 
 struct Session {
     api_key: String,
@@ -45,6 +51,8 @@ pub fn complete(
     config: &ClientConfig,
     messages: &[ChatMessage],
     tools: &[ToolSpec],
+    cancel: Option<&AtomicBool>,
+    on_progress: &mut dyn FnMut(ClientProgress),
 ) -> Result<ModelTurn, ClientError> {
     let root = root_url(&config.base_url);
     let mut session = SESSION
@@ -56,15 +64,18 @@ pub fn complete(
         session.root = root.clone();
         session.agent_id = None;
     }
+    check_cancel(cancel)?;
+    on_progress(ClientProgress::Status("creating".into()));
     let prompt = full_prompt(messages, tools);
     let (agent_id, run_id) = if let Some(agent_id) = session.agent_id.clone() {
-        let run_id = follow_up(config, &root, &agent_id, &prompt)?;
+        let run_id = follow_up(config, &root, &agent_id, &prompt, cancel, on_progress)?;
         (agent_id, run_id)
     } else {
         create_agent(config, &root, &prompt)?
     };
     session.agent_id = Some(agent_id.clone());
-    let text = wait_run(config, &root, &agent_id, &run_id)?;
+    drop(session);
+    let text = wait_run(config, &root, &agent_id, &run_id, cancel, on_progress)?;
     Ok(parse_reply(&text))
 }
 
@@ -88,6 +99,8 @@ fn full_prompt(messages: &[ChatMessage], tools: &[ToolSpec]) -> String {
          Do not query those again unless you need a fresh state after a command.\n\
          After the needed tools have run, reply with plain text. Do not repeat the same query.\n\
          query target checks lists book problems. There is no target book.problems.\n\
+         To show the staff score, command view.score with args.show true.\n\
+         query target capabilities returns uncovered_notes. An empty list means every scale note has a sample.\n\
          To open a book, use command book.open with args.path from library.books or library.recent_books, or args.name such as 52 Limonaire.\n\
          When a studio action is still required, reply with only this JSON:\n\
          {\"tool_calls\":[{\"id\":\"call-1\",\"name\":\"command\",\"arguments\":{\"id\":\"book.open\",\"args\":{\"name\":\"52 Limonaire\"}}}]}\n\
@@ -175,17 +188,53 @@ fn follow_up(
     root: &str,
     agent_id: &str,
     prompt: &str,
+    cancel: Option<&AtomicBool>,
+    on_progress: &mut dyn FnMut(ClientProgress),
 ) -> Result<String, ClientError> {
-    let value = post(
+    match post(
         config,
         &format!("{root}/v1/agents/{agent_id}/runs"),
         &json!({ "prompt": { "text": prompt } }),
-    )?;
+    ) {
+        Ok(value) => run_id_from(&value, "Cursor follow-up: missing run id"),
+        Err(err) if is_busy(&err) => {
+            on_progress(ClientProgress::Status("waiting_run".into()));
+            wait_until_idle(config, root, agent_id, cancel, on_progress)?;
+            check_cancel(cancel)?;
+            let value = post(
+                config,
+                &format!("{root}/v1/agents/{agent_id}/runs"),
+                &json!({ "prompt": { "text": prompt } }),
+            )?;
+            run_id_from(&value, "Cursor follow-up: missing run id")
+        }
+        Err(err) => Err(err),
+    }
+}
+
+fn run_id_from(value: &Value, missing: &str) -> Result<String, ClientError> {
     value
         .pointer("/run/id")
         .and_then(Value::as_str)
         .map(str::to_string)
-        .ok_or_else(|| ClientError::Message("Cursor follow-up: missing run id".into()))
+        .ok_or_else(|| ClientError::Message(missing.into()))
+}
+
+fn wait_until_idle(
+    config: &ClientConfig,
+    root: &str,
+    agent_id: &str,
+    cancel: Option<&AtomicBool>,
+    on_progress: &mut dyn FnMut(ClientProgress),
+) -> Result<(), ClientError> {
+    let agent = get(config, &format!("{root}/v1/agents/{agent_id}"))?;
+    let Some(run_id) = agent.get("latestRunId").and_then(Value::as_str) else {
+        return Ok(());
+    };
+    match wait_run(config, root, agent_id, run_id, cancel, on_progress) {
+        Err(err) if err.to_string() == "stopped" => Err(err),
+        _ => Ok(()),
+    }
 }
 
 fn wait_run(
@@ -193,14 +242,150 @@ fn wait_run(
     root: &str,
     agent_id: &str,
     run_id: &str,
+    cancel: Option<&AtomicBool>,
+    on_progress: &mut dyn FnMut(ClientProgress),
+) -> Result<String, ClientError> {
+    match stream_run(config, root, agent_id, run_id, cancel, on_progress) {
+        Ok(text) => Ok(text),
+        Err(err) if err.to_string() == "stopped" => Err(err),
+        Err(_) => poll_run(config, root, agent_id, run_id, cancel, on_progress),
+    }
+}
+
+fn stream_run(
+    config: &ClientConfig,
+    root: &str,
+    agent_id: &str,
+    run_id: &str,
+    cancel: Option<&AtomicBool>,
+    on_progress: &mut dyn FnMut(ClientProgress),
+) -> Result<String, ClientError> {
+    let response = http()?
+        .get(format!("{root}/v1/agents/{agent_id}/runs/{run_id}/stream"))
+        .bearer_auth(config.api_key.trim())
+        .header("Accept", "text/event-stream")
+        .timeout(WAIT)
+        .send()
+        .map_err(|err| ClientError::Message(err.to_string()))?;
+    if !response.status().is_success() {
+        return Err(ClientError::Message(format!(
+            "HTTP {}: stream",
+            response.status()
+        )));
+    }
+    let mut event = String::new();
+    let mut data = String::new();
+    let mut assistant = String::new();
+    let reader = BufReader::new(response);
+    for line in reader.lines() {
+        if cancelled(cancel) {
+            cancel_run(config, root, agent_id, run_id);
+            return Err(ClientError::Message("stopped".into()));
+        }
+        let line = line.map_err(|err| ClientError::Message(err.to_string()))?;
+        if line.is_empty() {
+            if let Some(done) = handle_sse(&event, &data, &mut assistant, on_progress)? {
+                return Ok(done);
+            }
+            event.clear();
+            data.clear();
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix("event:") {
+            event = rest.trim().to_string();
+        } else if let Some(rest) = line.strip_prefix("data:") {
+            if !data.is_empty() {
+                data.push('\n');
+            }
+            data.push_str(rest.trim_start());
+        }
+    }
+    if !event.is_empty() || !data.is_empty() {
+        if let Some(done) = handle_sse(&event, &data, &mut assistant, on_progress)? {
+            return Ok(done);
+        }
+    }
+    Err(ClientError::Message("Cursor stream ended".into()))
+}
+
+fn handle_sse(
+    event: &str,
+    data: &str,
+    assistant: &mut String,
+    on_progress: &mut dyn FnMut(ClientProgress),
+) -> Result<Option<String>, ClientError> {
+    let value = serde_json::from_str::<Value>(data).unwrap_or(json!({}));
+    match event {
+        "status" => {
+            let status = value.get("status").and_then(Value::as_str).unwrap_or("");
+            on_progress(ClientProgress::Status(status_code(status).into()));
+            Ok(None)
+        }
+        "thinking" => {
+            on_progress(ClientProgress::Status("thinking".into()));
+            Ok(None)
+        }
+        "assistant" => {
+            if let Some(text) = value.get("text").and_then(Value::as_str) {
+                assistant.push_str(text);
+                if let Some(visible) = visible_partial(assistant) {
+                    on_progress(ClientProgress::Status("writing".into()));
+                    on_progress(ClientProgress::Partial(visible));
+                }
+            }
+            Ok(None)
+        }
+        "result" => {
+            let status = value.get("status").and_then(Value::as_str).unwrap_or("");
+            let text = value
+                .get("text")
+                .and_then(Value::as_str)
+                .unwrap_or(assistant)
+                .to_string();
+            match status {
+                "FINISHED" | "" => Ok(Some(text)),
+                "CANCELLED" => Err(ClientError::Message("stopped".into())),
+                other => Err(ClientError::Message(format!("Cursor run {other}"))),
+            }
+        }
+        "error" => {
+            let detail = value
+                .get("message")
+                .and_then(Value::as_str)
+                .unwrap_or("stream error");
+            Err(ClientError::Message(detail.into()))
+        }
+        "done" => {
+            if assistant.trim().is_empty() {
+                Ok(None)
+            } else {
+                Ok(Some(assistant.clone()))
+            }
+        }
+        _ => Ok(None),
+    }
+}
+
+fn poll_run(
+    config: &ClientConfig,
+    root: &str,
+    agent_id: &str,
+    run_id: &str,
+    cancel: Option<&AtomicBool>,
+    on_progress: &mut dyn FnMut(ClientProgress),
 ) -> Result<String, ClientError> {
     let started = Instant::now();
     loop {
+        if cancelled(cancel) {
+            cancel_run(config, root, agent_id, run_id);
+            return Err(ClientError::Message("stopped".into()));
+        }
         let value = get(
             config,
             &format!("{root}/v1/agents/{agent_id}/runs/{run_id}"),
         )?;
         let status = value.get("status").and_then(Value::as_str).unwrap_or("");
+        on_progress(ClientProgress::Status(status_code(status).into()));
         match status {
             "FINISHED" => {
                 return Ok(value
@@ -209,7 +394,8 @@ fn wait_run(
                     .unwrap_or("")
                     .to_string());
             }
-            "ERROR" | "CANCELLED" | "EXPIRED" => {
+            "CANCELLED" => return Err(ClientError::Message("stopped".into())),
+            "ERROR" | "EXPIRED" => {
                 let detail = value
                     .get("result")
                     .and_then(Value::as_str)
@@ -219,10 +405,52 @@ fn wait_run(
             _ => {}
         }
         if started.elapsed() > WAIT {
+            cancel_run(config, root, agent_id, run_id);
             return Err(ClientError::Message("Cursor run timed out".into()));
         }
         std::thread::sleep(POLL);
     }
+}
+
+fn status_code(status: &str) -> &'static str {
+    match status {
+        "CREATING" => "creating",
+        "WAITING_FOR_BACKGROUND_WORK" => "waiting_run",
+        _ => "thinking",
+    }
+}
+
+fn visible_partial(text: &str) -> Option<String> {
+    let trimmed = text.trim();
+    if trimmed.is_empty() || trimmed.starts_with('{') || trimmed.starts_with("```") {
+        return None;
+    }
+    Some(trimmed.to_string())
+}
+
+fn cancelled(cancel: Option<&AtomicBool>) -> bool {
+    cancel.is_some_and(|flag| flag.load(Ordering::Relaxed))
+}
+
+fn check_cancel(cancel: Option<&AtomicBool>) -> Result<(), ClientError> {
+    if cancelled(cancel) {
+        Err(ClientError::Message("stopped".into()))
+    } else {
+        Ok(())
+    }
+}
+
+fn is_busy(err: &ClientError) -> bool {
+    let text = err.to_string();
+    text.contains("409") && text.contains("agent_busy")
+}
+
+fn cancel_run(config: &ClientConfig, root: &str, agent_id: &str, run_id: &str) {
+    let _ = post(
+        config,
+        &format!("{root}/v1/agents/{agent_id}/runs/{run_id}/cancel"),
+        &json!({}),
+    );
 }
 
 fn archive_locked(api_key: &str, root: &str, agent_id: &Option<String>) {
@@ -243,7 +471,12 @@ fn archive_locked(api_key: &str, root: &str, agent_id: &Option<String>) {
 }
 
 fn get(config: &ClientConfig, url: &str) -> Result<Value, ClientError> {
-    send(http()?.get(url).bearer_auth(config.api_key.trim()))
+    send(
+        http()?
+            .get(url)
+            .bearer_auth(config.api_key.trim())
+            .timeout(GET_TIMEOUT),
+    )
 }
 
 fn post(config: &ClientConfig, url: &str, body: &Value) -> Result<Value, ClientError> {
@@ -251,13 +484,15 @@ fn post(config: &ClientConfig, url: &str, body: &Value) -> Result<Value, ClientE
         http()?
             .post(url)
             .bearer_auth(config.api_key.trim())
+            .timeout(POST_TIMEOUT)
             .json(body),
     )
 }
 
 fn http() -> Result<reqwest::blocking::Client, ClientError> {
     reqwest::blocking::Client::builder()
-        .timeout(Duration::from_secs(30))
+        .connect_timeout(Duration::from_secs(15))
+        .timeout(WAIT)
         .build()
         .map_err(|err| ClientError::Message(err.to_string()))
 }
@@ -427,5 +662,47 @@ mod tests {
         );
         assert_eq!(turn.tool_calls[0].arguments["id"], "book.open");
         assert_eq!(turn.tool_calls[0].arguments["args"]["name"], "52 Limonaire");
+    }
+
+    #[test]
+    fn busy_conflict_is_recognized() {
+        let err = crate::client::ClientError::Message(
+            "HTTP 409 Conflict: {\"error\":{\"code\":\"agent_busy\"}}".into(),
+        );
+        assert!(super::is_busy(&err));
+    }
+
+    #[test]
+    fn tool_json_is_not_shown_as_partial_text() {
+        assert_eq!(super::visible_partial("{\"tool_calls\":[]}"), None);
+        assert_eq!(
+            super::visible_partial("The book is ready."),
+            Some("The book is ready.".into())
+        );
+    }
+
+    #[test]
+    fn stream_assistant_delta_is_kept() {
+        let mut assistant = String::new();
+        let mut seen = Vec::new();
+        super::handle_sse(
+            "assistant",
+            "{\"text\":\"The book \"}",
+            &mut assistant,
+            &mut |progress| seen.push(progress),
+        )
+        .expect("delta");
+        super::handle_sse(
+            "assistant",
+            "{\"text\":\"is ready.\"}",
+            &mut assistant,
+            &mut |progress| seen.push(progress),
+        )
+        .expect("delta");
+        assert_eq!(assistant, "The book is ready.");
+        assert!(seen.iter().any(|progress| matches!(
+            progress,
+            crate::client::ClientProgress::Partial(text) if text == "The book is ready."
+        )));
     }
 }

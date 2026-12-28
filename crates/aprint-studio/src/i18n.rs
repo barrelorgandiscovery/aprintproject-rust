@@ -420,9 +420,39 @@ catalog! {
     assistant_dock: { en: "Dock at bottom", fr: "Ancrer en bas", nl: "Onderaan vastzetten", de: "Unten andocken" }
     assistant_close: { en: "Close", fr: "Fermer", nl: "Sluiten", de: "Schließen" }
     assistant_too_many_steps: { en: "The assistant ran too many actions without answering. Try again, or open the book from the File menu.", fr: "L'assistant a enchaîné trop d'actions sans répondre. Réessayez, ou ouvrez le carton d'orgue depuis le menu Fichier.", nl: "De assistent heeft te veel acties uitgevoerd zonder te antwoorden. Probeer opnieuw, of open het boek via het menu Bestand.", de: "Der Assistent hat zu viele Aktionen ausgeführt, ohne zu antworten. Versuchen Sie es erneut, oder öffnen Sie das Buch über das Menü Datei." }
+    assistant_sending: { en: "Sending your question…", fr: "Envoi de la question…", nl: "Vraag wordt verstuurd…", de: "Frage wird gesendet…" }
     assistant_reading: { en: "Reading the studio…", fr: "Lecture du studio…", nl: "Studio wordt gelezen…", de: "Studio wird gelesen…" }
-    assistant_thinking: { en: "The assistant is writing…", fr: "L'assistant rédige…", nl: "De assistent schrijft…", de: "Der Assistent schreibt…" }
+    assistant_reading_desk: { en: "Reading the desk…", fr: "Lecture du bureau…", nl: "Werkblad wordt gelezen…", de: "Arbeitsfläche wird gelesen…" }
+    assistant_reading_book: { en: "Reading the book…", fr: "Lecture du carton d'orgue…", nl: "Boek wordt gelezen…", de: "Buch wird gelesen…" }
+    assistant_reading_library: { en: "Reading the library…", fr: "Lecture de la bibliothèque…", nl: "Bibliotheek wordt gelezen…", de: "Bibliothek wird gelesen…" }
+    assistant_reading_instrument: { en: "Reading the instrument…", fr: "Lecture de l'instrument…", nl: "Instrument wordt gelezen…", de: "Instrument wird gelesen…" }
+    assistant_creating: { en: "Starting the provider…", fr: "Démarrage du fournisseur…", nl: "Aanbieder wordt gestart…", de: "Anbieter wird gestartet…" }
+    assistant_thinking: { en: "The assistant is thinking…", fr: "L'assistant réfléchit…", nl: "De assistent denkt na…", de: "Der Assistent denkt nach…" }
+    assistant_writing: { en: "The assistant is writing…", fr: "L'assistant rédige…", nl: "De assistent schrijft…", de: "Der Assistent schreibt…" }
+    assistant_waiting: { en: "Still waiting for a reply. This can take a while…", fr: "Toujours en attente d'une réponse. Cela peut prendre un moment…", nl: "Nog wachten op een antwoord. Dit kan even duren…", de: "Noch keine Antwort. Das kann eine Weile dauern…" }
+    assistant_waiting_run: { en: "Waiting for the previous reply to finish…", fr: "Attente de la fin de la réponse précédente…", nl: "Wachten tot het vorige antwoord klaar is…", de: "Warten, bis die vorige Antwort fertig ist…" }
     assistant_working: { en: "The assistant is acting on the studio…", fr: "L'assistant agit sur le studio…", nl: "De assistent werkt in de studio…", de: "Der Assistent arbeitet im Studio…" }
+    assistant_commanding: { en: "Running a studio command…", fr: "L'assistant lance une commande…", nl: "Studio-opdracht wordt uitgevoerd…", de: "Studio-Befehl wird ausgeführt…" }
+    assistant_viewing: { en: "Showing the studio…", fr: "Affichage du studio…", nl: "Studio wordt getoond…", de: "Studio wird angezeigt…" }
+    assistant_stopping: { en: "Stopping…", fr: "Arrêt en cours…", nl: "Stoppen…", de: "Wird gestoppt…" }
+    assistant_elapsed: { en: "{phase} {seconds} s", fr: "{phase} {seconds} s", nl: "{phase} {seconds} s", de: "{phase} {seconds} s" }
+    assistant_busy_placeholder: { en: "Wait for the reply, or press Stop.", fr: "Attendez la réponse, ou appuyez sur Arrêter.", nl: "Wacht op het antwoord, of druk op Stoppen.", de: "Warten Sie auf die Antwort, oder drücken Sie Stopp." }
+    assistant_send_busy: { en: "Wait for the reply, or press Stop.", fr: "Attendez la réponse, ou appuyez sur Arrêter.", nl: "Wacht op het antwoord, of druk op Stoppen.", de: "Warten Sie auf die Antwort, oder drücken Sie Stopp." }
+    assistant_stop_hover: { en: "Interrupts the current reply.", fr: "Interrompt la réponse en cours.", nl: "Onderbreekt het huidige antwoord.", de: "Unterbricht die aktuelle Antwort." }
+    assistant_stopped: { en: "The reply was stopped.", fr: "La réponse a été interrompue.", nl: "Het antwoord is gestopt.", de: "Die Antwort wurde gestoppt." }
+    assistant_empty_reply: { en: "The provider sent an empty reply. Try again.", fr: "Le fournisseur a renvoyé une réponse vide. Réessayez.", nl: "De aanbieder stuurde een leeg antwoord. Probeer opnieuw.", de: "Der Anbieter hat eine leere Antwort gesendet. Versuchen Sie es erneut." }
+    assistant_agent_busy: { en: "The previous reply is still running. Wait for it to finish, then send again.", fr: "La réponse précédente est encore en cours. Attendez la fin, puis renvoyez.", nl: "Het vorige antwoord loopt nog. Wacht tot het klaar is en verstuur opnieuw.", de: "Die vorige Antwort läuft noch. Warten Sie, bis sie fertig ist, und senden Sie erneut." }
+    assistant_timed_out: { en: "The provider took too long. Try again.", fr: "Le fournisseur a mis trop de temps. Réessayez.", nl: "De aanbieder deed er te lang over. Probeer opnieuw.", de: "Der Anbieter hat zu lange gebraucht. Versuchen Sie es erneut." }
+    assistant_dictate: { en: "Dictate", fr: "Dictée", nl: "Dicteren", de: "Diktieren" }
+    assistant_dictate_stop: { en: "Stop dictation", fr: "Arrêter la dictée", nl: "Dictatie stoppen", de: "Diktat stoppen" }
+    assistant_dictate_hover: { en: "Speak, then stop. The text goes into the question.", fr: "Parlez, puis arrêtez. Le texte va dans la question.", nl: "Spreek, stop daarna. De tekst komt in de vraag.", de: "Sprechen Sie, dann stoppen. Der Text kommt in die Frage." }
+    assistant_dictate_unavailable: { en: "Dictation is not available with this provider.", fr: "La dictée n'est pas disponible chez ce fournisseur.", nl: "Dicteren is niet beschikbaar bij deze aanbieder.", de: "Diktat ist bei diesem Anbieter nicht verfügbar." }
+    assistant_listening: { en: "Listening…", fr: "Écoute…", nl: "Luisteren…", de: "Hören…" }
+    assistant_transcribing: { en: "Transcribing…", fr: "Transcription…", nl: "Transcriberen…", de: "Transkribieren…" }
+    assistant_speech_unsupported: { en: "This provider has no speech-to-text API. Choose OpenAI, Mistral, Gemini, Ollama, or an OpenAI-compatible URL.", fr: "Ce fournisseur n'a pas d'API de dictée. Choisissez OpenAI, Mistral, Gemini, Ollama, ou une URL compatible OpenAI.", nl: "Deze aanbieder heeft geen spraak-naar-tekst-API. Kies OpenAI, Mistral, Gemini, Ollama of een OpenAI-compatibele URL.", de: "Dieser Anbieter hat keine Sprache-zu-Text-API. Wählen Sie OpenAI, Mistral, Gemini, Ollama oder eine OpenAI-kompatible URL." }
+    assistant_speech_empty: { en: "Nothing was heard. Try again, closer to the microphone.", fr: "Rien n'a été entendu. Réessayez, plus près du microphone.", nl: "Er is niets gehoord. Probeer opnieuw, dichter bij de microfoon.", de: "Es wurde nichts gehört. Versuchen Sie es erneut, näher am Mikrofon." }
+    assistant_mic_missing: { en: "No microphone is available.", fr: "Aucun microphone n'est disponible.", nl: "Er is geen microfoon beschikbaar.", de: "Es ist kein Mikrofon verfügbar." }
+    assistant_mic_denied: { en: "The microphone could not be opened. Check the system permission.", fr: "Le microphone n'a pas pu être ouvert. Vérifiez l'autorisation système.", nl: "De microfoon kon niet worden geopend. Controleer de systeemmachtiging.", de: "Das Mikrofon konnte nicht geöffnet werden. Prüfen Sie die Systemberechtigung." }
 
     dialog_open_book: { en: "Open book", fr: "Ouvrir un carton d'orgue", nl: "Boek openen", de: "Buch öffnen" }
     dialog_save_2010: { en: "Save as 2010", fr: "Enregistrer au format 2010", nl: "Opslaan als 2010", de: "Als 2010 speichern" }

@@ -38,6 +38,8 @@ mod studio;
 mod theme;
 mod tool_window;
 mod view;
+#[cfg(not(target_arch = "wasm32"))]
+mod voice;
 #[cfg(target_arch = "wasm32")]
 mod web;
 #[cfg(target_arch = "wasm32")]

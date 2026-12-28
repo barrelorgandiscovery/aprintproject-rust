@@ -18,6 +18,8 @@ Le bouton **Assistant** de la barre d’outils, ou **Outils → Assistant**, aff
 
 Le chat s’ancre en bas. **Ouvrir en fenêtre** le détache. **Ancrer en bas** le ramène. **Entrée** envoie. **Maj+Entrée** passe à la ligne. **Arrêter** interrompt le tour en cours.
 
+**Dictée** enregistre le microphone, puis envoie l’enregistrement à l’API du fournisseur choisi. **Arrêter la dictée** termine la prise. Le texte arrive dans le champ ; relisez-le, puis **Envoyer**. OpenAI utilise `gpt-transcribe`. Mistral utilise `voxtral-mini-transcribe-3`. Gemini transcrit avec le modèle choisi. Ollama appelle `/v1/audio/transcriptions` avec le modèle choisi, ou `gemma4:e2b` si le modèle est vide. Une URL compatible OpenAI utilise le modèle choisi, ou `whisper-1`. Anthropic et l’API Cursor n’ont pas de transcription : **Dictée** reste visible, grisé, et le survol dit que la dictée n’est pas disponible chez ce fournisseur.
+
 Une modification du carton est une étape d’annulation. **Annuler** restaure les trous précédents.
 
 ## Ce que l’assistant peut faire
@@ -73,19 +75,19 @@ Attendu : une seule étape d’annulation. **Annuler** remet les trous.
 
 ### 5. Partition et lecture
 
-> Montre la partition sous le carton. Puis joue depuis le début et arrête après un instant.
+> Affiche la partition sous le carton avec view.score. Ne modifie pas les trous.
 
 Attendu : la partition apparaît. La lecture demande un instrument avec des samples.
 
 ### 6. Capacités de l’instrument
 
-> Sélectionne l’instrument 52 Limonaire Fournier. Quelles notes de la gamme n’ont pas de sample ?
+> Sélectionne l’instrument 52 Limonaire Fournier. Lis query capabilities. Si uncovered_notes est vide, dis qu’aucune note de la gamme n’est sans sample.
 
 Attendu : la liste vient de `capabilities`. L’assistant n’invente pas une note hors gamme.
 
 ### 7. Enseigner un geste
 
-> Je veux dessiner un trou moi-même. Mets en évidence l’outil Créer, laisse le carton inchangé, et dis-moi comment glisser sur une piste.
+> Je veux dessiner un trou moi-même. Utilise guide.highlight avec le nom Create tool, laisse le carton inchangé, et dis-moi comment glisser sur une piste.
 
 Attendu : une bannière de guide. Aucun trou n’est ajouté.
 
@@ -103,6 +105,7 @@ Attendu : des noms issus de la bibliothèque.
 - La liste des trous n’est envoyée au modèle que si **Envoyer la liste des trous** est coché.
 - Une image confirme la fenêtre. Les comptes de trous viennent de `query`.
 - Cursor passe par l’API Cloud Agents : la première réponse peut prendre plus de temps qu’un modèle local.
+- La dictée suit le fournisseur. Une prise dure au plus une minute. Le texte n’est pas envoyé tout seul.
 
 ## Valider les commandes et les prompts
 
@@ -119,3 +122,5 @@ python3 docs/assistant/validate.py
 ```
 
 Le script vérifie d’abord les commandes du catalogue sur le studio ouvert. Ensuite il envoie les prompts d’exemple au même fournisseur Cursor que l’assistant, avec les outils `query`, `command` et `view`. Il écrit le compte-rendu dans `docs/assistant/validation.md`.
+
+Dernière passe complète : les commandes du catalogue ont réussi. Les prompts d’ouverture, de description, de contrôle, de partition et de geste ont répondu en français. Le prompt sur les samples a tourné en rond (`too many tool steps`) : la réponse `capabilities` est longue. Relisez `uncovered_notes` ; une liste vide veut dire que chaque note de la gamme a un sample.

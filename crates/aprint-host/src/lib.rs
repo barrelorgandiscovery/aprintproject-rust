@@ -442,4 +442,32 @@ mod tests {
         assert_eq!(host.document_count(), 0);
         assert_eq!(host.active_index(), None);
     }
+
+    #[test]
+    fn agent_call_wakes_the_studio_thread() {
+        let (client, inbox) = agent_channel();
+        let woke = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let flag = std::sync::Arc::clone(&woke);
+        client.set_wake(std::sync::Arc::new(move || {
+            flag.store(true, std::sync::atomic::Ordering::Relaxed);
+        }));
+        let worker = client.clone();
+        let handle = std::thread::spawn(move || {
+            worker.call(
+                AgentCall::Query {
+                    target: "session".into(),
+                    args: serde_json::json!({}),
+                },
+                std::time::Duration::from_secs(1),
+            )
+        });
+        let started = std::time::Instant::now();
+        while !woke.load(std::sync::atomic::Ordering::Relaxed) {
+            assert!(started.elapsed() < std::time::Duration::from_secs(1));
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let (_call, reply) = inbox.try_recv().expect("call");
+        let _ = reply.send(AgentReply::ok(serde_json::json!({"ok": true})));
+        assert!(handle.join().expect("join").ok);
+    }
 }

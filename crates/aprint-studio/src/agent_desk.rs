@@ -2,13 +2,13 @@
 //!
 //! Child of `studio`, so it can read the window state the person sees.
 
-use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use aprint_host::{catalog_json, command_known, AgentCall, AgentInbox, AgentReply};
 use aprint_kernel::{check, Book, Hole, HoleId, TimeUs, TrackIndex};
 use eframe::egui::{self, ColorImage};
 use serde_json::{json, Value};
+use std::sync::{Arc, Mutex};
 
 use super::{PendingView, StudioApp, Tool};
 
@@ -29,6 +29,18 @@ impl AgentSlot {
 }
 
 impl StudioApp {
+    pub(super) fn arm_agent_wake(&mut self, ctx: &egui::Context) {
+        if self.agent_wake_armed {
+            return;
+        }
+        let Some(client) = self.agent_client.as_ref() else {
+            return;
+        };
+        let ctx = ctx.clone();
+        client.set_wake(std::sync::Arc::new(move || ctx.request_repaint()));
+        self.agent_wake_armed = true;
+    }
+
     pub(super) fn poll_agent(&mut self, ctx: &egui::Context) {
         let Some(slot) = self.agent.as_mut() else {
             return;
@@ -87,6 +99,8 @@ impl StudioApp {
             let _ = reply.send(answer);
         }
         if self.agent.is_some() {
+            // Cross-thread request_repaint is not always enough to leave idle.
+            // 50 ms keeps MCP and assistant tool calls moving without a 60 Hz loop.
             ctx.request_repaint_after(Duration::from_millis(50));
         }
     }
@@ -1229,6 +1243,12 @@ fn help_json(topic: &str) -> Value {
         "instruments" => "Open an instrument folder, then query instrument or capabilities. Build a scale with scale.set, scale.add_notes, and scale.add_group. Add WAV files with sample.add, map their key range, then instrument.save.",
         "scripts" => "Open the scripts window and run a Lua file on the open book.",
         "checks" => "query target checks lists short holes, short gaps, and overlaps. There is no target book.problems.",
+        "view.score" | "score" => {
+            "command id view.score with args.show true shows the staff score under the book. There is no window named partition."
+        }
+        "capabilities" => {
+            "query target capabilities returns uncovered_notes. An empty list means every scale note has a sample."
+        }
         _ => "Read aprint://desk, then query, then command. Use view to show a window. book.open needs args.path or args.name. query library lists books.",
     };
     json!({ "topic": topic, "text": text })

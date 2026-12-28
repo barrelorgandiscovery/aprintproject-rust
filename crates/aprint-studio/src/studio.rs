@@ -343,6 +343,15 @@ fn log_selected_wgpu(cc: &eframe::CreationContext<'_>) {
     log::info!("wgpu device limits: {:?}", state.device.limits());
 }
 
+/// Which Preferences page is in front. Labels is first, as in the stacked panel.
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PreferencesPage {
+    Labels,
+    Toolbar,
+    Assistant,
+}
+
 struct StudioApp {
     host: Host,
     player: AudioPlayer,
@@ -369,6 +378,8 @@ struct StudioApp {
     /// Pointer on the book while Punch is the tool, in millimetres.
     punch_hover: Option<(f64, f64)>,
     preferences_open: bool,
+    #[cfg(not(target_arch = "wasm32"))]
+    preferences_page: PreferencesPage,
     draft_command_labels: bool,
     draft_tool_labels: bool,
     #[cfg(not(target_arch = "wasm32"))]
@@ -462,6 +473,8 @@ struct StudioApp {
     #[cfg(not(target_arch = "wasm32"))]
     agent_client: Option<aprint_host::AgentClient>,
     #[cfg(not(target_arch = "wasm32"))]
+    agent_wake_armed: bool,
+    #[cfg(not(target_arch = "wasm32"))]
     recognition: Option<crate::recognition::TrainerApp>,
     #[cfg(not(target_arch = "wasm32"))]
     capture: Option<crate::capture::CaptureApp>,
@@ -551,6 +564,8 @@ impl StudioApp {
             punch_mm: 5.0,
             punch_hover: None,
             preferences_open: false,
+            #[cfg(not(target_arch = "wasm32"))]
+            preferences_page: PreferencesPage::Labels,
             draft_command_labels: true,
             draft_tool_labels: true,
             #[cfg(not(target_arch = "wasm32"))]
@@ -628,6 +643,8 @@ impl StudioApp {
             assistant_desk: crate::assistant_desk::AssistantDesk::new(),
             #[cfg(not(target_arch = "wasm32"))]
             agent_client,
+            #[cfg(not(target_arch = "wasm32"))]
+            agent_wake_armed: false,
             #[cfg(not(target_arch = "wasm32"))]
             recognition: None,
             #[cfg(not(target_arch = "wasm32"))]
@@ -1578,6 +1595,19 @@ impl StudioApp {
     }
 
     fn open_preferences(&mut self) {
+        #[cfg(not(target_arch = "wasm32"))]
+        self.open_preferences_page(PreferencesPage::Labels);
+        #[cfg(target_arch = "wasm32")]
+        self.open_preferences_drafts();
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn open_preferences_page(&mut self, page: PreferencesPage) {
+        self.preferences_page = page;
+        self.open_preferences_drafts();
+    }
+
+    fn open_preferences_drafts(&mut self) {
         let labels = crate::preferences::current();
         self.draft_command_labels = labels.command_labels;
         self.draft_tool_labels = labels.tool_labels;
@@ -1620,40 +1650,54 @@ impl StudioApp {
             .open(&mut open)
             .collapsible(false)
             .resizable(true)
-            .default_width(420.0)
+            .default_width(480.0)
             .show(ctx, |ui| {
-                editor_ui::section(
-                    ui,
-                    text.preferences_labels,
-                    text.preferences_labels_hint,
-                    |ui| {
-                        ui.checkbox(
-                            &mut self.draft_command_labels,
-                            text.preferences_command_labels,
-                        );
-                        ui.checkbox(&mut self.draft_tool_labels, text.preferences_tool_labels);
-                    },
-                );
                 #[cfg(not(target_arch = "wasm32"))]
                 {
-                    ui.add_space(f32::from(crate::theme::SPACE_LG));
-                    editor_ui::section(
-                        ui,
-                        text.preferences_toolbar,
-                        text.preferences_toolbar_hint,
-                        |ui| {
-                            ui.checkbox(
-                                &mut self.draft_toolbar_exports,
-                                text.preferences_toolbar_exports,
-                            );
-                        },
-                    );
+                    editor_ui::tab_bar(ui, |tabs| {
+                        if tabs
+                            .tab(
+                                self.preferences_page == PreferencesPage::Labels,
+                                icons::LABELS,
+                                text.preferences_labels,
+                            )
+                            .clicked()
+                        {
+                            self.preferences_page = PreferencesPage::Labels;
+                        }
+                        if tabs
+                            .tab(
+                                self.preferences_page == PreferencesPage::Toolbar,
+                                icons::TOOLBAR,
+                                text.preferences_toolbar,
+                            )
+                            .clicked()
+                        {
+                            self.preferences_page = PreferencesPage::Toolbar;
+                        }
+                        if tabs
+                            .tab(
+                                self.preferences_page == PreferencesPage::Assistant,
+                                icons::ASSISTANT,
+                                text.preferences_assistant,
+                            )
+                            .clicked()
+                        {
+                            self.preferences_page = PreferencesPage::Assistant;
+                        }
+                    });
+                    ui.add_space(f32::from(crate::theme::SPACE_SM));
+                    egui::ScrollArea::vertical()
+                        .id_salt("preferences-page")
+                        .auto_shrink([false, true])
+                        .show(ui, |ui| match self.preferences_page {
+                            PreferencesPage::Labels => self.preferences_labels(ui),
+                            PreferencesPage::Toolbar => self.preferences_toolbar(ui),
+                            PreferencesPage::Assistant => self.preferences_assistant(ui),
+                        });
                 }
-                #[cfg(not(target_arch = "wasm32"))]
-                {
-                    ui.add_space(f32::from(crate::theme::SPACE_LG));
-                    self.preferences_assistant(ui);
-                }
+                #[cfg(target_arch = "wasm32")]
+                self.preferences_labels(ui);
                 ui.add_space(f32::from(crate::theme::SPACE_MD));
                 ui.horizontal(|ui| {
                     if editor_ui::primary_button(ui, true, text.apply).clicked() {
@@ -1684,11 +1728,16 @@ impl StudioApp {
                             }
                         });
                         #[cfg(not(target_arch = "wasm32"))]
-                        crate::ai_secrets::set_api_key(&self.draft_ai_provider, &self.draft_ai_key);
-                        if self.draft_ai_enabled && self.draft_ai_provider != "off" {
-                            self.assistant_desk.open();
-                        } else {
-                            self.assistant_desk.close();
+                        {
+                            crate::ai_secrets::set_api_key(
+                                &self.draft_ai_provider,
+                                &self.draft_ai_key,
+                            );
+                            if self.draft_ai_enabled && self.draft_ai_provider != "off" {
+                                self.assistant_desk.open();
+                            } else {
+                                self.assistant_desk.close();
+                            }
                         }
                         self.preferences_open = false;
                     }
@@ -1700,6 +1749,38 @@ impl StudioApp {
         if !open {
             self.preferences_open = false;
         }
+    }
+
+    fn preferences_labels(&mut self, ui: &mut egui::Ui) {
+        let text = crate::i18n::t();
+        editor_ui::section(
+            ui,
+            text.preferences_labels,
+            text.preferences_labels_hint,
+            |ui| {
+                ui.checkbox(
+                    &mut self.draft_command_labels,
+                    text.preferences_command_labels,
+                );
+                ui.checkbox(&mut self.draft_tool_labels, text.preferences_tool_labels);
+            },
+        );
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn preferences_toolbar(&mut self, ui: &mut egui::Ui) {
+        let text = crate::i18n::t();
+        editor_ui::section(
+            ui,
+            text.preferences_toolbar,
+            text.preferences_toolbar_hint,
+            |ui| {
+                ui.checkbox(
+                    &mut self.draft_toolbar_exports,
+                    text.preferences_toolbar_exports,
+                );
+            },
+        );
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -6051,6 +6132,8 @@ impl eframe::App for StudioApp {
         let ctx = ui.ctx().clone();
         self.poll_files();
         #[cfg(not(target_arch = "wasm32"))]
+        self.arm_agent_wake(&ctx);
+        #[cfg(not(target_arch = "wasm32"))]
         self.poll_agent(&ctx);
         self.accept_drops(&ctx);
         self.refresh_title(&ctx);
@@ -6142,7 +6225,7 @@ impl eframe::App for StudioApp {
             self.assistant_desk
                 .show_window(&ctx, self.agent_client.clone());
             if self.assistant_desk.take_open_preferences() {
-                self.open_preferences();
+                self.open_preferences_page(PreferencesPage::Assistant);
             }
         }
         egui::Panel::right("side")
