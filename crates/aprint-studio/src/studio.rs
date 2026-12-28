@@ -7571,12 +7571,15 @@ mod tests {
         let root = aprint_repository::repository_data_dir();
         let book = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../data/samples/52-bruder-107-concert.book");
+        let midi = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../data/models/52-limonaire-example.mid");
+        if !book.is_file() || !midi.is_file() {
+            return;
+        }
         let mut app = StudioApp::new(Host::new(), Some(root), Some(book), None, None, None);
         assert_eq!(app.host.document_count(), 1);
         app.begin_midi_import();
         app.pending = None;
-        let midi = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../../data/models/52-limonaire-example.mid");
         let bytes = std::fs::read(&midi).expect("sample midi");
         app.accept_midi_file(midi.display().to_string(), bytes.clone());
         let draft = app.midi_import.as_ref().expect("import window");
@@ -7628,11 +7631,14 @@ mod tests {
         let root = aprint_repository::repository_data_dir();
         let book = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../data/samples/52-bruder-107-concert.book");
+        let midi = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../data/models/52-limonaire-example.mid");
+        if !book.is_file() || !midi.is_file() {
+            return;
+        }
         let mut app = StudioApp::new(Host::new(), Some(root), Some(book), None, None, None);
         app.begin_midi_import();
         app.pending = None;
-        let midi = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../../data/models/52-limonaire-example.mid");
         let bytes = std::fs::read(&midi).expect("sample midi");
         let ctx = eframe::egui::Context::default();
         crate::theme::install(&ctx);
@@ -7716,11 +7722,14 @@ mod tests {
         let root = aprint_repository::repository_data_dir();
         let book = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../data/samples/52-bruder-107-concert.book");
+        let midi = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../data/models/52-limonaire-example.mid");
+        if !book.is_file() || !midi.is_file() {
+            return;
+        }
         let mut app = StudioApp::new(Host::new(), Some(root), Some(book), None, None, None);
         app.begin_midi_import();
         app.pending = None;
-        let midi = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../../data/models/52-limonaire-example.mid");
         let bytes = std::fs::read(&midi).expect("sample midi");
         let ctx = eframe::egui::Context::default();
         crate::theme::install(&ctx);

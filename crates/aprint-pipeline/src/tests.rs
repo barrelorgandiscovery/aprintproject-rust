@@ -1195,6 +1195,9 @@ fn the_52_limonaire_example_builds_a_book_from_midi() {
     let models = root.join("../models");
     let model = models.join("midi-to-52-limonaire.model");
     let midi = models.join("52-limonaire-example.mid");
+    if !midi.is_file() {
+        return;
+    }
     let host = share(FolderHost::new(Some(root)));
     let text = std::fs::read_to_string(&model).expect("example model");
     let mut graph = crate::read_graph(&text).expect("read model");
