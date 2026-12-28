@@ -74,6 +74,10 @@ pub const ZOOM_OUT: char = '\u{E30E}';
 pub const ZOOM_BOX: char = '\u{E6CE}';
 /// Open preferences.
 pub const PREFERENCES: char = '\u{E270}';
+/// The Labels page of Preferences. Text marks, not [`LANGUAGE`].
+pub const LABELS: char = '\u{E6EE}';
+/// The Toolbar page of Preferences.
+pub const TOOLBAR: char = '\u{ECA0}';
 pub const FIT: char = '\u{E626}';
 pub const PLAY: char = '\u{E3D0}';
 /// Return the playhead to the start of the book.
@@ -91,6 +95,8 @@ pub const DRUMS: char = '\u{E190}';
 pub const SCRIPTS: char = '\u{E1BC}';
 /// The in-studio assistant.
 pub const ASSISTANT: char = '\u{E168}';
+/// Dictate a question to the assistant.
+pub const MICROPHONE: char = '\u{E326}';
 /// Open the platform help page.
 pub const HELP: char = '\u{E3E8}';
 /// Choose the interface language.
@@ -157,6 +163,8 @@ pub const ROLES: &[(&str, char)] = &[
     ("zoom out", ZOOM_OUT),
     ("zoom box", ZOOM_BOX),
     ("preferences", PREFERENCES),
+    ("labels", LABELS),
+    ("toolbar", TOOLBAR),
     ("fit", FIT),
     ("play", PLAY),
     ("rewind", REWIND),
@@ -168,6 +176,7 @@ pub const ROLES: &[(&str, char)] = &[
     ("drums", DRUMS),
     ("scripts", SCRIPTS),
     ("assistant", ASSISTANT),
+    ("microphone", MICROPHONE),
     ("help", HELP),
     ("language", LANGUAGE),
     ("film", FILM),

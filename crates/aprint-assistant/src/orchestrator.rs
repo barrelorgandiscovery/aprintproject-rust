@@ -5,7 +5,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use aprint_host::{AgentCall, AgentClient};
 use serde_json::{json, Value};
 
-use crate::client::{complete, mcp_tools, ChatMessage, ClientConfig, ClientError};
+use crate::client::{
+    complete_progress, mcp_tools, ChatMessage, ClientConfig, ClientError, ClientProgress,
+};
 use crate::rag;
 
 const MAX_STEPS: usize = 12;
@@ -26,6 +28,7 @@ pub struct TurnRequest {
 #[derive(Clone, Debug)]
 pub enum TurnEvent {
     Status(String),
+    Partial(String),
     Tool { name: String, detail: String },
 }
 
@@ -103,7 +106,16 @@ pub fn run_turn(
             return Err(ClientError::Message("stopped".into()));
         }
         on_event(TurnEvent::Status("thinking".into()));
-        let turn = complete(&request.config, &messages, &tools)?;
+        let turn = complete_progress(
+            &request.config,
+            &messages,
+            &tools,
+            Some(cancel),
+            &mut |progress| match progress {
+                ClientProgress::Status(status) => on_event(TurnEvent::Status(status)),
+                ClientProgress::Partial(text) => on_event(TurnEvent::Partial(text)),
+            },
+        )?;
         if turn.tool_calls.is_empty() {
             let text = turn.text.trim().to_string();
             if text.is_empty() {
@@ -121,7 +133,7 @@ pub fn run_turn(
             }
             on_event(TurnEvent::Tool {
                 name: call.name.clone(),
-                detail: call.arguments.to_string(),
+                detail: tool_progress(&call.name, &call.arguments),
             });
             let result = run_tool(client, &call.name, &call.arguments);
             messages.push(ChatMessage::Tool {
@@ -132,6 +144,29 @@ pub fn run_turn(
         }
     }
     Err(ClientError::Message("too many tool steps".into()))
+}
+
+fn tool_progress(name: &str, arguments: &Value) -> String {
+    match name {
+        "query" => arguments
+            .get("target")
+            .and_then(Value::as_str)
+            .unwrap_or("desk")
+            .to_string(),
+        "command" => arguments
+            .get("id")
+            .or_else(|| arguments.get("name"))
+            .or_else(|| arguments.get("command"))
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string(),
+        "view" => arguments
+            .get("window")
+            .and_then(Value::as_str)
+            .unwrap_or("studio")
+            .to_string(),
+        other => other.to_string(),
+    }
 }
 
 fn command_args(arguments: &Value) -> Value {
@@ -226,5 +261,17 @@ mod tests {
             "args": { "name": "52 Limonaire" }
         }));
         assert_eq!(args["name"], "52 Limonaire");
+    }
+
+    #[test]
+    fn tool_progress_keeps_the_query_target() {
+        assert_eq!(
+            super::tool_progress("query", &json!({ "target": "book" })),
+            "book"
+        );
+        assert_eq!(
+            super::tool_progress("command", &json!({ "id": "edit.merge" })),
+            "edit.merge"
+        );
     }
 }

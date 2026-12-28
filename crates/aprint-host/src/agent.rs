@@ -5,6 +5,7 @@
 //! ids the menus and MCP both use.
 
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde_json::{json, Value};
@@ -67,10 +68,13 @@ impl AgentReply {
     }
 }
 
+type AgentWake = Arc<dyn Fn() + Send + Sync>;
+
 /// Handle the MCP worker uses to reach the studio.
 #[derive(Clone)]
 pub struct AgentClient {
     tx: Sender<(AgentCall, Sender<AgentReply>)>,
+    wake: Arc<Mutex<Option<AgentWake>>>,
 }
 
 /// Inbox the studio drains on the UI thread.
@@ -79,11 +83,21 @@ pub struct AgentInbox {
 }
 
 impl AgentClient {
+    /// Wakes the studio thread when a call is posted. The studio sets this once.
+    pub fn set_wake(&self, wake: AgentWake) {
+        if let Ok(mut slot) = self.wake.lock() {
+            *slot = Some(wake);
+        }
+    }
+
     /// Sends `call` and waits up to `timeout` for the studio.
     pub fn call(&self, call: AgentCall, timeout: Duration) -> AgentReply {
         let (reply_tx, reply_rx) = mpsc::channel();
         if self.tx.send((call, reply_tx)).is_err() {
             return AgentReply::err("studio is closed");
+        }
+        if let Some(wake) = self.wake.lock().ok().and_then(|slot| slot.clone()) {
+            wake();
         }
         match reply_rx.recv_timeout(timeout) {
             Ok(reply) => reply,
@@ -103,7 +117,13 @@ impl AgentInbox {
 /// Pair a client with the inbox the studio owns.
 pub fn agent_channel() -> (AgentClient, AgentInbox) {
     let (tx, rx) = mpsc::channel();
-    (AgentClient { tx }, AgentInbox { rx })
+    (
+        AgentClient {
+            tx,
+            wake: Arc::new(Mutex::new(None)),
+        },
+        AgentInbox { rx },
+    )
 }
 
 /// Command ids this build offers. Search and punch stay absent until those crates exist.

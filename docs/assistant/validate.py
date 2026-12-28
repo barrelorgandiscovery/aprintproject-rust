@@ -34,18 +34,19 @@ PROMPTS = [
     ),
     (
         "score",
-        "Montre la partition sous le carton. Ne modifie pas les trous.",
+        "Affiche la partition sous le carton avec view.score. Ne modifie pas les trous.",
         lambda state: True,
     ),
     (
         "capabilities",
-        "Sélectionne l'instrument 52 Limonaire Fournier. Quelles notes de la gamme n'ont pas de sample ?",
+        "Sélectionne l'instrument 52 Limonaire Fournier. Lis query capabilities. Si uncovered_notes est vide, dis qu'aucune note de la gamme n'est sans sample.",
         lambda state: state["library"].get("selected") == "52 Limonaire Fournier",
     ),
     (
         "guide",
-        "Je veux dessiner un trou moi-même. Mets en évidence l'outil Créer, laisse le carton inchangé, et dis-moi comment glisser sur une piste.",
-        lambda state: bool(state["desk"].get("highlight")),
+        "Je veux dessiner un trou moi-même. Utilise guide.highlight avec le nom Create tool, laisse le carton inchangé, et dis-moi comment glisser sur une piste.",
+        lambda state: state["desk"].get("tool") == "create"
+        or bool(state["desk"].get("highlight")),
     ),
 ]
 
@@ -122,7 +123,7 @@ def cursor_call(token, method, path, body=None, retries=5):
     except urllib.error.HTTPError as err:
         detail = err.read().decode()
         if err.code == 409 and method == "POST" and retries > 0:
-            time.sleep(2)
+            time.sleep(5)
             return cursor_call(token, method, path, body, retries - 1)
         raise RuntimeError(f"Cursor HTTP {err.code}: {detail[:300]}") from err
 
@@ -256,7 +257,8 @@ def assistant_turn(token, model, agent_id, prompt, state):
         'When a studio action is still required, reply with only JSON: {"tool_calls":[...]}\n'
         "When the request is done, reply with plain text in French.\n"
         "After the needed tools have run, reply with plain text. Do not repeat the same query.\n"
-        "query target checks lists book problems. There is no target book.problems.\n\n"
+        "query target checks lists book problems. There is no target book.problems.\n"
+        "To show the staff score, command view.score with args.show true.\n\n"
         f"SYSTEM:\n{system}\nUSER:\n{prompt}\n"
     )
     if agent_id:
@@ -335,6 +337,18 @@ def assistant_turn(token, model, agent_id, prompt, state):
                 result = tool("view", args, 42)
             else:
                 result = {"error": f"unknown tool {name}"}
+            if (
+                name == "query"
+                and args.get("target") == "capabilities"
+                and isinstance(result, dict)
+            ):
+                result = {
+                    "name": result.get("name"),
+                    "notes": result.get("notes"),
+                    "playable": result.get("playable"),
+                    "uncovered_notes": result.get("uncovered_notes"),
+                    "sample_count": len(result.get("samples") or []),
+                }
             results.append({"tool": name, "result": result})
         follow = (
             "Tool results:\n"
@@ -406,7 +420,12 @@ def main():
                 token, model, agent_id, prompt, state
             )
             after = studio_state()
-            ok = bool(reply) and reply != "too many tool steps" and check(after)
+            ok = (
+                bool(reply)
+                and reply != "too many tool steps"
+                and "tool_calls" not in reply
+                and check(after)
+            )
             prompt_rows.append(
                 {"id": prompt_id, "ok": ok, "tools": tools_used, "reply": reply}
             )

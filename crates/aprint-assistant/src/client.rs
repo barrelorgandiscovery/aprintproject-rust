@@ -1,5 +1,7 @@
 //! HTTP clients for the providers in [`crate::Provider`].
 
+use std::sync::atomic::AtomicBool;
+
 use serde_json::{json, Value};
 
 use crate::provider::Provider;
@@ -58,6 +60,13 @@ pub enum ClientError {
     Message(String),
 }
 
+/// Live status or partial text from a long completion.
+#[derive(Clone, Debug)]
+pub enum ClientProgress {
+    Status(String),
+    Partial(String),
+}
+
 /// The three MCP tools, as function schemas.
 pub fn mcp_tools() -> Vec<ToolSpec> {
     vec![
@@ -109,6 +118,17 @@ pub fn complete(
     messages: &[ChatMessage],
     tools: &[ToolSpec],
 ) -> Result<ModelTurn, ClientError> {
+    complete_progress(config, messages, tools, None, &mut |_| {})
+}
+
+/// Same as [`complete`], with cancel and live progress for a long call.
+pub fn complete_progress(
+    config: &ClientConfig,
+    messages: &[ChatMessage],
+    tools: &[ToolSpec],
+    cancel: Option<&AtomicBool>,
+    on_progress: &mut dyn FnMut(ClientProgress),
+) -> Result<ModelTurn, ClientError> {
     if config.provider == Provider::Off {
         return Err(ClientError::Message("assistant is off".into()));
     }
@@ -123,7 +143,9 @@ pub fn complete(
     match config.provider {
         Provider::Anthropic => anthropic(config, messages, tools),
         Provider::Gemini => gemini(config, messages, tools),
-        Provider::Cursor if cursor_cloud => crate::cursor::complete(config, messages, tools),
+        Provider::Cursor if cursor_cloud => {
+            crate::cursor::complete(config, messages, tools, cancel, on_progress)
+        }
         _ => openai_compat(config, messages, tools),
     }
 }
@@ -151,9 +173,9 @@ pub fn ping(config: &ClientConfig) -> Result<String, ClientError> {
     }
 }
 
-fn http() -> Result<reqwest::blocking::Client, ClientError> {
+pub(crate) fn http() -> Result<reqwest::blocking::Client, ClientError> {
     reqwest::blocking::Client::builder()
-        .timeout(std::time::Duration::from_secs(60))
+        .timeout(std::time::Duration::from_secs(180))
         .build()
         .map_err(|err| ClientError::Message(err.to_string()))
 }
@@ -512,7 +534,7 @@ fn parse_gemini(value: &Value) -> Result<ModelTurn, ClientError> {
     Ok(ModelTurn { text, tool_calls })
 }
 
-fn trim_slash(url: &str) -> String {
+pub(crate) fn trim_slash(url: &str) -> String {
     url.trim().trim_end_matches('/').to_string()
 }
 

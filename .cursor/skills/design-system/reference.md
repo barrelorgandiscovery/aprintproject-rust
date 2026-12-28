@@ -159,6 +159,8 @@ Phosphor Regular, TrueType, MIT (`crates/aprint-studio/assets/icons/Phosphor.ttf
 | Zoom out | `ZOOM_OUT` | magnifying-glass-minus | U+E30E |
 | Zoom to a box | `ZOOM_BOX` | bounding-box | U+E6CE |
 | Preferences | `PREFERENCES` | gear | U+E270 |
+| Labels tab | `LABELS` | text-aa | U+E6EE |
+| Toolbar tab | `TOOLBAR` | toolbox | U+ECA0 |
 | Fit | `FIT` | frame-corners | U+E626 |
 | Play | `PLAY` | play | U+E3D0 |
 | Rewind | `REWIND` | rewind | U+E6A8 |
@@ -170,6 +172,7 @@ Phosphor Regular, TrueType, MIT (`crates/aprint-studio/assets/icons/Phosphor.ttf
 | Drums tab | `DRUMS` | circles-four | U+E190 |
 | Scripts tab | `SCRIPTS` | code | U+E1BC |
 | Assistant | `ASSISTANT` | chat-circle | U+E168 |
+| Dictate to the assistant | `MICROPHONE` | microphone | U+E326 |
 | Help | `HELP` | question | U+E3E8 |
 | Language | `LANGUAGE` | translate | U+E4A2 |
 | Video to a book image | `FILM` | film-strip | U+E792 |
