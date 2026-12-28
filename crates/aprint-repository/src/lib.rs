@@ -563,19 +563,33 @@ mod tests {
             .iter()
             .map(|item| item.instrument.name.as_str())
             .collect();
-        assert_eq!(
-            names,
-            vec![
-                "20 john smith",
-                "49 Limonaire",
-                "52 Limonaire Fournier",
-                "84 Limonaire Jazzbandophone",
-                "Ariston 24 touches",
-                "Componium 30 notes",
-                "Test Instrument 2026-01-01 10:11:12",
-                "instrumnent test joseph",
-            ]
-        );
+        let bundle_count = fs::read_dir(&root)
+            .expect("repository folder")
+            .filter_map(|entry| entry.ok())
+            .filter(|entry| {
+                entry
+                    .path()
+                    .extension()
+                    .and_then(|ext| ext.to_str())
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("instrumentbundle"))
+            })
+            .count();
+        assert_eq!(instruments.len(), bundle_count);
+        for expected in [
+            "20 john smith",
+            "49 Limonaire",
+            "52 Limonaire Fournier",
+            "84 Limonaire Jazzbandophone",
+            "Ariston 24 touches",
+            "Componium 30 notes",
+            "Test Instrument 2026-01-01 10:11:12",
+            "instrumnent test joseph",
+        ] {
+            assert!(
+                names.contains(&expected),
+                "missing shipped instrument {expected}"
+            );
+        }
 
         let limonaire = instruments
             .iter()

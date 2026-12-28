@@ -385,6 +385,10 @@ catalog! {
     preferences_toolbar: { en: "Toolbar", fr: "Barre d'outils", nl: "Werkbalk", de: "Werkzeugleiste" }
     preferences_toolbar_hint: { en: "The File menu keeps these commands.", fr: "Le menu Fichier garde ces commandes.", nl: "Het menu Bestand houdt deze opdrachten.", de: "Das Menü Datei behält diese Befehle." }
     preferences_toolbar_exports: { en: "Show export commands", fr: "Afficher les commandes d'export", nl: "Exportopdrachten tonen", de: "Exportbefehle anzeigen" }
+    preferences_startup: { en: "Startup", fr: "Démarrage", nl: "Start", de: "Start" }
+    preferences_startup_hint: { en: "Reload the last instrument folder so a book can be heard.", fr: "Recharger le dernier répertoire d'instruments pour pouvoir écouter un carton.", nl: "De laatste instrumentenmap opnieuw laden zodat een boek te horen is.", de: "Den letzten Instrumentenordner erneut laden, damit ein Buch hörbar ist." }
+    preferences_reload_last_instrument_folder: { en: "Reload the last instrument folder", fr: "Recharger le dernier répertoire d'instruments", nl: "Laatste instrumentenmap opnieuw laden", de: "Letzten Instrumentenordner erneut laden" }
+    preferences_last_instrument_folder: { en: "Last folder: {path}", fr: "Dernier répertoire : {path}", nl: "Laatste map: {path}", de: "Letzter Ordner: {path}" }
     preferences_assistant: { en: "Assistant", fr: "Assistant", nl: "Assistent", de: "Assistent" }
     preferences_assistant_hint: { en: "The assistant stays off until you turn it on and choose a provider.", fr: "L'assistant reste éteint tant que vous ne l'activez pas et ne choisissez pas un fournisseur.", nl: "De assistent blijft uit tot u hem aanzet en een aanbieder kiest.", de: "Der Assistent bleibt aus, bis Sie ihn einschalten und einen Anbieter wählen." }
     preferences_assistant_enable: { en: "Enable the assistant", fr: "Activer l'assistant", nl: "Assistent inschakelen", de: "Assistenten einschalten" }
