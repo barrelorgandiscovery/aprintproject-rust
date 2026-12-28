@@ -171,6 +171,7 @@ Hearing needs an instrument. The fixture book used for the pictures names no ins
 | `book.open` | Open a `.book` path |
 | `book.new` | New book for an instrument name |
 | `book.save` | Write the current path, or `path` |
+| `book.save_as` | Write the current format to `path` |
 | `hole.add` | Add one hole: `track`, `start_us`, `length_us` |
 | `edit.merge` | Merge overlapping holes, one undo step |
 | `edit.undo` / `edit.redo` | Undo stack |

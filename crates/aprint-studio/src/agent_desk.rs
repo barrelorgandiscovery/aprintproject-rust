@@ -223,8 +223,9 @@ impl StudioApp {
         match id {
             "book.open" => self.cmd_open(args),
             "book.new" => self.cmd_new(args),
-            "book.save" => self.cmd_save(args, false),
-            "book.save_2010" => self.cmd_save(args, true),
+            "book.save" => self.cmd_save(args, false, false),
+            "book.save_as" => self.cmd_save(args, false, true),
+            "book.save_2010" => self.cmd_save(args, true, false),
             "book.close" => self.cmd_close(args),
             "book.activate" => self.cmd_activate(args),
             "edit.undo" => {
@@ -506,15 +507,18 @@ impl StudioApp {
         AgentReply::ok(self.session_json())
     }
 
-    fn cmd_save(&mut self, args: &Value, as_2010: bool) -> AgentReply {
+    fn cmd_save(&mut self, args: &Value, as_2010: bool, choose_path: bool) -> AgentReply {
         if self.host.active_book().is_none() {
             return AgentReply::err("no active book");
         }
-        let path = args
+        let given = args
             .get("path")
             .and_then(Value::as_str)
-            .map(std::path::PathBuf::from)
-            .or_else(|| self.host.active_path().map(std::path::Path::to_path_buf));
+            .map(std::path::PathBuf::from);
+        if choose_path && given.is_none() {
+            return AgentReply::err("book.save_as needs path");
+        }
+        let path = given.or_else(|| self.host.active_path().map(std::path::Path::to_path_buf));
         let Some(path) = path else {
             return AgentReply::err("book.save needs path");
         };

@@ -94,6 +94,7 @@ pub struct ScriptDesk {
     output: String,
     confirm_delete: bool,
     confirm_overwrite: bool,
+    confirm_rename: bool,
     /// A script is chosen. Until then the dock shows the list and New.
     editing: bool,
     /// The source editor is open. A chosen script starts with it closed, so Run is the action.
@@ -117,6 +118,7 @@ impl ScriptDesk {
             output: String::new(),
             confirm_delete: false,
             confirm_overwrite: false,
+            confirm_rename: false,
             editing: false,
             show_source: false,
             query: String::new(),
@@ -365,6 +367,7 @@ impl ScriptDesk {
     ) {
         let text = crate::i18n::t();
         let running = self.job.is_some();
+        self.name_row(ui, input, outcome, running);
         if !self.show_source {
             for field in &mut self.fields {
                 field_ui(ui, field, instruments, !running);
@@ -380,17 +383,25 @@ impl ScriptDesk {
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = f32::from(theme::SPACE_XS);
             ui.label(text.script_source);
-            let response = ui.add(
-                egui::TextEdit::multiline(&mut self.source)
-                    .font(egui::TextStyle::Monospace)
-                    .desired_rows(20)
-                    .desired_width(f32::INFINITY)
-                    .min_size(egui::vec2(ui.available_width(), editor_h))
-                    .interactive(!running),
-            );
-            if response.lost_focus() && !running {
-                self.check(instruments);
-            }
+            egui::ScrollArea::both()
+                .id_salt("book-script-source")
+                .max_height(editor_h)
+                .min_scrolled_height(editor_h)
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    let response = ui.add(
+                        egui::TextEdit::multiline(&mut self.source)
+                            .code_editor()
+                            .font(egui::TextStyle::Monospace)
+                            .desired_rows(20)
+                            .desired_width(f32::INFINITY)
+                            .min_size(egui::vec2(ui.available_width(), editor_h))
+                            .interactive(!running),
+                    );
+                    if response.lost_focus() && !running {
+                        self.check(instruments);
+                    }
+                });
         });
         for field in &mut self.fields {
             field_ui(ui, field, instruments, !running);
@@ -398,6 +409,59 @@ impl ScriptDesk {
         ui.add_space(f32::from(theme::SPACE_MD));
         self.action_row(ui, input, instruments, outcome, true);
         self.output_block(ui);
+    }
+
+    fn name_row(
+        &mut self,
+        ui: &mut egui::Ui,
+        input: &ScriptInput<'_>,
+        outcome: &mut ScriptOutcome,
+        running: bool,
+    ) {
+        let text = crate::i18n::t();
+        if self.confirm_rename {
+            ui.label(crate::i18n::fill(
+                text.script_rename_overwrite,
+                &[("name", self.name.trim())],
+            ));
+        }
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = f32::from(theme::SPACE_XS);
+            ui.label(text.script_name);
+            let previous = self.name.clone();
+            ui.add(
+                egui::TextEdit::singleline(&mut self.name)
+                    .desired_width(160.0)
+                    .interactive(!running),
+            );
+            if self.name != previous {
+                self.confirm_delete = false;
+                self.confirm_overwrite = false;
+                self.confirm_rename = false;
+            }
+            let can_rename = input.library.is_some()
+                && self
+                    .loaded
+                    .as_deref()
+                    .is_some_and(|loaded| self.name.trim() != loaded);
+            let mut rename = ui.add_enabled(
+                !running && can_rename,
+                egui::Button::new(text.script_rename),
+            );
+            if self.loaded.is_none() {
+                rename = rename.on_disabled_hover_text(text.script_rename_hint);
+            } else if input.library.is_none() {
+                rename = rename.on_disabled_hover_text(text.script_open_folder);
+            } else if !can_rename {
+                rename = rename.on_disabled_hover_text(text.script_rename_hint);
+            }
+            if rename.clicked() {
+                if let Some(library) = input.library {
+                    self.rename(library, outcome);
+                }
+            }
+        });
+        ui.add_space(f32::from(theme::SPACE_SM));
     }
 
     fn action_row(
@@ -464,20 +528,6 @@ impl ScriptDesk {
                         self.save(library, outcome);
                     }
                 }
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = f32::from(theme::SPACE_XS);
-                    ui.label(text.script_name);
-                    let previous = self.name.clone();
-                    ui.add(
-                        egui::TextEdit::singleline(&mut self.name)
-                            .desired_width(160.0)
-                            .interactive(!running),
-                    );
-                    if self.name != previous {
-                        self.confirm_delete = false;
-                        self.confirm_overwrite = false;
-                    }
-                });
             }
         });
     }
@@ -512,6 +562,7 @@ impl ScriptDesk {
         self.output.clear();
         self.confirm_delete = false;
         self.confirm_overwrite = false;
+        self.confirm_rename = false;
         self.editing = true;
         self.show_source = true;
         self.check(instruments);
@@ -527,6 +578,7 @@ impl ScriptDesk {
                 self.notice.clear();
                 self.confirm_delete = false;
                 self.confirm_overwrite = false;
+                self.confirm_rename = false;
                 self.editing = true;
                 self.show_source = false;
                 self.check(instruments);
@@ -568,6 +620,7 @@ impl ScriptDesk {
         };
         self.confirm_delete = false;
         self.confirm_overwrite = false;
+        self.confirm_rename = false;
         let report = match check_book_script(&self.source) {
             Ok(report) => report,
             Err(err) => {
@@ -660,6 +713,7 @@ impl ScriptDesk {
         let text = crate::i18n::t();
         let name = self.name.trim().to_string();
         self.confirm_delete = false;
+        self.confirm_rename = false;
         let listed = match library.book_scripts() {
             Ok(names) => names,
             Err(err) => {
@@ -679,11 +733,63 @@ impl ScriptDesk {
                 self.name = name.clone();
                 self.loaded = Some(name.clone());
                 self.confirm_overwrite = false;
+                self.confirm_rename = false;
                 self.error.clear();
                 outcome.status = crate::i18n::fill(text.script_saved_status, &[("name", &name)]);
             }
             Err(err) => {
                 self.error = crate::i18n::fill(text.script_could_not, &[("err", &err.to_string())]);
+            }
+        }
+    }
+
+    fn rename(&mut self, library: &Library, outcome: &mut ScriptOutcome) {
+        let text = crate::i18n::t();
+        let Some(from) = self.loaded.clone() else {
+            return;
+        };
+        let to = self.name.trim().to_string();
+        self.confirm_delete = false;
+        self.confirm_overwrite = false;
+        if to == from {
+            self.confirm_rename = false;
+            return;
+        }
+        let listed = match library.book_scripts() {
+            Ok(names) => names,
+            Err(err) => {
+                self.error =
+                    crate::i18n::fill(text.script_could_not_rename, &[("err", &err.to_string())]);
+                return;
+            }
+        };
+        let exists = listed.iter().any(|item| item == &to);
+        if exists && !self.confirm_rename {
+            self.confirm_rename = true;
+            self.error.clear();
+            return;
+        }
+        match library.write_book_script(&to, &self.source) {
+            Ok(_) => {
+                if from != to {
+                    if let Err(err) = library.delete_book_script(&from) {
+                        self.error = crate::i18n::fill(
+                            text.script_could_not_rename,
+                            &[("err", &err.to_string())],
+                        );
+                        return;
+                    }
+                }
+                self.name = to.clone();
+                self.loaded = Some(to.clone());
+                self.confirm_rename = false;
+                self.error.clear();
+                outcome.status =
+                    crate::i18n::fill(text.script_renamed, &[("from", &from), ("to", &to)]);
+            }
+            Err(err) => {
+                self.error =
+                    crate::i18n::fill(text.script_could_not_rename, &[("err", &err.to_string())]);
             }
         }
     }
@@ -870,5 +976,70 @@ fn run_error(err: &str) -> String {
         text.script_timed_out.into()
     } else {
         crate::i18n::fill(text.script_run_failed, &[("err", err)])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn library_with_script(stem: &str, source: &str) -> (std::path::PathBuf, Library) {
+        let root = std::env::temp_dir().join(format!(
+            "aprint-script-desk-{}-{}",
+            std::process::id(),
+            stem.replace(' ', "-")
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).expect("root");
+        let library = Library::read(&root).expect("library");
+        library.write_book_script(stem, source).expect("write");
+        (root, library)
+    }
+
+    #[test]
+    fn rename_moves_the_saved_script() {
+        let (root, library) = library_with_script("Shift holes", "function run() end\n");
+        let mut desk = ScriptDesk::new();
+        desk.load(&library, "Shift holes", &[]);
+        desk.name = "Shift later".into();
+        let mut outcome = ScriptOutcome::none();
+        desk.rename(&library, &mut outcome);
+        assert_eq!(desk.loaded.as_deref(), Some("Shift later"));
+        assert_eq!(
+            library.book_scripts().expect("list"),
+            vec!["Shift later".to_string()]
+        );
+        assert!(outcome.status.contains("Shift later"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_long_source_draws_inside_the_editor() {
+        let source = (0..80)
+            .map(|line| format!("-- line {line}\n"))
+            .collect::<String>();
+        let (root, library) = library_with_script("Long", &source);
+        let mut desk = ScriptDesk::new();
+        desk.open = true;
+        desk.load(&library, "Long", &[]);
+        desk.show_source = true;
+        let ctx = egui::Context::default();
+        crate::theme::install(&ctx);
+        let input = ScriptInput {
+            library: Some(&library),
+            book: None,
+            selection: &[],
+            selected_ids: &[],
+            instrument: None,
+            scales: &[],
+            instruments: &[],
+            document: None,
+        };
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            ui.set_min_size(egui::vec2(760.0, 680.0));
+            let _ = desk.show(ui, &input);
+        });
+        output.textures_delta.clear();
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

@@ -191,6 +191,7 @@ catalog! {
     recent_empty_books: { en: "No recent books.", fr: "Aucun carton d'orgue récent.", nl: "Geen recente boeken.", de: "Keine zuletzt geöffneten Bücher." }
     recent_missing: { en: "That path is no longer there.", fr: "Ce chemin n'existe plus.", nl: "Dat pad bestaat niet meer.", de: "Dieser Pfad ist nicht mehr vorhanden." }
     file_save: { en: "Save", fr: "Enregistrer", nl: "Opslaan", de: "Speichern" }
+    file_save_as: { en: "Save as…", fr: "Enregistrer sous…", nl: "Opslaan als…", de: "Speichern unter…" }
     file_close: { en: "Close", fr: "Fermer", nl: "Sluiten", de: "Schließen" }
     close_book: { en: "Close this book", fr: "Fermer ce carton d'orgue", nl: "Dit boek sluiten", de: "Dieses Buch schließen" }
     close_book_unsaved: { en: "{name} has unsaved edits.", fr: "{name} a des modifications non enregistrées.", nl: "{name} heeft niet-opgeslagen wijzigingen.", de: "{name} hat ungespeicherte Änderungen." }
@@ -279,6 +280,11 @@ catalog! {
     script_edit: { en: "Edit", fr: "Modifier", nl: "Bewerken", de: "Bearbeiten" }
     script_hide_source: { en: "Hide source", fr: "Masquer la source", nl: "Bron verbergen", de: "Quelle ausblenden" }
     script_name: { en: "Name", fr: "Nom", nl: "Naam", de: "Name" }
+    script_rename: { en: "Rename", fr: "Renommer", nl: "Hernoemen", de: "Umbenennen" }
+    script_rename_hint: { en: "Type a new name, then press Rename.", fr: "Saisissez un nouveau nom, puis appuyez sur Renommer.", nl: "Typ een nieuwe naam en druk op Hernoemen.", de: "Geben Sie einen neuen Namen ein und drücken Sie Umbenennen." }
+    script_renamed: { en: "Renamed {from} to {to}.", fr: "Renommé : {from} → {to}.", nl: "Hernoemd: {from} naar {to}.", de: "Umbenannt: {from} in {to}." }
+    script_rename_overwrite: { en: "A script named {name} is already saved. Rename again to overwrite it.", fr: "Un script nommé {name} est déjà enregistré. Renommez à nouveau pour l'écraser.", nl: "Een script met de naam {name} is al opgeslagen. Hernoem opnieuw om het te overschrijven.", de: "Ein Skript namens {name} ist bereits gespeichert. Benennen Sie erneut um, um es zu überschreiben." }
+    script_could_not_rename: { en: "Could not rename the script: {err}", fr: "Impossible de renommer le script : {err}", nl: "Het script hernoemen is mislukt: {err}", de: "Das Skript konnte nicht umbenannt werden: {err}" }
     script_open_folder: { en: "Open an instrument folder first.", fr: "Ouvrez d'abord un dossier d'instruments.", nl: "Open eerst een instrumentmap.", de: "Öffnen Sie zuerst einen Instrumentordner." }
     script_check: { en: "Check", fr: "Vérifier", nl: "Controleren", de: "Prüfen" }
     script_run: { en: "Run", fr: "Exécuter", nl: "Uitvoeren", de: "Ausführen" }
@@ -471,6 +477,7 @@ catalog! {
 
     dialog_open_book: { en: "Open book", fr: "Ouvrir un carton d'orgue", nl: "Boek openen", de: "Buch öffnen" }
     dialog_save_2010: { en: "Save as 2010", fr: "Enregistrer au format 2010", nl: "Opslaan als 2010", de: "Als 2010 speichern" }
+    dialog_save_as: { en: "Save as", fr: "Enregistrer sous", nl: "Opslaan als", de: "Speichern unter" }
     dialog_save_book: { en: "Save book", fr: "Enregistrer le carton d'orgue", nl: "Boek opslaan", de: "Buch speichern" }
     dialog_folder: { en: "Instrument folder", fr: "Dossier d'instruments", nl: "Instrumentmap", de: "Instrumentordner" }
     dialog_import_midi: { en: "Import MIDI", fr: "Importer un MIDI", nl: "MIDI importeren", de: "MIDI importieren" }

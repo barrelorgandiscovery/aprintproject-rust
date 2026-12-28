@@ -12,11 +12,11 @@ mod agent_facts;
 #[cfg(not(target_arch = "wasm32"))]
 #[path = "agent_music.rs"]
 mod agent_music;
-#[path = "agent_selection.rs"]
-mod agent_selection;
 #[cfg(not(target_arch = "wasm32"))]
 #[path = "agent_script.rs"]
 mod agent_script;
+#[path = "agent_selection.rs"]
+mod agent_selection;
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -167,6 +167,7 @@ enum Gesture {
 enum Pending {
     OpenBook,
     Save,
+    SaveAs,
     Save2010,
     OpenFolder,
     ImportMidi,
@@ -896,6 +897,13 @@ impl StudioApp {
                             self.pending = Some(Pending::Save);
                         }
                         if self
+                            .file_chooser_command(ui, icons::SAVE_AS, text.file_save_as, None)
+                            .on_hover_text(text.hover_save_as)
+                            .clicked()
+                        {
+                            self.pending = Some(Pending::SaveAs);
+                        }
+                        if self
                             .file_chooser_command(ui, icons::SAVE_AS, text.file_save_2010, None)
                             .clicked()
                         {
@@ -1283,8 +1291,9 @@ impl StudioApp {
         }
         match pending {
             Pending::OpenBook => self.open_book_dialog(ctx, frame),
-            Pending::Save => self.save(ctx, frame, false),
-            Pending::Save2010 => self.save(ctx, frame, true),
+            Pending::Save => self.save(ctx, frame, crate::files::BookSaveKind::Current),
+            Pending::SaveAs => self.save(ctx, frame, crate::files::BookSaveKind::As),
+            Pending::Save2010 => self.save(ctx, frame, crate::files::BookSaveKind::As2010),
             Pending::OpenFolder => self.open_folder_dialog(ctx, frame),
             Pending::ImportMidi => self.import_midi_dialog(ctx, frame),
             #[cfg(not(target_arch = "wasm32"))]
@@ -2283,7 +2292,12 @@ impl StudioApp {
         ));
     }
 
-    fn save(&mut self, ctx: &egui::Context, frame: &eframe::Frame, as_2010: bool) {
+    fn save(
+        &mut self,
+        ctx: &egui::Context,
+        frame: &eframe::Frame,
+        kind: crate::files::BookSaveKind,
+    ) {
         if self.host.active_book().is_none() {
             self.status = crate::i18n::t().open_book_first.into();
             return;
@@ -2291,6 +2305,7 @@ impl StudioApp {
         #[cfg(target_arch = "wasm32")]
         {
             let _ = frame;
+            let as_2010 = kind.as_2010();
             let xml = {
                 let Some(book) = self.host.active_book() else {
                     self.status = crate::i18n::t().open_book_first.into();
@@ -2318,12 +2333,12 @@ impl StudioApp {
                 self.files.sender(),
                 xml,
                 self.suggested_book_name(),
-                as_2010,
+                kind,
             );
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
-            if !as_2010 {
+            if kind == crate::files::BookSaveKind::Current {
                 if let Some(path) = self.host.active_path() {
                     self.write_book_file(path.to_path_buf(), false);
                     return;
@@ -2335,7 +2350,7 @@ impl StudioApp {
                 frame,
                 self.files.sender(),
                 self.suggested_book_name(),
-                as_2010,
+                kind,
             );
         }
     }

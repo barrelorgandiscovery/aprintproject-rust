@@ -145,6 +145,11 @@ pub fn catalog() -> &'static [CommandDesc] {
             edits: false,
         },
         CommandDesc {
+            id: "book.save_as",
+            label: "Save as",
+            edits: false,
+        },
+        CommandDesc {
             id: "book.save_2010",
             label: "Save as 2010",
             edits: false,
