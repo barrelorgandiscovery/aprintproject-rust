@@ -1,12 +1,12 @@
 use crate::drums::{gm_drum_key, open_drum_synth};
 use crate::error::PlayError;
-use crate::registration::Registration;
+use crate::registration::{delay_us, Registration};
 use crate::synth::open_synth;
-use aprint_kernel::{Book, TimeUs, TrackDef};
+use aprint_kernel::{Book, Hole, Scale, TimeUs, TrackDef};
 use fluidsynth_rs::Synth;
 
 pub(crate) const SAMPLE_RATE: u32 = 44_100;
-/// One render block. WAV length is the hole end rounded up to this many frames.
+/// One render block. WAV length is [`performance_end`] rounded up to this many frames.
 pub(crate) const RENDER_BLOCK: usize = 64;
 
 const VELOCITY: i32 = 100;
@@ -82,7 +82,7 @@ pub(crate) fn render_reported(
     from: TimeUs,
     progress: &mut dyn FnMut(f32) -> bool,
 ) -> Result<Vec<f32>, PlayError> {
-    let end_us = book.length_us().0;
+    let end_us = performance_end(book).0;
     let origin_us = from.0.max(0);
     if origin_us >= end_us {
         proceed(progress, 1.0)?;
@@ -119,6 +119,34 @@ fn us_to_frame(time_us: i64, origin_us: i64) -> i64 {
     (time_us - origin_us) * i64::from(SAMPLE_RATE) / 1_000_000
 }
 
+/// Start and end of what a hole makes heard, in microseconds.
+///
+/// A percussion strikes after its hole starts, by the delay its track defines.
+/// The delay moves both edges, so the stroke keeps the length of the hole.
+fn sounding_span(scale: &Scale, def: &TrackDef, hole: &Hole) -> (i64, i64) {
+    let shift = match def {
+        TrackDef::Percussion { delay, .. } => delay_us(scale, *delay),
+        _ => 0,
+    };
+    let start = hole.start.0.saturating_add(shift);
+    (start, start.saturating_add(hole.length.0))
+}
+
+/// When the performance of `book` ends.
+///
+/// This is the end of the last hole, or the end of a delayed percussion that
+/// is still sounding after it.
+pub fn performance_end(book: &Book) -> TimeUs {
+    let scale = book.scale();
+    let mut end = book.length_us().0;
+    for (_id, hole) in book.holes() {
+        if let Some(def @ TrackDef::Percussion { .. }) = scale.tracks().get(hole.track.0 as usize) {
+            end = end.max(sounding_span(scale, def, &hole).1);
+        }
+    }
+    TimeUs(end)
+}
+
 fn voices(book: &Book) -> Vec<Voice> {
     let tracks = book.scale().tracks();
     let mut voices = Vec::new();
@@ -126,8 +154,7 @@ fn voices(book: &Book) -> Vec<Voice> {
         let Some(def) = tracks.get(hole.track.0 as usize) else {
             continue;
         };
-        let start_us = hole.start.0;
-        let end_us = hole.start.0.saturating_add(hole.length.0);
+        let (start_us, end_us) = sounding_span(book.scale(), def, &hole);
         if end_us <= start_us {
             continue;
         }
@@ -459,8 +486,9 @@ fn midi_events(book: &Book, origin_us: i64, frames: usize) -> Vec<MidiEvent> {
                 continue
             }
         };
-        let start = us_to_frame(hole.start.0, origin_us);
-        let mut end = us_to_frame(hole.start.0.saturating_add(hole.length.0), origin_us);
+        let (start_us, end_us) = sounding_span(book.scale(), def, &hole);
+        let start = us_to_frame(start_us, origin_us);
+        let mut end = us_to_frame(end_us, origin_us);
         if end <= start && hole.length.0 > 0 {
             end = start + 1;
         }

@@ -8,7 +8,7 @@ use std::io::Cursor;
 /// No output device is opened. `soundfont` is optional SoundFont 2 data. When it
 /// is absent, notes are sines and percussion is the embedded General MIDI drum
 /// kit. A percussion code with no sample in the font uses that same kit. The file
-/// lasts until the last hole, rounded up by at most one render block.
+/// lasts until [`crate::performance_end`], rounded up by at most one render block.
 pub fn render_wav(book: &Book, soundfont: Option<&[u8]>) -> Result<Vec<u8>, PlayError> {
     render_wav_with(book, soundfont, &mut |_| true)
 }
@@ -28,7 +28,7 @@ pub fn render_wav_with(
 /// Stereo interleaved `f32` at [`SAMPLE_RATE`], the samples [`render_wav`] writes.
 ///
 /// The same rules as [`render_wav`]: no output device, optional SoundFont, and
-/// the buffer lasts until the last hole, rounded up by at most one render block.
+/// the buffer lasts until [`crate::performance_end`], rounded up by at most one render block.
 /// An empty book yields an empty buffer.
 pub fn render_pcm(book: &Book, soundfont: Option<&[u8]>) -> Result<Vec<f32>, PlayError> {
     render_pcm_with(book, soundfont, &mut |_| true)

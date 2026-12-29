@@ -27,7 +27,7 @@ Those notes are first placed on a 256-track scale at 60 mm/s. Tracks 0–127 are
 The translator then builds the book on the instrument scale:
 
 - A note track on the instrument receives the MIDI pitch of that track. Several tracks that share a pitch all receive it, rotating hole by hole, in track order.
-- A percussion track receives channel-10 notes of its percussion code. The destination retard shifts the hole earlier. A destination length, when the scale defines one, replaces the MIDI duration.
+- A percussion track receives channel-10 notes of its percussion code. The book holds the holes that drive the organ, so the destination retard shifts the hole earlier, and never before the start of the book. A destination length, when the scale defines one, replaces the MIDI duration.
 - Register tracks are left empty by this built-in translator.
 - A pitch or a drum code with no destination is omitted. Each omitted note becomes a missing-note mark: the time, then the source name. The mark is drawn on the destination track whose pitch is nearest. The book name is the file name.
 
@@ -55,7 +55,7 @@ A note hole then plays the `DEFAULT` preset. When the note’s track names a pip
 
 A percussion code that has a WAV in the bundle plays that recording. A code with no WAV plays a General MIDI drum from the Standard kit embedded in the program. That kit is the Fluid R3 drum bank, MIT licensed. A book played with no instrument uses the same drums for every percussion hole. Play, play-at-time, and the WAV export all use these drums. A bundle that records some codes and omits others keeps the recorded codes on the drum preset and uses a General MIDI drum only for a missing code.
 
-The drum starts when the hole starts, after the track retard. It is one stroke. A second hole on the same code starts the stroke again. Play-at-time starts the stroke when the playhead enters the hole. The stroke is centered in the stereo field and mixes with the notes.
+The drum starts when the hole starts, after the track retard. It is one stroke. A second hole on the same code starts the stroke again. Play-at-time follows the same reading: the stroke starts when the playhead is past the start of the hole by the track retard. The stroke is centered in the stereo field and mixes with the notes.
 
 The code selects the stroke from the General MIDI percussion map, notes 35 through 81. A code below 35 plays 35. A code above 81 plays 81. Codes in one row are the same stroke, pitched or damped as that row says. Codes in different rows are different strokes: a bass drum, a snare, a closed hat, a crash, and a wood block are five different sounds. A 50 ms burst of white noise is none of these strokes.
 
@@ -89,7 +89,7 @@ The code selects the stroke from the General MIDI percussion map, notes 35 throu
 
 ## Export
 
-WAV uses that same performance. The file is 44 100 Hz, 16-bit, stereo, and lasts until the last hole, rounded up by at most one render block of 64 frames.
+WAV uses that same performance. The file is 44 100 Hz, 16-bit, stereo, and lasts until the last hole, or until a delayed percussion that still sounds after it, rounded up by at most one render block of 64 frames.
 
 The flat MIDI file is one track, format 0, 120 ticks per quarter, with a tempo at the start so the file’s time matches the book. Book tempo events and time signatures are not written again. Overlapping holes are merged. Melodic notes are written on MIDI channel 2, velocity 127, with the track’s MIDI note and the hole’s length. Percussion is written on MIDI channel 10, with the percussion code and a length of 2 seconds. A retard, when the track defines one, is added to the start. Register tracks are omitted. A hole with no MIDI note is omitted. When the instrument bundle contains a MIDI export script, the user picks that script and the script writes the file.
 

@@ -2612,7 +2612,7 @@ impl StudioApp {
         let end = self
             .playing_index
             .and_then(|index| self.host.book(index))
-            .map(|book| book.length_us().0)
+            .map(|book| aprint_playback::performance_end(book).0)
             .unwrap_or(0);
         if end <= 0 || self.player.position().0 >= end {
             self.halt_audio();
@@ -4304,11 +4304,7 @@ impl StudioApp {
         let Some(id) = ids.first().copied() else {
             return;
         };
-        let hole = Hole {
-            track: place.track,
-            start: note.start,
-            length: note.length,
-        };
+        let hole = aprint_formats::punched_hole(book.scale(), place.track, note.start, note.length);
         let track_name = editor_ui::note_text(place.midi);
         if self.apply_edit(
             Edit::AddHoles {
@@ -4353,10 +4349,8 @@ impl StudioApp {
         let holes: Vec<_> = ids
             .iter()
             .copied()
-            .zip(planned.iter().map(|(note, place)| Hole {
-                track: place.track,
-                start: note.start,
-                length: note.length,
+            .zip(planned.iter().map(|(note, place)| {
+                aprint_formats::punched_hole(&scale, place.track, note.start, note.length)
             }))
             .collect();
         let count = holes.len();

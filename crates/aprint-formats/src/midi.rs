@@ -212,12 +212,8 @@ pub fn import_midi_with(
         match place_note(&lookup, note, &options) {
             Place::Tracks { tracks, .. } => {
                 for track in tracks {
-                    book.add_hole(Hole {
-                        track,
-                        start: note.start,
-                        length: note.length,
-                    })
-                    .map_err(|err| FormatError::message(err.to_string()))?;
+                    book.add_hole(punched_hole(scale, track, note.start, note.length))
+                        .map_err(|err| FormatError::message(err.to_string()))?;
                 }
             }
             Place::Miss { midi, kind } => unmatched.push(UnmatchedNote {
@@ -230,6 +226,36 @@ pub fn import_midi_with(
         }
     }
     Ok(MidiImport { book, unmatched })
+}
+
+/// The hole that makes `track` sound at `start`.
+///
+/// A book holds the holes that drive the organ. A percussion strikes after its
+/// hole starts, by the delay its track defines, so the hole is punched that much
+/// earlier. The standard length of the track, when it defines one, replaces
+/// `length`. A hole never starts before the book. Other tracks keep both values.
+pub fn punched_hole(scale: &Scale, track: TrackIndex, start: TimeUs, length: TimeUs) -> Hole {
+    let mut hole = Hole {
+        track,
+        start,
+        length,
+    };
+    if let Some(TrackDef::Percussion {
+        delay,
+        length: standard,
+        ..
+    }) = scale.tracks().get(usize::from(track.0))
+    {
+        if let Some(delay) = delay {
+            hole.start = TimeUs(start.0.saturating_sub(scale.mm_to_time(*delay).0).max(0));
+        }
+        if let Some(standard) = standard.map(|mm| scale.mm_to_time(mm)) {
+            if standard.0 > 0 {
+                hole.length = standard;
+            }
+        }
+    }
+    hole
 }
 
 /// Closed notes of a MIDI file, in the order they end.
@@ -438,6 +464,7 @@ pub fn recover_place(scale: &Scale, midi: u8, channel: u8) -> Option<RecoverPlac
 
 /// Write one MIDI track. Pulses per quarter are 1000 and the default tempo is
 /// 1_000_000 µs per quarter, so one tick is 1000 µs until a book tempo event.
+/// A percussion is written when it strikes: its hole plus the delay of its track.
 pub fn export_midi(book: &Book) -> Result<Vec<u8>, FormatError> {
     let scale = book.scale();
     let mut tempos = Vec::new();
@@ -496,8 +523,15 @@ pub fn export_midi(book: &Book) -> Result<Vec<u8>, FormatError> {
         let Some((channel, key)) = hole_midi(scale, hole.track.0)? else {
             continue;
         };
-        let start = us_to_tick(hole.start.0, &points)?;
-        let mut end = us_to_tick(hole.start.0 + hole.length.0, &points)?;
+        let delay = match scale.tracks().get(usize::from(hole.track.0)) {
+            Some(TrackDef::Percussion {
+                delay: Some(delay), ..
+            }) => scale.mm_to_time(*delay).0,
+            _ => 0,
+        };
+        let sounding = hole.start.0.saturating_add(delay).max(0);
+        let start = us_to_tick(sounding, &points)?;
+        let mut end = us_to_tick(sounding.saturating_add(hole.length.0), &points)?;
         if end < start {
             end = start;
         }

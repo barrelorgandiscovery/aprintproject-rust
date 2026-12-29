@@ -33,6 +33,7 @@ pub use player::AudioPlayer;
 pub use player_web::AudioPlayer;
 pub use preview::{open_stops, preview_book, PreviewPlan, MAX_PREVIEW_US};
 pub use registration::PresetMap;
+pub use render::performance_end;
 pub use tuning::{sample_pitch, SamplePitch, FAR_CENTS, NEAR_CENTS};
 pub use wav::{render_pcm, render_pcm_with, render_wav, render_wav_with};
 
@@ -138,6 +139,47 @@ mod tests {
         let (_duration, peak) = wav_stats(&kick_wav);
         assert!(peak > 0);
         assert_ne!(kick_wav, triangle_wav);
+    }
+
+    /// First moment above a tenth of the peak, in microseconds.
+    fn attack_us(pcm: &[f32]) -> i64 {
+        let peak = pcm
+            .iter()
+            .fold(0.0_f32, |peak, sample| peak.max(sample.abs()));
+        assert!(peak > 0.01, "expected a stroke, peak {peak}");
+        let index = pcm
+            .iter()
+            .position(|sample| sample.abs() > peak * 0.1)
+            .expect("attack");
+        (index / 2) as i64 * 1_000_000 / i64::from(SAMPLE_RATE)
+    }
+
+    #[test]
+    fn a_percussion_strikes_after_the_delay_of_its_track() {
+        // 4 mm at 40 mm/s is 100 ms, the length of the hole: the stroke is
+        // heard when the hole ends, after the last hole of the book.
+        let drum = |delay| {
+            book_with_hole(
+                vec![TrackDef::Percussion {
+                    midi: 38,
+                    delay,
+                    length: None,
+                }],
+                100_000,
+            )
+        };
+        let prompt = drum(None);
+        let delayed = drum(Some(Mm(4.0)));
+        assert_eq!(performance_end(&prompt), TimeUs(100_000));
+        assert_eq!(performance_end(&delayed), TimeUs(200_000));
+        for font in [None, Some(crate::drums::GM_DRUMS)] {
+            let render = |book| render_interleaved(book, font, TimeUs(0)).expect("render");
+            let shift = attack_us(&render(&delayed)) - attack_us(&render(&prompt));
+            assert!(
+                (shift - 100_000).abs() < 3_000,
+                "stroke moved by {shift} µs"
+            );
+        }
     }
 
     #[test]

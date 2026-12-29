@@ -10,7 +10,7 @@ use fluidsynth_rs::Synth;
 
 use crate::drums::{gm_drum_key, open_drum_synth};
 use crate::error::PlayError;
-use crate::registration::Registration;
+use crate::registration::{delay_us, Registration};
 use crate::synth::open_synth;
 
 const VELOCITY: u8 = 100;
@@ -28,7 +28,8 @@ pub struct AuditionNote {
 /// Notes open at `at`. Overlapping holes on one track are one note.
 ///
 /// A hole contains `at` when it meets a zero-length window there, including
-/// the endpoint. Silent and register tracks are omitted. A note sounds on
+/// the endpoint. A percussion is open from its strike, which comes after the
+/// start of its hole by the delay of its track. Silent and register tracks are omitted. A note sounds on
 /// `DEFAULT`, on its group's default preset, and on each stop latched for
 /// that group. The same pitch on the same channel is one voice.
 pub fn notes_at(book: &Book, at: TimeUs) -> Vec<AuditionNote> {
@@ -39,7 +40,12 @@ pub fn notes_at(book: &Book, at: TimeUs) -> Vec<AuditionNote> {
         let Ok(index) = u16::try_from(index) else {
             continue;
         };
-        if !track_sounds_at(book, TrackIndex(index), at) {
+        let delay = match def {
+            TrackDef::Percussion { delay, .. } => delay_us(book.scale(), *delay),
+            _ => 0,
+        };
+        let read = TimeUs(at.0.saturating_sub(delay));
+        if !track_sounds_at(book, TrackIndex(index), read) {
             continue;
         }
         match def {
@@ -414,6 +420,22 @@ mod tests {
         );
         assert_eq!(notes_at(&book, TimeUs(1_000)).len(), 1);
         assert!(notes_at(&book, TimeUs(1_001)).is_empty());
+    }
+
+    #[test]
+    fn a_delayed_percussion_is_heard_when_its_hole_ends() {
+        // 1 mm at 10 mm/s is 100 ms, the length of the hole.
+        let mut book = book(vec![TrackDef::Percussion {
+            midi: 36,
+            delay: Some(Mm(1.0)),
+            length: None,
+        }]);
+        book.add_hole(Hole::new(TrackIndex(0), TimeUs(0), TimeUs(100_000)))
+            .expect("hole");
+        assert!(notes_at(&book, TimeUs(0)).is_empty());
+        assert!(notes_at(&book, TimeUs(99_999)).is_empty());
+        assert_eq!(notes_at(&book, TimeUs(100_000)).len(), 1);
+        assert!(notes_at(&book, TimeUs(200_001)).is_empty());
     }
 
     #[test]

@@ -372,6 +372,32 @@ fn midi_semitones_and_percussion_channel() {
 }
 
 #[test]
+fn an_imported_percussion_is_punched_ahead_of_its_strike() {
+    // 4.5 mm at 45 mm/s is 100 ms.
+    let scale = base_builder(
+        "Midi",
+        vec![TrackDef::Percussion {
+            midi: 36,
+            delay: Some(Mm(4.5)),
+            length: Some(Mm(4.5)),
+        }],
+    )
+    .build()
+    .unwrap();
+    // Strikes at 0 and at 500 ms. Nothing can be punched before the book.
+    let data = tiny_midi(&[(9, 36, 0, 48), (9, 36, 480, 960)]);
+    let imported = import_midi(&data, &scale, 0).unwrap();
+    assert_eq!(
+        hole_keys(&imported.book),
+        vec![(0, 0, 100_000), (0, 400_000, 100_000)]
+    );
+
+    let notes = read_midi_notes(&export_midi(&imported.book).unwrap()).unwrap();
+    let strikes: Vec<i64> = notes.iter().map(|note| note.start.0).collect();
+    assert_eq!(strikes, vec![100_000, 500_000]);
+}
+
+#[test]
 fn midi_scan_lists_closed_notes_and_the_range() {
     let data = tiny_midi(&[(0, 60, 0, 480), (0, 62, 480, 960)]);
     let scan = scan_midi(&data).unwrap();
