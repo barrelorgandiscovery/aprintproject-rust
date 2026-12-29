@@ -149,11 +149,11 @@ Places the file’s notes on `scale` and returns two values. In a list that keep
 | `scale` | A scale value. |
 | `semitones` | An integer added to each key before a track is chosen. `0` leaves the key as it is. A number outside 32-bit range fails with `semitones do not fit`. |
 
-`punched` is a [holes](objects.md) value. Times are the note times in microseconds. The file’s tempo map is already applied. A file with no tempo event uses 500000 microseconds per quarter, which is 120 quarter notes per minute. Channel 9 matches a percussion track. Every other channel matches a note track. The first matching track wins.
+`punched` is a [holes](objects.md) value. Times are the note times in microseconds. The file’s tempo map is already applied. A file with no tempo event uses 500000 microseconds per quarter, which is 120 quarter notes per minute. Channel 9 matches a percussion track. Every other channel matches a note track. The first matching track wins. A percussion hole is the one that drives the organ: it starts earlier than the note by the track’s delay, never before 0, and takes the track’s standard length when the scale defines one.
 
 `missed` is a Lua array of the notes that matched no track. It may be empty. Each entry has `key`, `start`, and `length`. `key` is the number after the shift when that number is still 0 through 127. When the shift leaves that range, `key` is the original number.
 
-`window_open` accepts `punched`. The hole times are the performance. Tempo and signature events are not copied onto the book.
+`window_open` accepts `punched`. The hole times are the ones punched in the book. Tempo and signature events are not copied onto the book.
 
 A script box can call this today.
 

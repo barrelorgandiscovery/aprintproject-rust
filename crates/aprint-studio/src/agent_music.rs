@@ -109,7 +109,7 @@ impl StudioApp {
         self.player
             .play(&preview, self.soundfont.as_deref(), TimeUs(0))
             .map_err(|err| format!("could not play: {err}"))?;
-        self.preview_end_us = Some(length.0);
+        self.preview_end_us = Some(aprint_playback::performance_end(&preview).0);
         self.status = crate::i18n::t().previewing.into();
 
         let (name, problem) = match instrument {

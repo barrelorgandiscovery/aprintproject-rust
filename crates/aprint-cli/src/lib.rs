@@ -499,7 +499,7 @@ fn play_loaded(book: &Book, soundfont: Option<&[u8]>) -> anyhow::Result<ExitCode
         eprintln!("{err}");
         return Ok(ExitCode::from(1));
     }
-    let end = book.length_us().0;
+    let end = aprint_playback::performance_end(book).0;
     let mut previous: Option<i64> = None;
     loop {
         let pos = player.position().0;
