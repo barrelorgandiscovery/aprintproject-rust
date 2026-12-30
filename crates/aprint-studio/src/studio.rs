@@ -184,6 +184,7 @@ enum Pending {
     Save,
     SaveAs,
     Save2010,
+    #[cfg(not(target_arch = "wasm32"))]
     OpenFolder,
     ImportMidi,
     #[cfg(not(target_arch = "wasm32"))]
@@ -1002,28 +1003,38 @@ impl StudioApp {
                                 self.pdf_open = true;
                             }
                         }
-                        ui.separator();
-                        if self
-                            .file_chooser_command(ui, icons::FOLDER, text.file_open_folder, None)
-                            .clicked()
-                        {
-                            self.pending = Some(Pending::OpenFolder);
-                        }
                         #[cfg(not(target_arch = "wasm32"))]
-                        if let Some(path) = editor_ui::recent_menu(
-                            ui,
-                            icons::FOLDER,
-                            text.file_open_recent_folder,
-                            text.recent_empty_folders,
-                            &crate::preferences::recent_instrument_folders(),
-                        ) {
-                            self.open_recent_folder(path);
-                        }
-                        #[cfg(not(target_arch = "wasm32"))]
-                        if editor_ui::command_button(ui, icons::RESTORE, text.file_restore_scales)
-                            .clicked()
                         {
-                            self.restore_shipped();
+                            ui.separator();
+                            if self
+                                .file_chooser_command(
+                                    ui,
+                                    icons::FOLDER,
+                                    text.file_open_folder,
+                                    None,
+                                )
+                                .clicked()
+                            {
+                                self.pending = Some(Pending::OpenFolder);
+                            }
+                            if let Some(path) = editor_ui::recent_menu(
+                                ui,
+                                icons::FOLDER,
+                                text.file_open_recent_folder,
+                                text.recent_empty_folders,
+                                &crate::preferences::recent_instrument_folders(),
+                            ) {
+                                self.open_recent_folder(path);
+                            }
+                            if editor_ui::command_button(
+                                ui,
+                                icons::RESTORE,
+                                text.file_restore_scales,
+                            )
+                            .clicked()
+                            {
+                                self.restore_shipped();
+                            }
                         }
                         ui.separator();
                         if editor_ui::command_button(ui, icons::PREFERENCES, text.file_preferences)
@@ -1146,38 +1157,34 @@ impl StudioApp {
                             self.ligature_selection();
                         }
                     });
+                    #[cfg(not(target_arch = "wasm32"))]
                     ui.menu_button(text.menu_tools, |ui| {
                         if editor_ui::command_button(ui, icons::INSTRUMENT, text.tools_instrument)
                             .clicked()
                         {
                             self.open_instrument_editor();
                         }
-                        #[cfg(not(target_arch = "wasm32"))]
                         if editor_ui::command_button(ui, icons::MODEL, text.tools_model_editor)
                             .clicked()
                         {
                             self.model_tools.open_editor();
                         }
-                        #[cfg(not(target_arch = "wasm32"))]
                         if editor_ui::command_button(ui, icons::SCRIPTS, text.tools_scripts)
                             .clicked()
                         {
                             self.script_desk.toggle();
                         }
-                        #[cfg(not(target_arch = "wasm32"))]
                         if editor_ui::command_button(ui, icons::ASSISTANT, text.tools_assistant)
                             .on_hover_text(text.tools_assistant_hover)
                             .clicked()
                         {
                             self.assistant_desk.toggle();
                         }
-                        #[cfg(not(target_arch = "wasm32"))]
                         if editor_ui::command_button(ui, icons::BOOK, text.tools_recognition)
                             .clicked()
                         {
                             self.open_recognition();
                         }
-                        #[cfg(not(target_arch = "wasm32"))]
                         if editor_ui::command_button(ui, icons::FILM, text.capture_menu).clicked() {
                             self.open_capture();
                         }
@@ -1344,6 +1351,7 @@ impl StudioApp {
             Pending::Save => self.save(ctx, frame, crate::files::BookSaveKind::Current),
             Pending::SaveAs => self.save(ctx, frame, crate::files::BookSaveKind::As),
             Pending::Save2010 => self.save(ctx, frame, crate::files::BookSaveKind::As2010),
+            #[cfg(not(target_arch = "wasm32"))]
             Pending::OpenFolder => self.open_folder_dialog(ctx, frame),
             Pending::ImportMidi => self.import_midi_dialog(ctx, frame),
             #[cfg(not(target_arch = "wasm32"))]
@@ -2537,17 +2545,10 @@ impl StudioApp {
         }
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     fn open_folder_dialog(&mut self, ctx: &egui::Context, frame: &eframe::Frame) {
-        #[cfg(target_arch = "wasm32")]
-        {
-            let _ = (ctx, frame);
-            self.status = crate::i18n::t().folder_is_desktop.into();
-        }
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            self.file_dialog = true;
-            crate::files::begin_open_folder(ctx, frame, self.files.sender());
-        }
+        self.file_dialog = true;
+        crate::files::begin_open_folder(ctx, frame, self.files.sender());
     }
 
     fn open_library(&mut self, path: &Path) {
@@ -3679,6 +3680,7 @@ impl StudioApp {
         self.status = format!("Instrument {label}{font_note}");
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     fn open_instrument_editor(&mut self) {
         self.discard_instrument_edits = false;
         if let Some(path) = self.selected_bundle_path() {
@@ -3706,6 +3708,7 @@ impl StudioApp {
         self.instrument_window = Some(editor);
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     fn selected_bundle_path(&self) -> Option<PathBuf> {
         let name = self.selected_instrument.as_ref()?;
         self.instruments

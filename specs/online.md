@@ -29,8 +29,8 @@ These commands need a folder, a native library, or a window the browser build do
 
 | Area | Local only |
 |---|---|
-| Instrument folder | **File → Open instrument folder…** and `--repository`. The online studio uses the shipped bundles |
-| Instrument editor | Scale, picture, sounds, drums, and scripts stored in a bundle on disk |
+| Instrument folder | **File → Open instrument folder…** and `--repository`. The online studio uses the shipped bundles. The File menu does not offer a folder |
+| Instrument editor | Scale, picture, sounds, drums, and scripts stored in a bundle on disk. The online window has no Tools menu |
 | Restore shipped scales | Writes `.gamme` files into the open folder |
 | Scripts | Lua on the open book. `mlua` with vendored Lua 5.4 does not build for `wasm32-unknown-unknown` |
 | Model editor | The graph of MIDI, scales, books, and scripts |
