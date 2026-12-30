@@ -205,7 +205,7 @@ The original is [APrint Studio](https://github.com/barrelorgandiscovery/aprintpr
 | `aprint-recognize` | Terminal player for a carton picture |
 | `aprint-recognize-gui` | The same recognition window as Tools → Recognition |
 
-Release archives for Linux (x86_64), Windows (x86_64), and macOS (Apple Silicon) are built by GitHub Actions. Pushing a tag `v*` (for example `v0.5.0-beta.1`) also attaches those archives to a GitHub release. Each archive contains the five programs, this file, `LICENSE`, and `data/repository`.
+Release archives for Linux (x86_64), Windows (x86_64), and macOS (Apple Silicon) are built by GitHub Actions. Pushing a tag `v*` (for example `v0.6.0-beta.1`) also attaches those archives to a GitHub release. Each archive contains the five programs, this file, `LICENSE`, and `data/repository`.
 
 On Linux the studio links against ALSA (`libasound.so.2`), which is the usual desktop sound library.
 
