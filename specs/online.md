@@ -20,6 +20,7 @@ The page starts the book window on a canvas. It then loads the instrument bundle
 | Checks | Short holes, short gaps, and overlaps on the open book |
 | Instruments | The shipped bundles. New book lists them, with the picture when the bundle has one |
 | Language and preferences | English, French, Dutch, German. With no saved language, the page follows the browser locale. A choice in the Language menu stays in `localStorage` |
+| Desktop download | Under the menus, a line says the online version is limited. **Download the full version** opens the GitHub releases |
 
 A first visit needs no install. The visitor opens the Pages URL, waits until the instruments are loaded, then opens or creates a book.
 

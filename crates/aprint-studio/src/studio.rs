@@ -60,6 +60,10 @@ const RULER_H: f32 = 24.0;
 /// Platform help opened from the About menu.
 const HELP_URL: &str = "https://www.barrel-organ-discovery.org";
 
+/// Desktop archives of this studio, linked from the browser menu bar.
+#[cfg(target_arch = "wasm32")]
+const RELEASES_URL: &str = "https://github.com/barrelorgandiscovery/aprintproject-rust/releases";
+
 /// Opens the platform help page. The web build uses a new browser tab.
 /// The desktop build hands the address to the platform opener.
 fn open_help_page(ctx: &egui::Context) -> Result<(), String> {
@@ -1240,6 +1244,22 @@ impl StudioApp {
             let ctx = ui.ctx().clone();
             self.open_help(&ctx);
         }
+    }
+
+    /// Browser menu bar: the online studio is limited, and the desktop archives are one click away.
+    #[cfg(target_arch = "wasm32")]
+    fn web_limited_notice(ui: &mut egui::Ui) {
+        let text = crate::i18n::t();
+        ui.horizontal(|ui| {
+            ui.label(text.web_online_limited);
+            if ui
+                .link(text.web_download_full)
+                .on_hover_text(RELEASES_URL)
+                .clicked()
+            {
+                ui.ctx().open_url(egui::OpenUrl::new_tab(RELEASES_URL));
+            }
+        });
     }
 
     fn open_help(&mut self, ctx: &egui::Context) {
@@ -6355,6 +6375,10 @@ impl eframe::App for StudioApp {
         egui::Panel::top("menu")
             .frame(chrome_frame(ui))
             .show(ui, |ui| self.menus(ui));
+        #[cfg(target_arch = "wasm32")]
+        egui::Panel::top("web-limited")
+            .frame(chrome_frame(ui))
+            .show(ui, |ui| Self::web_limited_notice(ui));
         if let Some(guide) = self.guide.clone() {
             egui::Panel::top("guide").show(ui, |ui| {
                 ui.label(crate::i18n::fill(

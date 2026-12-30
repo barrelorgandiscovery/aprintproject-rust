@@ -180,6 +180,8 @@ catalog! {
     menu_language: { en: "Language", fr: "Langue", nl: "Taal", de: "Sprache" }
     menu_about: { en: "About", fr: "À propos", nl: "Over", de: "Über" }
     about_help: { en: "Help", fr: "Aide", nl: "Hulp", de: "Hilfe" }
+    web_online_limited: { en: "This online version is limited.", fr: "Cette version en ligne est limitée.", nl: "Deze onlineversie is beperkt.", de: "Diese Online-Version ist eingeschränkt." }
+    web_download_full: { en: "Download the full version", fr: "Télécharger la version complète", nl: "De volledige versie downloaden", de: "Die Vollversion herunterladen" }
     splash_generation: { en: "A new generation, tested and built with AI.", fr: "Une nouvelle génération, testée et réalisée avec l'IA.", nl: "Een nieuwe generatie, getest en gebouwd met AI.", de: "Eine neue Generation, mit KI getestet und gebaut." }
     splash_brand_version: { en: "Brand and version", fr: "Marque et version", nl: "Merk en versie", de: "Marke und Version" }
     splash_creator: { en: "Original creator: Patrice Freydiere", fr: "Créateur d'origine : Patrice Freydiere", nl: "Oorspronkelijke maker: Patrice Freydiere", de: "Ursprünglicher Schöpfer: Patrice Freydiere" }
