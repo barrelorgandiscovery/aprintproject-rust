@@ -244,7 +244,7 @@
           <no>44</no>
           <delay>6.0</delay>
           <fixedlength>6.0</fixedlength>
-          <mididef>ELECTRIC_SNARE</mididef>
+          <mididef>ACOUSTIC_BASS_DRUM</mididef>
         </track>
         <track xsi:type="TrackDrum">
           <no>45</no>

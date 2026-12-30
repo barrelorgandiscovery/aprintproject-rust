@@ -319,6 +319,7 @@ pub(crate) async fn start(
                 aprint_app::load_extensions(&mut host);
                 let mut app = StudioApp::new(host, None, None, None, None);
                 app.begin_web_library(&cc.egui_ctx);
+                app.begin_web_book(&cc.egui_ctx);
                 Ok(Box::new(app))
             }),
         )
@@ -410,6 +411,11 @@ struct StudioApp {
     web_library: MemoryLibrary,
     #[cfg(target_arch = "wasm32")]
     web_library_port: Option<crate::web_library::Port>,
+    #[cfg(target_arch = "wasm32")]
+    web_book_port: Option<crate::web_book::Port>,
+    /// Query-book error kept until the shipped library finishes loading.
+    #[cfg(target_arch = "wasm32")]
+    web_book_error: Option<String>,
     /// Play was asked for before the book's shipped instrument arrived.
     #[cfg(target_arch = "wasm32")]
     pending_play: bool,
@@ -622,6 +628,10 @@ impl StudioApp {
             web_library: MemoryLibrary::new(),
             #[cfg(target_arch = "wasm32")]
             web_library_port: None,
+            #[cfg(target_arch = "wasm32")]
+            web_book_port: None,
+            #[cfg(target_arch = "wasm32")]
+            web_book_error: None,
             #[cfg(target_arch = "wasm32")]
             pending_play: false,
             instruments: Vec::new(),
@@ -3645,6 +3655,36 @@ impl StudioApp {
     }
 
     #[cfg(target_arch = "wasm32")]
+    fn begin_web_book(&mut self, ctx: &egui::Context) {
+        self.web_book_port = crate::web_book::Port::start(ctx);
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn poll_web_book(&mut self) {
+        let Some(msg) = self
+            .web_book_port
+            .as_ref()
+            .and_then(crate::web_book::Port::try_recv)
+        else {
+            return;
+        };
+        self.web_book_port = None;
+        match msg {
+            crate::web_book::Msg::Book { name, bytes } => {
+                self.open_book_bytes(&name, &bytes, None);
+            }
+            crate::web_book::Msg::Failed { name, err } => {
+                let status = crate::i18n::fill(
+                    crate::i18n::t().could_not_open,
+                    &[("name", &name), ("err", &err)],
+                );
+                self.web_book_error = Some(status.clone());
+                self.status = status;
+            }
+        }
+    }
+
+    #[cfg(target_arch = "wasm32")]
     fn poll_web_library(&mut self) {
         // Parsing a bundle on this thread stalls the playhead while the
         // already rendered sound keeps going. Hold the rest until Play stops.
@@ -3680,10 +3720,12 @@ impl StudioApp {
                     self.web_library_port = None;
                     self.instruments = self.web_library.instruments().to_vec();
                     self.scales = self.web_library.scales();
-                    self.status = crate::i18n::fill(
-                        crate::i18n::t().loaded_instruments,
-                        &[("instruments", &self.instruments.len().to_string())],
-                    );
+                    self.status = self.web_book_error.take().unwrap_or_else(|| {
+                        crate::i18n::fill(
+                            crate::i18n::t().loaded_instruments,
+                            &[("instruments", &self.instruments.len().to_string())],
+                        )
+                    });
                     if let Some(name) = self.instrument_for.clone() {
                         if self.soundfont.is_none() {
                             self.refresh_loaded_font(&name);
@@ -6614,6 +6656,8 @@ impl eframe::App for StudioApp {
         self.sync_playback(&ctx);
         #[cfg(target_arch = "wasm32")]
         self.poll_web_library();
+        #[cfg(target_arch = "wasm32")]
+        self.poll_web_book();
         #[cfg(not(target_arch = "wasm32"))]
         if self.export_progress.is_some() {
             ctx.request_repaint_after(std::time::Duration::from_millis(50));

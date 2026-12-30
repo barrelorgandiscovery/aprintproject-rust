@@ -127,3 +127,9 @@ table.books th {
 table.books .note {
   color: var(--muted);
 }
+table.books td:last-child {
+  white-space: nowrap;
+}
+table.books td a + a {
+  margin-left: 0.75rem;
+}

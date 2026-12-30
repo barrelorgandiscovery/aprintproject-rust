@@ -34,11 +34,12 @@ COPY = {
         "intro": [
             "Ces fichiers <code>.book</code> sont des arrangements faits par IA. Chaque carton nomme l’œuvre, la source et la licence.",
             "Les droits sont ouverts : domaine public, ou licence Creative Commons. Quand la licence demande le partage dans les mêmes conditions, le carton suit cette licence. Trois sources de Liszt sont en CC BY-NC-SA 4.0 : pas d’usage commercial.",
-            "Téléchargez un carton, puis ouvrez-le dans le studio, dans le navigateur ou sur le bureau. L’orgue entendu est le paquet 52 Limonaire Fournier.",
+            "Ouvrez un carton dans le studio en ligne, ou téléchargez-le pour le bureau. L’orgue entendu est le paquet 52 Limonaire Fournier.",
         ],
         "open_studio": "Ouvrir le studio dans le navigateur",
         "cols": ("Œuvre", "Auteur", "Licence", "Carton"),
         "download": "Télécharger",
+        "open": "Ouvrir",
         "nc": "pas d’usage commercial",
         "public": "domaine public",
         "nav_home": "Accueil",
@@ -76,11 +77,12 @@ COPY = {
         "intro": [
             "These <code>.book</code> files are arrangements made by AI. Each book names the work, the source, and the license.",
             "The rights are open: public domain, or a Creative Commons license. When the license asks for share-alike, the book keeps that license. Three Liszt sources are CC BY-NC-SA 4.0: no commercial use.",
-            "Download a book, then open it in the studio, in the browser or on the desktop. The organ you hear is the 52 Limonaire Fournier bundle.",
+            "Open a book in the online studio, or download it for the desktop. The organ you hear is the 52 Limonaire Fournier bundle.",
         ],
         "open_studio": "Open the studio in the browser",
         "cols": ("Work", "Author", "License", "Book"),
         "download": "Download",
+        "open": "Open",
         "nc": "no commercial use",
         "public": "public domain",
         "nav_home": "Home",
@@ -118,11 +120,12 @@ COPY = {
         "intro": [
             "Diese <code>.book</code>-Dateien sind Arrangements, die von KI geschrieben wurden. Jedes Buch nennt das Werk, die Quelle und die Lizenz.",
             "Die Rechte sind offen: gemeinfrei oder Creative Commons. Verlangt die Lizenz die Weitergabe unter gleichen Bedingungen, behält das Buch diese Lizenz. Drei Liszt-Quellen stehen unter CC BY-NC-SA 4.0: keine kommerzielle Nutzung.",
-            "Laden Sie ein Buch herunter und öffnen Sie es im Studio, im Browser oder auf dem Desktop. Die Orgel, die Sie hören, ist das Bündel 52 Limonaire Fournier.",
+            "Öffnen Sie ein Buch im Online-Studio, oder laden Sie es für den Desktop herunter. Die Orgel, die Sie hören, ist das Bündel 52 Limonaire Fournier.",
         ],
         "open_studio": "Studio im Browser öffnen",
         "cols": ("Werk", "Autor", "Lizenz", "Buch"),
         "download": "Herunterladen",
+        "open": "Öffnen",
         "nc": "keine kommerzielle Nutzung",
         "public": "gemeinfrei",
         "nav_home": "Startseite",
@@ -160,11 +163,12 @@ COPY = {
         "intro": [
             "Deze <code>.book</code>-bestanden zijn arrangementen gemaakt door AI. Elk boek noemt het werk, de bron en de licentie.",
             "De rechten zijn open: publiek domein, of een Creative Commons-licentie. Vraagt de licentie om delen onder dezelfde voorwaarden, dan houdt het boek die licentie. Drie Liszt-bronnen zijn CC BY-NC-SA 4.0: geen commercieel gebruik.",
-            "Download een boek en open het in de studio, in de browser of op het bureaublad. Het orgel dat u hoort is de bundel 52 Limonaire Fournier.",
+            "Open een boek in de online studio, of download het voor het bureaublad. Het orgel dat u hoort is de bundel 52 Limonaire Fournier.",
         ],
         "open_studio": "Open de studio in de browser",
         "cols": ("Werk", "Auteur", "Licentie", "Boek"),
         "download": "Downloaden",
+        "open": "Openen",
         "nc": "geen commercieel gebruik",
         "public": "publiek domein",
         "nav_home": "Home",
@@ -268,12 +272,14 @@ def page(lang: str, items: list[dict[str, str]]) -> str:
         if "BY-NC" in item["description"]:
             extra = f' <span class="note">({html.escape(copy["nc"])})</span>'
         href = copy["books"] + item["file"]
+        play = copy["studio"] + "?book=" + item["file"]
         rows.append(
             "        <tr>"
             f"<td>{html.escape(item['title'])}</td>"
             f"<td>{html.escape(item['author'])}</td>"
             f"<td>{html.escape(license_text)}{extra}</td>"
-            f'<td><a href="{html.escape(href)}" download>{html.escape(copy["download"])}</a></td>'
+            f'<td><a href="{html.escape(play)}">{html.escape(copy["open"])}</a> '
+            f'<a href="{html.escape(href)}" download>{html.escape(copy["download"])}</a></td>'
             "</tr>"
         )
     intros = "\n".join(f"    <p>{paragraph}</p>" for paragraph in copy["intro"])

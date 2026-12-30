@@ -74,7 +74,7 @@ async fn fetch_text(url: &str) -> Result<String, String> {
         .ok_or_else(|| format!("{url} did not return text"))
 }
 
-async fn fetch_bytes(url: &str) -> Result<Vec<u8>, String> {
+pub(crate) async fn fetch_bytes(url: &str) -> Result<Vec<u8>, String> {
     let response = fetch_response(url).await?;
     let buffer = JsFuture::from(response.array_buffer().map_err(js_err)?)
         .await

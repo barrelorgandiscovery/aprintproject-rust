@@ -12,6 +12,8 @@ mod assistant_desk;
 mod capture;
 mod display_metrics;
 mod editor_ui;
+#[cfg(any(test, target_arch = "wasm32"))]
+mod example_book;
 mod files;
 mod i18n;
 mod icons;
@@ -42,6 +44,8 @@ mod view;
 mod voice;
 #[cfg(target_arch = "wasm32")]
 mod web;
+#[cfg(target_arch = "wasm32")]
+mod web_book;
 #[cfg(target_arch = "wasm32")]
 mod web_library;
 

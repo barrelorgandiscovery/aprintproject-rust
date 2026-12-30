@@ -12,7 +12,7 @@ The page starts the book window on a canvas. It then loads the instrument bundle
 
 | Area | Online |
 |---|---|
-| Books | New book from a shipped instrument. Open a `.book` from the File menu, or drop one on the page. Save and save as 2010 download a file. Several books at once |
+| Books | New book from a shipped instrument. Open a `.book` from the File menu, drop one on the page, or open a public example with `studio/?book=name.book`. Save and save as 2010 download a file. Several books at once |
 | Edit | Create, cut, select, copy, paste, delete, space, scale, undo, redo, merge overlaps, transpose. Octave up, octave down, pick notes, and ligature in the Edit menu |
 | View | Pan, zoom, zoom to a rectangle, fit, time ruler, pipe-stop colors, pitch colors, playhead, staff score under the carton |
 | Hearing | Play, stop, rewind, play at a time. The page audio context plays the rendered book. When the book names a shipped instrument, hearing uses that bundle’s samples |
@@ -22,7 +22,7 @@ The page starts the book window on a canvas. It then loads the instrument bundle
 | Language and preferences | English, French, Dutch, German. With no saved language, the page follows the browser locale. A choice in the Language menu stays in `localStorage` |
 | Desktop download | Under the menus, a line says the online version is limited. **Download the full version** opens the GitHub releases |
 
-A first visit needs no install. The visitor opens the Pages URL, waits until the instruments are loaded, then opens or creates a book.
+A first visit needs no install. The visitor opens the Pages URL, waits until the instruments are loaded, then opens or creates a book. The example pages link each public book to `studio/?book=` so the online studio fetches that carton from `exemples/books/`.
 
 ## What stays local
 

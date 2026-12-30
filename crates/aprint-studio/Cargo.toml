@@ -52,7 +52,7 @@ log = "0.4"
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
 js-sys = "0.3"
-web-sys = { version = "0.3", features = ["Blob", "Document", "File", "HtmlCanvasElement", "Navigator", "Response", "Storage", "Window"] }
+web-sys = { version = "0.3", features = ["Blob", "Document", "File", "HtmlCanvasElement", "Location", "Navigator", "Response", "Storage", "UrlSearchParams", "Window"] }
 # Firefox reports a WebGPU adapter and then presents a black canvas.
 # wgpu will not fall back once WebGPU is detected, so this build also includes its WebGL2 backend.
 wgpu = { version = "30.0", default-features = false, features = ["webgl"] }
