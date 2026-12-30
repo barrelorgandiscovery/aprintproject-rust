@@ -23,13 +23,24 @@
     <p class="lede">See a barrel-organ book as the carton the instrument reads, and as a staff score of those same holes.</p>
     <p>This Pierre Louis version is a new generation of APrint Studio. Features are implemented and tested with AI.</p>
     <p>
+      The demonstration is Bach’s <cite>Invention No. 1</cite>, a public book
+      arranged by AI for the 52 Limonaire Fournier. The source is under
+      CC BY-SA 3.0.
+    </p>
+    <p>
       <a href="../studio/">Open the studio in the browser</a>. Nothing to install.
       Press Play: the red line is the moment the organ is reading, and the
       samples are that instrument’s SoundFont.
+      Other books are on the
+      <a href="exemples.html">example books</a> page.
     </p>
     <figure>
-      <img src="../images/score.png" alt="Carton of holes above, staff score below, red playhead through both">
-      <figcaption>A 52 Limonaire book. Carton above, score below, one playhead.</figcaption>
+      <video controls poster="../images/invention-bach.jpg" src="../images/invention-bach.mp4"></video>
+      <figcaption>Bach’s Invention No. 1, arranged by AI, scrolling while the 52 Limonaire plays.</figcaption>
+    </figure>
+    <figure>
+      <img src="../images/score.png" alt="Bach Invention: carton of holes above, staff score below, red playhead through both">
+      <figcaption>Invention No. 1 on a 52 Limonaire. Carton above, score below, one playhead. Arranged by AI.</figcaption>
     </figure>
     <div class="gallery">
       <figure>
@@ -45,7 +56,7 @@
         <figcaption>Turn a MIDI file into holes.</figcaption>
       </figure>
       <figure>
-        <img src="../images/book.png" alt="52 Limonaire carton with pipe-stop colors and the red playhead">
+        <img src="../images/book.png" alt="Bach Invention carton with pipe-stop colors and the red playhead">
         <figcaption>The carton the instrument reads.</figcaption>
       </figure>
     </div>
@@ -56,6 +67,12 @@
       In the browser you open a book, see the carton and the score, and hear
       the organ. On the desktop you also arrange octaves, picked notes, and
       ligatures, then export WAV or a scrolling movie.
+    </p>
+    <h2>Example books</h2>
+    <p>
+      Public books, with open rights, arranged by AI, are ready to download.
+      Each file names the work, the source, and the license.
+      <a href="exemples.html">See the example books</a>.
     </p>
     <h2>In this build</h2>
     <ul>
@@ -75,11 +92,11 @@
       <code>--sf2</code> is a SoundFont. Without it, notes are simple tones.
       <code>aprint help export-movie</code> lists every movie flag.
     </p>
-    <pre><code>aprint export-wav piece.book piece.wav --sf2 instrument.sf2
-aprint export-ogg piece.book piece.ogg --sf2 instrument.sf2
-aprint export-midi piece.book piece.mid
-aprint export-movie piece.book piece.mp4 --sf2 instrument.sf2
-aprint export-movie piece.book piece.mov --sf2 instrument.sf2</code></pre>
+    <pre><code>aprint export-wav invention-bach.book invention-bach.wav --sf2 instrument.sf2
+aprint export-ogg invention-bach.book invention-bach.ogg --sf2 instrument.sf2
+aprint export-midi invention-bach.book invention-bach.mid
+aprint export-movie invention-bach.book invention-bach.mp4 --sf2 instrument.sf2
+aprint export-movie invention-bach.book invention-bach.mov --sf2 instrument.sf2</code></pre>
     <p>
       WAV is 16-bit stereo at 44,100 Hz, until the last hole. Ogg is that sound
       as Vorbis, about 128 kbps. MIDI is a standard file of the holes and does
@@ -97,6 +114,7 @@ aprint export-movie piece.book piece.mov --sf2 instrument.sf2</code></pre>
     </p>
     <nav class="pages">
       <a href="../studio/">Studio in the browser</a>
+      <a href="exemples.html">Example books</a>
       <a href="scripting/">Scripting guide</a>
       <a href="../mcp/README.md">MCP tutorial</a>
       <a href="https://github.com/barrelorgandiscovery/aprintproject-rust">Source</a>

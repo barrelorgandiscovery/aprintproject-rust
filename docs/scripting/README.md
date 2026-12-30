@@ -15,7 +15,7 @@ mdbook serve docs/l10n/fr
 scripts/build-docs-site.sh
 ```
 
-`mdbook build` writes `book/` next to the book it built. That directory is build output. `scripts/build-docs-site.sh` assembles the four books and the home pages into `site/`.
+`mdbook build` writes `book/` next to the book it built. That directory is build output. `scripts/build-docs-site.sh` assembles the four books, the home pages, and the example books into `site/`.
 
 GitHub Actions publishes that site to [the project site](https://barrelorgandiscovery.github.io/aprintproject-rust/). The workflow is `.github/workflows/docs.yml`. It runs on a push to `main` that changes `docs/` or that workflow. Pages has to be set to GitHub Actions in the repository settings.
 

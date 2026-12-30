@@ -37,10 +37,12 @@ build_book "$root/docs/scripting" "$out/en/scripting"
 build_book "$root/docs/l10n/de" "$out/de/scripting"
 build_book "$root/docs/l10n/nl" "$out/nl/scripting"
 
+python3 "$root/scripts/write-example-pages.py"
 cp -a "$root/docs/pages/." "$out/"
-mkdir -p "$out/mcp" "$out/images/mcp"
+mkdir -p "$out/mcp" "$out/images/mcp" "$out/exemples/books"
 cp -a "$root/docs/mcp/." "$out/mcp/"
 cp -a "$root/docs/images/." "$out/images/"
+cp -a "$root/evals/exemples/cartons/"*.book "$out/exemples/books/"
 touch "$out/.nojekyll"
 
 echo "site is $out"

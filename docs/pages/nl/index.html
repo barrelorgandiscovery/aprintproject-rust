@@ -23,13 +23,24 @@
     <p class="lede">Zie een draaiorgelboek zoals het instrument het leest, en als partituur van dezelfde gaten.</p>
     <p>Deze versie Pierre Louis is een nieuwe generatie van APrint Studio. Functies worden met AI gebouwd en getest.</p>
     <p>
+      De demonstratie is Bachs <cite>Inventie nr. 1</cite>, een openbaar boek
+      door AI gearrangeerd voor de 52 Limonaire Fournier. De bron staat onder
+      CC BY-SA 3.0.
+    </p>
+    <p>
       <a href="../studio/">Open de studio in de browser</a>. Niets te installeren.
       Druk op Afspelen: de rode lijn is het moment dat het orgel leest, en de
       samples zijn de SoundFont van dat instrument.
+      Andere boeken staan op de pagina met
+      <a href="exemples.html">voorbeeldboeken</a>.
     </p>
     <figure>
-      <img src="../images/score.png" alt="Gatenkarton boven, partituur onder, rode afspeellijn door beide">
-      <figcaption>Een boek voor de 52 Limonaire. Karton boven, partituur onder, één afspeellijn.</figcaption>
+      <video controls poster="../images/invention-bach.jpg" src="../images/invention-bach.mp4"></video>
+      <figcaption>Bachs Inventie nr. 1, door AI gearrangeerd, schuift terwijl de 52 Limonaire speelt.</figcaption>
+    </figure>
+    <figure>
+      <img src="../images/score.png" alt="Bach-inventie: gatenkarton boven, partituur onder, rode afspeellijn door beide">
+      <figcaption>Inventie nr. 1 op een 52 Limonaire. Karton boven, partituur onder, één afspeellijn. Arrangement door AI.</figcaption>
     </figure>
     <div class="gallery">
       <figure>
@@ -45,7 +56,7 @@
         <figcaption>Zet een MIDI-bestand om in gaten.</figcaption>
       </figure>
       <figure>
-        <img src="../images/book.png" alt="Karton voor de 52 Limonaire met registerkleuren en rode lijn">
+        <img src="../images/book.png" alt="Karton van de Bach-inventie met registerkleuren en rode lijn">
         <figcaption>Het karton dat het instrument leest.</figcaption>
       </figure>
     </div>
@@ -57,6 +68,12 @@
       partituur, en hoort u het orgel. Op het bureaublad arrangeert u ook
       octaven, korte noten en bindingen, en exporteert u WAV of een meelopende
       film.
+    </p>
+    <h2>Voorbeeldboeken</h2>
+    <p>
+      Openbare boeken met open rechten, door AI gearrangeerd, staan klaar om te
+      downloaden. Elk bestand noemt het werk, de bron en de licentie.
+      <a href="exemples.html">Bekijk de voorbeeldboeken</a>.
     </p>
     <h2>In deze versie</h2>
     <ul>
@@ -78,11 +95,11 @@
       eenvoudige tonen. <code>aprint help export-movie</code> toont elke
       filmoptie.
     </p>
-    <pre><code>aprint export-wav piece.book piece.wav --sf2 instrument.sf2
-aprint export-ogg piece.book piece.ogg --sf2 instrument.sf2
-aprint export-midi piece.book piece.mid
-aprint export-movie piece.book piece.mp4 --sf2 instrument.sf2
-aprint export-movie piece.book piece.mov --sf2 instrument.sf2</code></pre>
+    <pre><code>aprint export-wav invention-bach.book invention-bach.wav --sf2 instrument.sf2
+aprint export-ogg invention-bach.book invention-bach.ogg --sf2 instrument.sf2
+aprint export-midi invention-bach.book invention-bach.mid
+aprint export-movie invention-bach.book invention-bach.mp4 --sf2 instrument.sf2
+aprint export-movie invention-bach.book invention-bach.mov --sf2 instrument.sf2</code></pre>
     <p>
       WAV is 16-bits stereo op 44&nbsp;100 Hz, tot het laatste gat. Ogg is dat
       geluid als Vorbis, ongeveer 128 kbps. MIDI is een standaardbestand van
@@ -100,6 +117,7 @@ aprint export-movie piece.book piece.mov --sf2 instrument.sf2</code></pre>
     </p>
     <nav class="pages">
       <a href="../studio/">Studio in de browser</a>
+      <a href="exemples.html">Voorbeeldboeken</a>
       <a href="scripting/">Scripthandleiding</a>
       <a href="../mcp/README.md">MCP-handleiding</a>
       <a href="https://github.com/barrelorgandiscovery/aprintproject-rust">Bron</a>

@@ -23,13 +23,24 @@
     <p class="lede">Voyez un carton d’orgue comme l’instrument le lit, et comme une partition des mêmes trous.</p>
     <p>Cette version Pierre Louis est une nouvelle génération d’APrint Studio. Les fonctions sont réalisées et testées avec l’IA.</p>
     <p>
+      La démonstration est l’<cite>Invention à deux voix n° 1</cite> de Bach,
+      un carton public arrangé par IA pour le 52 Limonaire Fournier.
+      La source est sous CC BY-SA 3.0.
+    </p>
+    <p>
       <a href="studio/">Ouvrez le studio dans le navigateur</a>. Rien à installer.
       Appuyez sur Jouer : la ligne rouge est l’instant que l’orgue lit, et les
       échantillons sont le SoundFont de cet instrument.
+      D’autres cartons sont sur la page des
+      <a href="exemples.html">cartons d’exemple</a>.
     </p>
     <figure>
-      <img src="images/score.png" alt="Carton de trous au-dessus, partition en dessous, ligne rouge sur les deux">
-      <figcaption>Un carton pour 52 Limonaire. Carton au-dessus, partition en dessous, une seule tête de lecture.</figcaption>
+      <video controls poster="images/invention-bach.jpg" src="images/invention-bach.mp4"></video>
+      <figcaption>L’Invention n° 1 de Bach, arrangée par IA, qui défile pendant que le 52 Limonaire joue.</figcaption>
+    </figure>
+    <figure>
+      <img src="images/score.png" alt="Invention de Bach : carton de trous au-dessus, partition en dessous, ligne rouge sur les deux">
+      <figcaption>Invention à deux voix n° 1 sur un 52 Limonaire. Carton au-dessus, partition en dessous, une seule tête de lecture. Arrangement par IA.</figcaption>
     </figure>
     <div class="gallery">
       <figure>
@@ -45,7 +56,7 @@
         <figcaption>Transformez un fichier MIDI en trous.</figcaption>
       </figure>
       <figure>
-        <img src="images/book.png" alt="Carton pour 52 Limonaire, jeux en couleurs, ligne rouge">
+        <img src="images/book.png" alt="Carton de l’Invention de Bach, jeux en couleurs, ligne rouge">
         <figcaption>Le carton que l’instrument lit.</figcaption>
       </figure>
     </div>
@@ -57,6 +68,12 @@
       un carton, voyez la partition, et écoutez l’orgue. Sur le bureau, vous
       arrangez aussi octaves, notes piquées et liaisons, puis vous exportez un
       WAV ou un film qui défile.
+    </p>
+    <h2>Cartons d’exemple</h2>
+    <p>
+      Des cartons publics, aux droits ouverts, arrangés par IA, sont prêts à
+      télécharger. Chaque fichier indique l’œuvre, la source et la licence.
+      <a href="exemples.html">Voir les cartons d’exemple</a>.
     </p>
     <h2>Dans cette version</h2>
     <ul>
@@ -79,11 +96,11 @@
       tons simples. <code>aprint help export-movie</code> liste chaque option
       du film.
     </p>
-    <pre><code>aprint export-wav piece.book piece.wav --sf2 instrument.sf2
-aprint export-ogg piece.book piece.ogg --sf2 instrument.sf2
-aprint export-midi piece.book piece.mid
-aprint export-movie piece.book piece.mp4 --sf2 instrument.sf2
-aprint export-movie piece.book piece.mov --sf2 instrument.sf2</code></pre>
+    <pre><code>aprint export-wav invention-bach.book invention-bach.wav --sf2 instrument.sf2
+aprint export-ogg invention-bach.book invention-bach.ogg --sf2 instrument.sf2
+aprint export-midi invention-bach.book invention-bach.mid
+aprint export-movie invention-bach.book invention-bach.mp4 --sf2 instrument.sf2
+aprint export-movie invention-bach.book invention-bach.mov --sf2 instrument.sf2</code></pre>
     <p>
       Le WAV est stéréo 16 bits à 44&nbsp;100 Hz, jusqu'au dernier trou. L'Ogg
       est ce son en Vorbis, environ 128 kbps. Le MIDI est un fichier standard
@@ -102,6 +119,7 @@ aprint export-movie piece.book piece.mov --sf2 instrument.sf2</code></pre>
     </p>
     <nav class="pages">
       <a href="studio/">Studio dans le navigateur</a>
+      <a href="exemples.html">Cartons d’exemple</a>
       <a href="scripting/">Guide des scripts</a>
       <a href="mcp/README.md">Tutoriel MCP</a>
       <a href="https://github.com/barrelorgandiscovery/aprintproject-rust">Source</a>
