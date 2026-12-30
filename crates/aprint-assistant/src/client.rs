@@ -75,7 +75,7 @@ pub fn mcp_tools() -> Vec<ToolSpec> {
     vec![
         ToolSpec {
             name: "query",
-            description: "Read the studio. target is session, desk, book, scale, holes, music, checks, library, instrument, capabilities, tuning, midi, midi_fit, model, catalog, or help. scale lists tracks with midi and group. holes come in time order with midi, and take start_us, end_us, group, and selected true for the holes the person selected. music gives tempo, time signature, estimated key, and the chord of each bar, with the notes by group when start_us or end_us is set. tuning measures the recordings of an instrument in cents. midi and midi_fit need path or name. model reads the graph of the model editor. catalog and help accept name or topic; help topic lua gives the script rules.",
+            description: "Read the studio. target is session, desk, book, scale, holes, music, checks, library, instrument, capabilities, tuning, midi, midi_fit, model, jobs, catalog, or help. scale lists tracks with midi and group. holes come in time order with midi, and take start_us, end_us, group, and selected true for the holes the person selected. music gives tempo, time signature, estimated key, and the chord of each bar, with the notes by group when start_us or end_us is set. tuning measures the recordings of an instrument in cents. midi and midi_fit need path or name. book, scale, holes, music, and checks also take path, one .book file, and leave the tabs alone; checks takes files, a list of .book files or folders. jobs follows the exports, with job for one of them. model reads the graph of the model editor. catalog and help accept name or topic; help topic lua gives the script rules.",
             parameters: json!({
                 "type": "object",
                 "properties": {
@@ -88,14 +88,16 @@ pub fn mcp_tools() -> Vec<ToolSpec> {
                     "name": { "type": "string" },
                     "topic": { "type": "string" },
                     "path": { "type": "string" },
-                    "instrument": { "type": "string" }
+                    "instrument": { "type": "string" },
+                    "files": { "type": "array", "items": { "type": "string" } },
+                    "job": { "type": "integer" }
                 },
                 "required": ["target"]
             }),
         },
         ToolSpec {
             name: "command",
-            description: "Run one catalog command id. book.new needs args.instrument. book.open needs args.path or args.name. midi.fit ranks transpositions. midi.import needs confirm after the person accepts. export.wav writes a file. hole.add_many adds several holes in one undo. script.run runs Lua on the open book: args.source or args.name, args.parameters, args.dry_run. chord.voice puts args.chords, such as Dm7 and G7, on playable tracks and writes nothing. play.preview plays args.chords or args.holes without writing them. model.build opens a graph from args.boxes and args.links, model.run runs it. Other examples: edit.merge, instrument.select, play.start.",
+            description: "Run one catalog command id. book.new needs args.instrument. book.open needs args.path or args.name. midi.fit ranks transpositions. midi.import needs confirm after the person accepts. export.wav and export.ogg write a file, say whether they played the recordings or plain tones, and take args.files for several books; book.save_2010 takes args.files with args.folder. hole.add_many adds several holes in one undo. script.run runs Lua on the open book: args.source or args.name, args.parameters, args.dry_run. chord.voice puts args.chords, such as Dm7 and G7, on playable tracks and writes nothing. play.preview plays args.chords or args.holes without writing them. model.build opens a graph from args.boxes and args.links, model.run runs it. Other examples: edit.merge, instrument.select, play.start.",
             parameters: json!({
                 "type": "object",
                 "properties": {

@@ -36,8 +36,14 @@ pub fn start_mcp(
         .map_err(|err| err.to_string())
 }
 
+/// Serves MCP on standard input and output until the caller closes it.
 #[cfg(feature = "mcp")]
-pub use aprint_mcp::LocalMcp;
+pub fn serve_mcp_stdio(client: aprint_host::AgentClient) -> Result<(), String> {
+    aprint_mcp::serve_stdio(std::sync::Arc::new(client)).map_err(|err| err.to_string())
+}
+
+#[cfg(feature = "mcp")]
+pub use aprint_mcp::{LocalMcp, McpServer};
 
 #[cfg(test)]
 mod tests {

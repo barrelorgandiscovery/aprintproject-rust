@@ -2,6 +2,7 @@
 //!
 //! Child of `studio`, so it can read the window state the person sees.
 
+use std::collections::HashSet;
 use std::time::Duration;
 
 use aprint_host::{catalog_json, command_known, AgentCall, AgentInbox, AgentReply};
@@ -10,6 +11,7 @@ use eframe::egui::{self, ColorImage};
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
 
+use super::agent_files::{checks_json, query_files, read_book_file, reads_files};
 use super::{PendingView, StudioApp, Tool};
 
 pub(super) struct AgentSlot {
@@ -95,14 +97,62 @@ impl StudioApp {
                     continue;
                 }
             }
-            let answer = self.handle_agent(call);
-            let _ = reply.send(answer);
+            self.answer(call, reply);
         }
+        self.poll_jobs();
         if self.agent.is_some() {
             // Cross-thread request_repaint is not always enough to leave idle.
             // 50 ms keeps MCP and assistant tool calls moving without a 60 Hz loop.
             ctx.request_repaint_after(Duration::from_millis(50));
         }
+    }
+
+    /// Runs one call and answers it. A query on files is answered by a worker,
+    /// and an export of the open book once its file is written.
+    pub(super) fn answer(&mut self, call: AgentCall, reply: std::sync::mpsc::Sender<AgentReply>) {
+        match call {
+            AgentCall::Query { target, args } if reads_files(&target, &args) => {
+                std::thread::spawn(move || {
+                    let _ = reply.send(query_files(&target, &args));
+                });
+            }
+            AgentCall::Command { id, args } if id.starts_with("export.") => {
+                let given = |key: &str| args.get(key).is_some_and(|value| !value.is_null());
+                let at_once =
+                    given("files") || args.get("background").and_then(Value::as_bool) == Some(true);
+                let answer = self.handle_agent(AgentCall::Command {
+                    id,
+                    args: args.clone(),
+                });
+                if at_once {
+                    let _ = reply.send(answer);
+                } else {
+                    self.wait_for_job(answer, reply);
+                }
+            }
+            call => {
+                let _ = reply.send(self.handle_agent(call));
+            }
+        }
+    }
+
+    /// Answers calls without a window until the caller is gone.
+    pub(super) fn serve_headless(&mut self) {
+        use std::sync::mpsc::RecvTimeoutError;
+        while let Some(slot) = self.agent.as_ref() {
+            match slot.inbox.recv_timeout(Duration::from_millis(50)) {
+                Ok((call, reply)) if needs_window(&call) => {
+                    let _ = reply.send(AgentReply::err(
+                        "there is no window here: start aprint-studio with --mcp for this",
+                    ));
+                }
+                Ok((call, reply)) => self.answer(call, reply),
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => break,
+            }
+            self.poll_jobs();
+        }
+        self.stop_jobs();
     }
 
     fn handle_agent(&mut self, call: AgentCall) -> AgentReply {
@@ -118,7 +168,11 @@ impl StudioApp {
     }
 
     fn handle_query(&mut self, target: &str, args: &Value) -> AgentReply {
+        if reads_files(target, args) {
+            return query_files(target, args);
+        }
         match target {
+            "jobs" => self.query_jobs(args),
             "session" => AgentReply::ok(self.session_json()),
             "desk" => AgentReply::ok(self.desk_json()),
             "catalog" => AgentReply::ok(catalog_query(args)),
@@ -144,15 +198,12 @@ impl StudioApp {
                 Err(err) => AgentReply::err(err),
             },
             "holes" => self.query_holes(args),
-            "checks" => match self.host.active_book() {
-                Some(book) => AgentReply::ok(json!({
-                    "length_us": book.length_us().0,
-                    "issues": super::agent_facts::check_rows(book),
-                })),
-                None => AgentReply::err("no active book"),
+            "checks" => match self.book_for_query(args) {
+                Ok((book, _)) => AgentReply::ok(checks_json(book)),
+                Err(err) => AgentReply::err(err),
             },
             other => AgentReply::err(format!(
-                "unknown query target {other}. Use session, desk, book, scale, holes, music, checks, library, instrument, capabilities, tuning, midi, midi_fit, model, catalog, or help."
+                "unknown query target {other}. Use session, desk, book, scale, holes, music, checks, library, instrument, capabilities, tuning, midi, midi_fit, model, jobs, catalog, or help."
             )),
         }
     }
@@ -162,60 +213,15 @@ impl StudioApp {
             Ok(value) => value,
             Err(err) => return AgentReply::err(err),
         };
-        let start = args.get("start_us").and_then(Value::as_i64);
-        let end = args.get("end_us").and_then(Value::as_i64);
-        let group = args.get("group").and_then(Value::as_str);
-        let only_selected = args.get("selected").and_then(Value::as_bool) == Some(true);
-        let holes: Vec<Value> = book
-            .holes()
-            .into_iter()
-            .filter(|(id, _)| !only_selected || self.selection.contains(id))
-            .filter(|(_, hole)| match (start, end) {
-                (Some(start), Some(end)) => {
-                    hole.start.0 < end && hole.start.0 + hole.length.0 > start
-                }
-                (Some(start), None) => hole.start.0 + hole.length.0 > start,
-                (None, Some(end)) => hole.start.0 < end,
-                (None, None) => true,
-            })
-            .filter(|(_, hole)| {
-                group.is_none_or(|group| {
-                    matches!(
-                        book.scale().tracks().get(hole.track.0 as usize),
-                        Some(aprint_kernel::TrackDef::Note { pipe_stop_group: Some(name), .. })
-                            if name.eq_ignore_ascii_case(group)
-                    )
-                })
-            })
-            .map(|(id, hole)| {
-                let mut row = json!({
-                    "id": id.0,
-                    "track": hole.track.0,
-                    "start_us": hole.start.0,
-                    "length_us": hole.length.0,
-                    "selected": self.selection.contains(&id),
-                });
-                if let Some(object) = row.as_object_mut() {
-                    if let Some(track) = book.scale().tracks().get(hole.track.0 as usize) {
-                        match track {
-                            aprint_kernel::TrackDef::Note {
-                                midi,
-                                pipe_stop_group,
-                            } => {
-                                object.insert("midi".into(), json!(midi));
-                                object.insert("group".into(), json!(pipe_stop_group));
-                            }
-                            aprint_kernel::TrackDef::Percussion { midi, .. } => {
-                                object.insert("midi".into(), json!(midi));
-                            }
-                            _ => {}
-                        }
-                    }
-                }
-                row
-            })
-            .collect();
-        AgentReply::ok(json!({ "holes": holes }))
+        // The selection belongs to the book on screen.
+        let shown = self
+            .host
+            .active_book()
+            .is_some_and(|active| std::ptr::eq(active, book));
+        match holes_json(book, args, shown.then_some(&self.selection)) {
+            Ok(body) => AgentReply::ok(body),
+            Err(err) => AgentReply::err(err),
+        }
     }
 
     /// One catalog command. `reported_command` calls it and adds the numbers.
@@ -225,6 +231,9 @@ impl StudioApp {
             "book.new" => self.cmd_new(args),
             "book.save" => self.cmd_save(args, false, false),
             "book.save_as" => self.cmd_save(args, false, true),
+            "book.save_2010" if args.get("files").is_some_and(|value| !value.is_null()) => {
+                self.cmd_convert_2010(args)
+            }
             "book.save_2010" => self.cmd_save(args, true, false),
             "book.close" => self.cmd_close(args),
             "book.activate" => self.cmd_activate(args),
@@ -411,6 +420,7 @@ impl StudioApp {
             "export.midi" => self.cmd_export(args, "midi"),
             "export.pdf" => self.cmd_export(args, "pdf"),
             "export.movie" => self.cmd_export(args, "movie"),
+            "job.cancel" => self.cmd_job_cancel(args),
             other => AgentReply::err(format!("command {other} is not wired")),
         }
     }
@@ -455,10 +465,13 @@ impl StudioApp {
     fn cmd_open(&mut self, args: &Value) -> AgentReply {
         match resolve_book_path(args) {
             Ok(path) => {
-                self.open_book_path(path);
-                if self.host.active_book().is_none() {
-                    return AgentReply::err(self.status.clone());
-                }
+                // An unreadable file is an error, even with another book open.
+                let book = match read_book_file(&path) {
+                    Ok(book) => book,
+                    Err(err) => return AgentReply::err(err),
+                };
+                let name = path.display().to_string();
+                self.adopt_opened_book(&name, book, Some(path));
                 AgentReply::ok(self.session_json())
             }
             Err(err) => AgentReply::err(err),
@@ -532,24 +545,27 @@ impl StudioApp {
             }));
         }
         #[cfg(not(target_arch = "wasm32"))]
-        self.write_book_file(path, as_2010);
-        AgentReply::ok(self.session_json())
+        match self.write_book_file(path, as_2010) {
+            Ok(_) => AgentReply::ok(self.session_json()),
+            Err(err) => AgentReply::err(err),
+        }
     }
 
     fn cmd_close(&mut self, args: &Value) -> AgentReply {
-        let Some(index) = self.host.active_index() else {
-            return AgentReply::err("no active book");
+        let index = match args.get("book").and_then(Value::as_u64) {
+            Some(index) if (index as usize) < self.host.document_count() => index as usize,
+            Some(index) => return AgentReply::err(format!("no book at index {index}")),
+            None => match self.host.active_index() {
+                Some(index) => index,
+                None => return AgentReply::err("no active book"),
+            },
         };
         if self.host.document_dirty(index)
             && args.get("confirm").and_then(Value::as_bool) != Some(true)
         {
             return AgentReply::ok(json!({ "needs_confirm": true, "index": index }));
         }
-        self.host.close_book(index);
-        if index < self.document_views.len() {
-            self.document_views.remove(index);
-        }
-        self.clear_selection();
+        self.close_book(index);
         AgentReply::ok(self.session_json())
     }
 
@@ -850,72 +866,6 @@ impl StudioApp {
             ));
         }
         Err("midi.fit needs args.instrument, a selected instrument, or an open book".into())
-    }
-
-    fn cmd_export(&mut self, args: &Value, kind: &str) -> AgentReply {
-        let Some(book) = self.host.active_book().cloned() else {
-            return AgentReply::err("no active book");
-        };
-        let path = match export_path(args, self.host.active_path(), &book, kind) {
-            Ok(path) => path,
-            Err(err) => return AgentReply::err(err),
-        };
-        if path.exists() && args.get("confirm").and_then(Value::as_bool) != Some(true) {
-            return AgentReply::ok(json!({
-                "needs_confirm": true,
-                "path": path.display().to_string(),
-                "kind": kind,
-            }));
-        }
-        if let Some(parent) = path.parent() {
-            if !parent.as_os_str().is_empty() {
-                if let Err(err) = std::fs::create_dir_all(parent) {
-                    return AgentReply::err(err.to_string());
-                }
-            }
-        }
-        let result = match kind {
-            "midi" => aprint_formats::export_midi(&book)
-                .map_err(|err| err.to_string())
-                .and_then(|bytes| std::fs::write(&path, bytes).map_err(|err| err.to_string())),
-            "wav" => crate::files::write_export_file(
-                &path,
-                &book,
-                self.soundfont.as_deref(),
-                &crate::files::ExportKind::Wav,
-            ),
-            "ogg" => crate::files::write_export_file(
-                &path,
-                &book,
-                self.soundfont.as_deref(),
-                &crate::files::ExportKind::Ogg,
-            ),
-            "pdf" => crate::files::write_export_file(
-                &path,
-                &book,
-                None,
-                &crate::files::ExportKind::Pdf(pdf_options(args)),
-            ),
-            "movie" => crate::files::write_export_file(
-                &path,
-                &book,
-                self.soundfont.as_deref(),
-                &crate::files::ExportKind::Movie(movie_options(args)),
-            ),
-            other => Err(format!("unknown export {other}")),
-        };
-        match result {
-            Ok(()) => AgentReply::ok(json!({
-                "exported": true,
-                "kind": kind,
-                "path": path.display().to_string(),
-                "title": book.title(),
-                "instrument": book.meta().instrument_name,
-                "length_us": book.length_us().0,
-                "holes": book.hole_count(),
-            })),
-            Err(err) => AgentReply::err(err),
-        }
     }
 
     fn cmd_scroll(&mut self, args: &Value) -> AgentReply {
@@ -1586,7 +1536,7 @@ fn tool_name(tool: Tool) -> &'static str {
     }
 }
 
-fn scale_json(book: &Book) -> Value {
+pub(super) fn scale_json(book: &Book) -> Value {
     json!({
         "name": book.scale().name(),
         "tracks": scale_tracks(book),
@@ -1633,7 +1583,65 @@ fn scale_tracks(book: &Book) -> Vec<Value> {
         .collect()
 }
 
-fn book_json(book: &Book, dirty: bool) -> Value {
+/// Holes of a book, filtered by time, group, and selection.
+pub(super) fn holes_json(
+    book: &Book,
+    args: &Value,
+    selection: Option<&HashSet<HoleId>>,
+) -> Result<Value, String> {
+    let start = args.get("start_us").and_then(Value::as_i64);
+    let end = args.get("end_us").and_then(Value::as_i64);
+    let group = args.get("group").and_then(Value::as_str);
+    let only_selected = args.get("selected").and_then(Value::as_bool) == Some(true);
+    if only_selected && selection.is_none() {
+        return Err("selected works on the book on screen only".into());
+    }
+    let selected = |id: &HoleId| selection.is_some_and(|ids| ids.contains(id));
+    let holes: Vec<Value> = book
+        .holes()
+        .into_iter()
+        .filter(|(id, _)| !only_selected || selected(id))
+        .filter(|(_, hole)| {
+            start.is_none_or(|start| hole.start.0 + hole.length.0 > start)
+                && end.is_none_or(|end| hole.start.0 < end)
+        })
+        .filter(|(_, hole)| {
+            group.is_none_or(|group| {
+                matches!(
+                    book.scale().tracks().get(hole.track.0 as usize),
+                    Some(aprint_kernel::TrackDef::Note { pipe_stop_group: Some(name), .. })
+                        if name.eq_ignore_ascii_case(group)
+                )
+            })
+        })
+        .map(|(id, hole)| {
+            let mut row = json!({
+                "id": id.0,
+                "track": hole.track.0,
+                "start_us": hole.start.0,
+                "length_us": hole.length.0,
+                "selected": selected(&id),
+            });
+            match book.scale().tracks().get(hole.track.0 as usize) {
+                Some(aprint_kernel::TrackDef::Note {
+                    midi,
+                    pipe_stop_group,
+                }) => {
+                    row["midi"] = json!(midi);
+                    row["group"] = json!(pipe_stop_group);
+                }
+                Some(aprint_kernel::TrackDef::Percussion { midi, .. }) => {
+                    row["midi"] = json!(midi);
+                }
+                _ => {}
+            }
+            row
+        })
+        .collect();
+    Ok(json!({ "holes": holes }))
+}
+
+pub(super) fn book_json(book: &Book, dirty: bool) -> Value {
     let profile = book.scale().profile();
     json!({
         "title": book.title(),
@@ -1668,6 +1676,17 @@ fn book_json(book: &Book, dirty: bool) -> Value {
             "tracks": voice.track_count,
         })).collect::<Vec<_>>(),
     })
+}
+
+/// Commands that only make sense in front of a person.
+fn needs_window(call: &AgentCall) -> bool {
+    match call {
+        AgentCall::View { .. } => true,
+        AgentCall::Command { id, .. } => ["window.", "guide.", "view.", "play."]
+            .iter()
+            .any(|group| id.starts_with(group)),
+        _ => false,
+    }
 }
 
 fn help_topic(args: &Value) -> &str {
@@ -1776,7 +1795,13 @@ fn help_json(topic: &str) -> Value {
             "command midi.import first without confirm: it returns needs_confirm and the proposed transposition. After the person says yes, call midi.import again with confirm true and the accepted semitones."
         }
         "export" | "export.wav" | "export.ogg" | "export.midi" | "export.pdf" | "export.movie" => {
-            "command export.wav, export.ogg, export.midi, export.pdf, or export.movie. args.path is optional; the default sits beside the open book. An existing file returns needs_confirm unless confirm is true."
+            "command export.wav, export.ogg, export.midi, export.pdf, or export.movie. args.path is optional; the default sits beside the open book. An existing file returns needs_confirm unless confirm is true. The reply names the sound played. Help topics files and jobs tell how to export several books."
+        }
+        "files" | "batch" => {
+            "query book, scale, holes, music, and checks take path, one .book file, and leave the tabs alone. query checks also takes files, a list of .book files or folders: one row for each book with its holes, length, and findings by kind, or its error. command export.wav, export.ogg, export.midi, export.pdf, and export.movie take args.files with an optional args.folder for the results; without folder each result sits beside its book. command book.save_2010 takes args.files and needs args.folder. A list answers at once with a job number: follow it with query jobs."
+        }
+        "jobs" | "job.cancel" => {
+            "query jobs lists the exports: running, written, failed, and percent_of_current. With job, a number, it also gives one row for each file: path, title, holes, sound, or error. sound.source is recordings or plain tones, with why. command job.cancel with args.job stops a job; the files already written stay. An export of the open book answers when the file is written, or after 45 seconds with running true and the job number. args.background true answers at once."
         }
         "hole.add_many" => {
             "command hole.add_many with args.holes as [{track, start_us, length_us}]. One undo step. Use it after the person accepts an arrangement."
@@ -1929,20 +1954,25 @@ fn collect_midis(root: &std::path::Path, out: &mut Vec<std::path::PathBuf>, limi
     }
 }
 
-fn export_path(
-    args: &Value,
-    active: Option<&std::path::Path>,
-    book: &Book,
-    kind: &str,
-) -> Result<std::path::PathBuf, String> {
-    let extension = match kind {
+/// The file extension of an export.
+pub(super) fn export_extension(kind: &str) -> Result<&'static str, String> {
+    Ok(match kind {
         "wav" => "wav",
         "ogg" => "ogg",
         "midi" => "mid",
         "pdf" => "pdf",
         "movie" => "mp4",
         other => return Err(format!("unknown export {other}")),
-    };
+    })
+}
+
+pub(super) fn export_path(
+    args: &Value,
+    active: Option<&std::path::Path>,
+    book: &Book,
+    kind: &str,
+) -> Result<std::path::PathBuf, String> {
+    let extension = export_extension(kind)?;
     if let Some(path) = args.get("path").and_then(Value::as_str) {
         let mut path = std::path::PathBuf::from(path);
         if path.extension().is_none() {
@@ -1971,7 +2001,7 @@ fn export_path(
     Ok(folder.join(format!("{stem}.{extension}")))
 }
 
-fn pdf_options(args: &Value) -> aprint_print::PrintOptions {
+pub(super) fn pdf_options(args: &Value) -> aprint_print::PrintOptions {
     let paper = match args.get("paper").and_then(Value::as_str).unwrap_or("a4") {
         "a3" | "A3" => aprint_print::Paper::A3,
         "letter" | "Letter" => aprint_print::Paper::Letter,
@@ -1989,7 +2019,7 @@ fn pdf_options(args: &Value) -> aprint_print::PrintOptions {
     }
 }
 
-fn movie_options(args: &Value) -> aprint_video::MovieOptions {
+pub(super) fn movie_options(args: &Value) -> aprint_video::MovieOptions {
     let mut options = aprint_video::MovieOptions::default();
     if let Some(width) = args.get("width").and_then(Value::as_u64) {
         options.width = width as u32;

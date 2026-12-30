@@ -10,6 +10,9 @@ mod agent_desk;
 #[path = "agent_facts.rs"]
 mod agent_facts;
 #[cfg(not(target_arch = "wasm32"))]
+#[path = "agent_files.rs"]
+mod agent_files;
+#[cfg(not(target_arch = "wasm32"))]
 #[path = "agent_music.rs"]
 mod agent_music;
 #[cfg(not(target_arch = "wasm32"))]
@@ -129,6 +132,18 @@ fn playback_zones<'a>(scale: &Scale, samples: &'a [InstrumentSample]) -> Vec<Wav
     zones
 }
 
+/// The sound bank built from the recordings of an instrument, if they make one.
+fn bank_of(installed: &InstalledInstrument, samples: &[InstrumentSample]) -> Option<Vec<u8>> {
+    if samples.is_empty() {
+        return None;
+    }
+    soundbank(
+        &installed.instrument.name,
+        &playback_zones(&installed.instrument.scale, samples),
+    )
+    .ok()
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Tool {
     Pan,
@@ -237,9 +252,7 @@ pub fn run(
     host: Host,
     repository: Option<PathBuf>,
     book: Option<PathBuf>,
-    agent: Option<aprint_host::AgentInbox>,
-    agent_client: Option<aprint_host::AgentClient>,
-    local_mcp: Option<aprint_app::LocalMcp>,
+    link: crate::AgentLink,
 ) -> eframe::Result<()> {
     // One frame queued keeps the book view responsive.
     let options = eframe::NativeOptions {
@@ -253,16 +266,30 @@ pub fn run(
         options,
         Box::new(move |cc| {
             crate::theme::install(&cc.egui_ctx);
-            Ok(Box::new(StudioApp::new(
+            let mut app = StudioApp::new(
                 host,
                 repository,
                 book,
-                agent,
-                agent_client,
-                local_mcp,
-            )))
+                Some(link.inbox),
+                Some(link.client),
+                link.local,
+            );
+            app.begin_mcp(link.server, link.port);
+            Ok(Box::new(app))
         }),
     )
+}
+
+/// Answers `agent` without a window, until every client is gone.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn serve_headless(
+    host: Host,
+    repository: Option<PathBuf>,
+    book: Option<PathBuf>,
+    agent: aprint_host::AgentInbox,
+) {
+    // The app keeps no client: the last one to go ends the loop.
+    StudioApp::new(host, repository, book, Some(agent), None, None).serve_headless();
 }
 
 /// Starts the same studio on a page canvas. `runner` must outlive the page.
@@ -526,6 +553,19 @@ struct StudioApp {
     /// Agent inbox. Present on the desktop so MCP and the assistant share the desk.
     #[cfg(not(target_arch = "wasm32"))]
     agent: Option<agent_desk::AgentSlot>,
+    /// The MCP listener, while it runs.
+    #[cfg(not(target_arch = "wasm32"))]
+    mcp_server: Option<aprint_app::McpServer>,
+    #[cfg(not(target_arch = "wasm32"))]
+    mcp_port: u16,
+    /// Why the listener did not start. Empty when it did.
+    #[cfg(not(target_arch = "wasm32"))]
+    mcp_error: String,
+    #[cfg(not(target_arch = "wasm32"))]
+    draft_mcp_enabled: bool,
+    /// Files an agent asked for, being written on a worker.
+    #[cfg(not(target_arch = "wasm32"))]
+    jobs: agent_files::Jobs,
     /// Named control or hole the agent asked the person to look at.
     guide: Option<String>,
     /// Window id last focused by the agent.
@@ -702,6 +742,16 @@ impl StudioApp {
             frame_us: None,
             #[cfg(not(target_arch = "wasm32"))]
             agent: agent.map(agent_desk::AgentSlot::new),
+            #[cfg(not(target_arch = "wasm32"))]
+            mcp_server: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            mcp_port: aprint_host::AGENT_PORT,
+            #[cfg(not(target_arch = "wasm32"))]
+            mcp_error: String::new(),
+            #[cfg(not(target_arch = "wasm32"))]
+            draft_mcp_enabled: false,
+            #[cfg(not(target_arch = "wasm32"))]
+            jobs: agent_files::Jobs::default(),
             guide: None,
             #[cfg(not(target_arch = "wasm32"))]
             focus_window: "studio".into(),
@@ -1660,6 +1710,7 @@ impl StudioApp {
             self.draft_toolbar_exports = labels.toolbar_exports;
             self.draft_reload_last_instrument_folder =
                 crate::preferences::reload_last_instrument_folder();
+            self.draft_mcp_enabled = crate::preferences::mcp_enabled();
             self.draft_ai_enabled = crate::preferences::ai_enabled();
             self.draft_ai_provider = crate::preferences::ai_provider();
             self.draft_ai_model = crate::preferences::ai_model();
@@ -1747,7 +1798,11 @@ impl StudioApp {
                             PreferencesPage::Labels => self.preferences_labels(ui),
                             PreferencesPage::Toolbar => self.preferences_toolbar(ui),
                             PreferencesPage::Startup => self.preferences_startup(ui),
-                            PreferencesPage::Assistant => self.preferences_assistant(ui),
+                            PreferencesPage::Assistant => {
+                                self.preferences_assistant(ui);
+                                ui.add_space(f32::from(crate::theme::SPACE_MD));
+                                self.preferences_mcp(ui);
+                            }
                         });
                 }
                 #[cfg(target_arch = "wasm32")]
@@ -1760,6 +1815,8 @@ impl StudioApp {
                         #[cfg(not(target_arch = "wasm32"))]
                         let exports = self.draft_toolbar_exports;
                         let current = crate::preferences::current();
+                        #[cfg(not(target_arch = "wasm32"))]
+                        let mcp_was_on = crate::preferences::mcp_enabled();
                         #[cfg(not(target_arch = "wasm32"))]
                         let was_on = crate::preferences::ai_enabled()
                             && crate::preferences::ai_provider() != "off";
@@ -1780,6 +1837,7 @@ impl StudioApp {
                             );
                             #[cfg(not(target_arch = "wasm32"))]
                             {
+                                edit.set_mcp_enabled(self.draft_mcp_enabled);
                                 edit.set_ai_enabled(self.draft_ai_enabled);
                                 edit.set_ai_provider(&self.draft_ai_provider);
                                 edit.set_ai_model(&self.draft_ai_model);
@@ -1795,6 +1853,7 @@ impl StudioApp {
                                 &self.draft_ai_provider,
                                 &self.draft_ai_key,
                             );
+                            self.apply_mcp(mcp_was_on, self.draft_mcp_enabled);
                             let now_on = self.draft_ai_enabled && self.draft_ai_provider != "off";
                             if now_on && !was_on {
                                 self.assistant_desk.open();
@@ -1963,6 +2022,62 @@ impl StudioApp {
         );
     }
 
+    /// The MCP switch. It says the address, and the reason when it failed.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn preferences_mcp(&mut self, ui: &mut egui::Ui) {
+        let text = crate::i18n::t();
+        editor_ui::section(ui, text.preferences_mcp, text.preferences_mcp_hint, |ui| {
+            ui.checkbox(&mut self.draft_mcp_enabled, text.preferences_mcp_enable);
+            let url = format!("http://127.0.0.1:{}/mcp", self.mcp_port);
+            editor_ui::hint_line(
+                ui,
+                &crate::i18n::fill(text.preferences_mcp_address, &[("url", &url)]),
+            );
+            if self.mcp_server.is_some() {
+                editor_ui::hint_line(ui, text.preferences_mcp_running);
+            }
+            editor_ui::error_banner(ui, &self.mcp_error);
+        });
+    }
+
+    /// Takes the listener `--mcp` started, or starts the one the settings ask for.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn begin_mcp(&mut self, server: Option<aprint_app::McpServer>, port: u16) {
+        self.mcp_port = port;
+        self.mcp_server = server;
+        self.apply_mcp(false, crate::preferences::mcp_enabled());
+    }
+
+    /// Follows the MCP switch. A listener started by `--mcp` stays while the
+    /// switch does not move.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn apply_mcp(&mut self, was_on: bool, on: bool) {
+        if !on {
+            self.mcp_error.clear();
+            if was_on {
+                self.mcp_server = None;
+            }
+            return;
+        }
+        if self.mcp_server.is_some() {
+            return;
+        }
+        let Some(client) = self.agent_client.clone() else {
+            return;
+        };
+        match aprint_app::start_mcp(client, self.mcp_port) {
+            Ok(server) => {
+                self.mcp_error.clear();
+                self.mcp_server = Some(server);
+            }
+            Err(err) => {
+                self.mcp_error =
+                    crate::i18n::fill(crate::i18n::t().mcp_not_started, &[("err", &err)]);
+                self.status = self.mcp_error.clone();
+            }
+        }
+    }
+
     fn book_tabs(&mut self, ui: &mut egui::Ui) {
         let books = self.host.open_books();
         let several = books.len() > 1;
@@ -2050,6 +2165,8 @@ impl StudioApp {
         if !self.host.close_book(index) {
             return;
         }
+        // The next book can take this index before the panel is drawn again.
+        self.brief_index = None;
         if index < self.document_views.len() {
             self.document_views.remove(index);
         }
@@ -2178,6 +2295,7 @@ impl StudioApp {
 
     /// Opens `book` as its own document view, keeping the view of the book that was showing.
     fn open_document(&mut self, book: aprint_kernel::Book, path: Option<PathBuf>) {
+        self.brief_index = None;
         self.remember_active_view();
         self.staff_cache = None;
         self.host.open_book(book, path);
@@ -2340,7 +2458,7 @@ impl StudioApp {
         {
             if kind == crate::files::BookSaveKind::Current {
                 if let Some(path) = self.host.active_path() {
-                    self.write_book_file(path.to_path_buf(), false);
+                    let _ = self.write_book_file(path.to_path_buf(), false);
                     return;
                 }
             }
@@ -2358,12 +2476,12 @@ impl StudioApp {
     /// Encodes and writes the active book, then marks that book saved.
     /// The chooser that picked `path` has already returned.
     #[cfg(not(target_arch = "wasm32"))]
-    fn write_book_file(&mut self, path: PathBuf, as_2010: bool) {
+    fn write_book_file(&mut self, path: PathBuf, as_2010: bool) -> Result<PathBuf, String> {
         let path = crate::files::ensure_book_extension(path);
         let xml = {
             let Some(book) = self.host.active_book() else {
                 self.status = crate::i18n::t().open_book_first.into();
-                return;
+                return Err(self.status.clone());
             };
             let encoded = if as_2010 {
                 aprint_formats::write_book_2010(book)
@@ -2377,7 +2495,7 @@ impl StudioApp {
                         crate::i18n::t().could_not_encode,
                         &[("err", &err.to_string())],
                     );
-                    return;
+                    return Err(self.status.clone());
                 }
             }
         };
@@ -2385,7 +2503,7 @@ impl StudioApp {
             Ok(()) => {
                 let shown = path.display().to_string();
                 crate::preferences::remember_book(&path);
-                self.host.set_active_path(Some(path));
+                self.host.set_active_path(Some(path.clone()));
                 self.host.mark_saved();
                 self.status = if as_2010 {
                     crate::i18n::fill(crate::i18n::t().saved_2010, &[("path", &shown)])
@@ -2393,12 +2511,14 @@ impl StudioApp {
                     crate::i18n::fill(crate::i18n::t().saved_path, &[("path", &shown)])
                 };
                 self.finish_close_after_save();
+                Ok(path)
             }
             Err(err) => {
                 self.status = crate::i18n::fill(
                     crate::i18n::t().could_not_save,
                     &[("err", &err.to_string())],
                 );
+                Err(self.status.clone())
             }
         }
     }
@@ -3523,16 +3643,7 @@ impl StudioApp {
         let samples = self
             .read_samples(installed)
             .map_err(|err| format!("Could not read samples: {err}"))?;
-        if samples.is_empty() {
-            return Ok(None);
-        }
-        match soundbank(
-            &installed.instrument.name,
-            &playback_zones(&installed.instrument.scale, &samples),
-        ) {
-            Ok(bytes) => Ok(Some(bytes)),
-            Err(_) => Ok(None),
-        }
+        Ok(bank_of(installed, &samples))
     }
 
     fn choose_instrument(&mut self, name: &str) {
@@ -6441,7 +6552,9 @@ impl StudioApp {
                     self.finish_close_after_save();
                 }
                 #[cfg(not(target_arch = "wasm32"))]
-                crate::files::Msg::SaveTo { path, as_2010 } => self.write_book_file(path, as_2010),
+                crate::files::Msg::SaveTo { path, as_2010 } => {
+                    let _ = self.write_book_file(path, as_2010);
+                }
                 #[cfg(not(target_arch = "wasm32"))]
                 crate::files::Msg::Exporting { progress, cancel } => {
                     self.export_progress = progress;

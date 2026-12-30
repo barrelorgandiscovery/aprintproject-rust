@@ -43,6 +43,8 @@ const KEY_AI_MODEL: &str = "ai_model";
 const KEY_AI_BASE_URL: &str = "ai_base_url";
 const KEY_AI_SEND_BOOK: &str = "ai_send_book_summary";
 const KEY_AI_SEND_HOLES: &str = "ai_send_hole_list";
+#[cfg(not(target_arch = "wasm32"))]
+const KEY_MCP_ENABLED: &str = "mcp_enabled";
 const KEY_AI_MAX_STEPS: &str = "ai_max_steps";
 const AI_MAX_STEPS_DEFAULT: u64 = 24;
 const AI_MAX_STEPS_MIN: u64 = 4;
@@ -167,6 +169,12 @@ impl Edit<'_> {
             .insert(KEY_SCORE_HEIGHT.into(), Value::from(f64::from(height)));
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn set_mcp_enabled(&mut self, enabled: bool) {
+        self.doc
+            .insert(KEY_MCP_ENABLED.into(), Value::Bool(enabled));
+    }
+
     pub fn set_ai_enabled(&mut self, enabled: bool) {
         self.doc.insert(KEY_AI_ENABLED.into(), Value::Bool(enabled));
     }
@@ -286,12 +294,24 @@ fn lock() -> std::sync::MutexGuard<'static, Session> {
 /// The override is written back when the file can be updated. A launch that
 /// changes nothing does not write.
 pub fn begin_session(language: Option<Language>) {
+    begin(language, true);
+}
+
+/// Loads the settings for a run without a window. It never writes them: the
+/// recent lists stay those of the person.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn begin_reading_session(language: Option<Language>) {
+    begin(language, false);
+}
+
+fn begin(language: Option<Language>, keep: bool) {
     let loaded = read_store();
     let (mut doc, writable) = match loaded {
         Loaded::Missing => (Map::new(), true),
         Loaded::Object(doc) => (doc, true),
         Loaded::Untouched => (Map::new(), false),
     };
+    let writable = writable && keep;
     let mut changed = writable && migrate(&mut doc);
     if let Some(language) = language {
         i18n::store_language(language);
@@ -420,6 +440,12 @@ pub fn recent_books() -> Vec<String> {
 #[cfg(not(target_arch = "wasm32"))]
 pub fn recent_instrument_folders() -> Vec<String> {
     read_recent(&lock().doc, KEY_RECENT_INSTRUMENT_FOLDERS)
+}
+
+/// Start the MCP server with the studio. Missing means off.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn mcp_enabled() -> bool {
+    read_flag_or(&lock().doc, KEY_MCP_ENABLED, false)
 }
 
 /// Reload the last instrument folder at startup. Missing means reload.
@@ -1073,6 +1099,28 @@ mod tests {
         assert_eq!(saved[KEY_SCHEMA], json!(4));
         assert_eq!(saved["future"], json!({"a": 1}));
         assert_eq!(saved[KEY_RELOAD_LAST_INSTRUMENT_FOLDER], json!(false));
+    }
+
+    #[test]
+    fn mcp_starts_off_and_a_setter_keeps_the_rest() {
+        let absent = object(json!({"future": {"a": 1}}));
+        assert!(!read_flag_or(&absent, KEY_MCP_ENABLED, false));
+        assert!(!absent.contains_key(KEY_MCP_ENABLED));
+
+        let mut wrong = object(json!({"mcp_enabled": "yes", "future": {"a": 1}}));
+        assert!(!read_flag_or(&wrong, KEY_MCP_ENABLED, false));
+        assert_eq!(wrong.get(KEY_MCP_ENABLED), Some(&json!("yes")));
+        Edit { doc: &mut wrong }.set_mcp_enabled(true);
+        assert_eq!(wrong.get(KEY_MCP_ENABLED), Some(&json!(true)));
+        assert_eq!(wrong.get("future"), Some(&json!({"a": 1})));
+
+        let mut newer = object(json!({"schema": 4, "future": {"a": 1}}));
+        assert!(!migrate(&mut newer));
+        Edit { doc: &mut newer }.set_mcp_enabled(true);
+        let saved: Value = serde_json::from_str(&encode(&newer)).expect("json");
+        assert_eq!(saved[KEY_SCHEMA], json!(4));
+        assert_eq!(saved["future"], json!({"a": 1}));
+        assert_eq!(saved[KEY_MCP_ENABLED], json!(true));
     }
 
     #[test]
