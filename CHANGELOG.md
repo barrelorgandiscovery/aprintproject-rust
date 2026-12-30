@@ -43,7 +43,7 @@ The book stays the main surface. The menus and the two toolbars are the controls
 | **Language** | English, French, Dutch, German |
 | **About** | The version, and **Help** |
 
-**File → Preferences…** shows or hides the words beside the toolbar icons. A hidden word stays when the pointer rests on the icon. Menus always keep the word.
+**File → Preferences…** shows or hides the words beside the toolbar icons. A hidden word stays when the pointer rests on the icon. Menus always keep the word. Its **Assistant** page also starts the MCP server with the studio, for an assistant outside the program; it is off until you tick it.
 
 ### The book
 

@@ -45,7 +45,7 @@ Each user-facing operation has one id. The studio menu calls that id. MCP `comma
 | Books | `book.new`, `book.open`, `book.save`, `book.save_as`, `book.save_2010`, `book.close`, `book.activate` |
 | Edit | `edit.undo`, `edit.redo`, `edit.select`, `edit.copy`, `edit.paste`, `edit.delete`, `hole.add`, `hole.move`, `chord.voice`, `edit.merge`, `edit.transpose`, `edit.octave_up`, `edit.octave_down`, `edit.pick`, `edit.ligature` |
 | View | `view.fit`, `view.zoom`, `view.scroll`, `view.tool`, `view.layer`, `view.playhead`, `view.score` |
-| Hear and export | `play.start`, `play.stop`, `play.rewind`, `play.preview`, `export.wav`, `export.ogg`, `export.midi`, `export.pdf`, `export.movie` |
+| Hear and export | `play.start`, `play.stop`, `play.rewind`, `play.preview`, `export.wav`, `export.ogg`, `export.midi`, `export.pdf`, `export.movie`, `job.cancel` |
 | Library | `library.open`, `instrument.open`, `scale.open` |
 | Tools | `window.scripts`, `window.model`, `window.recognition`, `window.capture`, `script.run`, `midi.import` |
 | Guide | `window.focus`, `guide.highlight`, `guide.clear` |
@@ -62,10 +62,12 @@ Search and punch join the catalog when those crates exist. A command whose crate
 
 `aprint-mcp` is the adapter. It depends on `aprint-host` and a desk trait. It does not import egui. `aprint-studio` implements the desk, the window focus, and the highlight overlay. `aprint-app` links the feature and starts the listener only when asked.
 
-The listener binds `127.0.0.1` on port **9090**. The port can be changed with a switch. Streamable HTTP is the HTTP transport. Stdio is the second transport, for a host that launches the process. Both call the same handlers. HTTP+SSE from the Java server is not kept.
+The listener binds `127.0.0.1` on port **9090**. The port can be changed with a switch. Streamable HTTP is the HTTP transport. Stdio is the second transport, for a host that launches the process. Both call the same handlers. `--mcp-stdio` runs the session without a window: `view` and the commands of the window, the guide, the picture, and playback are errors there, and the preferences are read and never written. HTTP+SSE from the Java server is not kept.
 
 Calls arrive on a worker thread. Each call is posted to the UI thread, applied, then answered. egui stays single-threaded.
 
-The default build links the crate once it exists. With the flag unset, nothing listens. The menus stay available while the server is on.
+Two kinds of call finish elsewhere. A `query` that names its books by `path` or `files` is answered by a worker and opens nothing. An export is a job on a worker, with a copy of the book: a list answers with the job number, the open book answers when its file is written or after 45 seconds. `query` `jobs` follows them. Each row of a sound export says whether the recordings or plain tones were played.
+
+The default build links the crate once it exists. With the flag unset and the `mcp_enabled` preference off, which is the default, nothing listens. The menus stay available while the server is on.
 
 An in-studio chat, when it is added, talks to the same catalog. MCP remains the plug for an outside host. The first MCP cut does not embed a model SDK.

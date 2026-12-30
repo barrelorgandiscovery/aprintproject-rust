@@ -51,6 +51,8 @@ A single JSON object:
 
 `reload_last_instrument_folder` is whether the desktop studio reopens the newest recent instrument folder at startup. A missing or unreadable value keeps the reload on. `--repository` still wins for that launch.
 
+`mcp_enabled` is whether the desktop studio starts the MCP listener by itself. A missing or unreadable value keeps it off. `--mcp` still starts it for one session. A run with `--mcp-stdio` reads the settings and never writes them.
+
 ## Rules
 
 - Read a known key with its own function. A missing key or a value of the wrong shape returns that setting's default. Leave the stored value as it is until a setter replaces it.

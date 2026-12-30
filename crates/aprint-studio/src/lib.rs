@@ -64,22 +64,69 @@ pub fn run(
     preferences::begin_session(language);
     let (client, inbox) = aprint_host::agent_channel();
     let local = aprint_app::start_local_mcp(client.clone()).ok();
-    studio::run(host, repository, book, Some(inbox), Some(client), local)
+    studio::run(
+        host,
+        repository,
+        book,
+        AgentLink {
+            inbox,
+            client,
+            local,
+            server: None,
+            port: aprint_host::AGENT_PORT,
+        },
+    )
 }
 
-/// Same as [`run`], and drains `agent` on the UI thread when it is present.
+/// How an agent reaches the studio.
+#[cfg(not(target_arch = "wasm32"))]
+pub struct AgentLink {
+    /// Calls the window answers.
+    pub inbox: aprint_host::AgentInbox,
+    /// Sender of those calls, for a listener started later.
+    pub client: aprint_host::AgentClient,
+    /// Channel of the assistant inside the studio.
+    pub local: Option<aprint_app::LocalMcp>,
+    /// Listener already started by the launch.
+    pub server: Option<aprint_app::McpServer>,
+    /// Port of the listener the preferences start.
+    pub port: u16,
+}
+
+/// Same as [`run`], with the agent channel the launch prepared.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn run_with_agent(
     host: aprint_host::Host,
     repository: Option<std::path::PathBuf>,
     book: Option<std::path::PathBuf>,
     language: Option<Language>,
-    agent: Option<aprint_host::AgentInbox>,
-    client: Option<aprint_host::AgentClient>,
-    local_mcp: Option<aprint_app::LocalMcp>,
+    link: AgentLink,
 ) -> eframe::Result<()> {
     preferences::begin_session(language);
-    studio::run(host, repository, book, agent, client, local_mcp)
+    studio::run(host, repository, book, link)
+}
+
+/// Serves MCP on standard input and output, without a window.
+///
+/// Returns when the caller closes standard input. The saved settings are read
+/// and never written.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn serve_stdio(
+    host: aprint_host::Host,
+    repository: Option<std::path::PathBuf>,
+    book: Option<std::path::PathBuf>,
+    language: Option<Language>,
+) -> Result<(), String> {
+    preferences::begin_reading_session(language);
+    let (client, inbox) = aprint_host::agent_channel();
+    let server = std::thread::Builder::new()
+        .name("aprint-mcp-stdio".into())
+        .spawn(move || aprint_app::serve_mcp_stdio(client))
+        .map_err(|err| err.to_string())?;
+    studio::serve_headless(host, repository, book, inbox);
+    server
+        .join()
+        .unwrap_or_else(|_| Err("the MCP server stopped".into()))
 }
 
 /// Opens the recognition trainer in its own window.

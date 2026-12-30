@@ -408,6 +408,12 @@ catalog! {
     preferences_assistant_holes: { en: "Send the hole list", fr: "Envoyer la liste des trous", nl: "Gatenlijst sturen", de: "Lochliste senden" }
     preferences_assistant_max_steps: { en: "Action limit", fr: "Limite d'actions", nl: "Actielimiet", de: "Aktionslimit" }
     preferences_assistant_max_steps_hint: { en: "How many tool rounds the assistant may take before it must answer.", fr: "Nombre de tours d'outils que l'assistant peut enchaîner avant de devoir répondre.", nl: "Hoeveel gereedschapsrondes de assistent mag doen voordat hij moet antwoorden.", de: "Wie viele Werkzeugrunden der Assistent ausführen darf, bevor er antworten muss." }
+    preferences_mcp: { en: "Access for another assistant", fr: "Accès pour un autre assistant", nl: "Toegang voor een andere assistent", de: "Zugang für einen anderen Assistenten" }
+    preferences_mcp_hint: { en: "An assistant on this computer can then read and change the open books, over MCP.", fr: "Un assistant de cet ordinateur peut alors lire et modifier les cartons d'orgue ouverts, par MCP.", nl: "Een assistent op deze computer kan dan de open boeken lezen en wijzigen, via MCP.", de: "Ein Assistent auf diesem Computer kann dann die offenen Bücher über MCP lesen und ändern." }
+    preferences_mcp_enable: { en: "Start the MCP server with the studio", fr: "Démarrer le serveur MCP avec le studio", nl: "MCP-server samen met de studio starten", de: "MCP-Server mit dem Studio starten" }
+    preferences_mcp_address: { en: "Address to give the assistant: {url}", fr: "Adresse à donner à l'assistant : {url}", nl: "Adres voor de assistent: {url}", de: "Adresse für den Assistenten: {url}" }
+    preferences_mcp_running: { en: "The server is running.", fr: "Le serveur est en marche.", nl: "De server draait.", de: "Der Server läuft." }
+    mcp_not_started: { en: "The MCP server did not start: {err}", fr: "Le serveur MCP n'a pas démarré : {err}", nl: "De MCP-server is niet gestart: {err}", de: "Der MCP-Server wurde nicht gestartet: {err}" }
     preferences_assistant_test: { en: "Test connection", fr: "Tester la connexion", nl: "Verbinding testen", de: "Verbindung testen" }
     preferences_assistant_test_ok: { en: "The provider answered.", fr: "Le fournisseur a répondu.", nl: "De aanbieder heeft geantwoord.", de: "Der Anbieter hat geantwortet." }
     preferences_provider_off: { en: "None", fr: "Aucun", nl: "Geen", de: "Keiner" }
