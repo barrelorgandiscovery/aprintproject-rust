@@ -93,7 +93,7 @@ Chaque trou supprimé supprime une attaque. Dans l’accompagnement, gardez la n
 
 ### 6. Relayer une note répétée sur deux pistes
 
-Si la gamme possède deux fois la même hauteur, une piste peut reprendre avant que l’autre ne se ferme. C’est possible de 67 à 79 sur deux gammes livrées : dix hauteurs communes aux trois groupes aigus du 49 Limonaire, et toute la zone entre chant et contre-chant du 84 Jazzbandophone (**mesuré**). Le timbre change alors d’une piste à l’autre. Des noteurs néerlandais écrivent aussi des trilles sur deux rangées décalées d’une demi-période ([forum][fora-tril]).
+Si la gamme possède deux fois la même hauteur, une piste peut reprendre avant que l’autre ne se ferme. Sur le 52 Limonaire livré, la basse et l’accompagnement se recouvrent de 55 à 59 (**mesuré**). Le timbre change alors d’une piste à l’autre. Des noteurs néerlandais écrivent aussi des trilles sur deux rangées décalées d’une demi-période ([forum][fora-tril]).
 
 ### 7. Remplir le silence
 

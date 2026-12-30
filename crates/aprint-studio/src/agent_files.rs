@@ -691,7 +691,7 @@ mod tests {
 
     use super::StudioApp;
 
-    const ORGAN: &str = "Ariston 24 touches";
+    const ORGAN: &str = "52 Limonaire Fournier";
 
     /// A folder of its own for one test, removed at the end.
     struct Folder(PathBuf);

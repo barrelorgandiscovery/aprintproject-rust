@@ -670,28 +670,30 @@ mod tests {
     #[test]
     fn shipped_bundles_open_with_their_names_and_scripts() {
         let root = repository_data_dir();
-        let ariston =
-            read_instrument_document(&root.join("ariston_24_touches_-233902281.instrumentbundle"))
-                .expect("ariston");
-        assert_eq!(ariston.name, "Ariston 24 touches");
-        assert!(ariston.description.to_lowercase().contains("ariston"));
-        assert_eq!(ariston.scale.name(), "Gamme par défaut");
-        assert_eq!(ariston.samples.len(), 1);
-        assert_eq!(ariston.samples[0].name, "Do Anche thibouville");
-        assert!(ariston.picture.is_none());
-
-        let jazz = read_instrument_document(
-            &root.join("84_limonaire_jazzbandophone_-1301175995.instrumentbundle"),
-        )
-        .expect("jazz");
-        assert!(jazz
-            .scripts
-            .iter()
-            .any(|script| script.name == "Lecture Machine MIDI"
-                && script.content.contains("MidiNote")));
-        assert!(jazz
+        let raffin = read_instrument_document(&root.join("27-29_raffin_mai_2012.instrumentbundle"))
+            .expect("raffin");
+        assert_eq!(raffin.name, "Raffin 27 - 29");
+        assert!(raffin.description.to_lowercase().contains("raffin"));
+        assert_eq!(raffin.scale.name(), "Raffin 27/29 t");
+        assert_eq!(raffin.samples.len(), 10);
+        assert!(raffin
             .samples
             .iter()
-            .any(|sample| sample.group == "CHANT-DEFAULT"));
+            .any(|sample| sample.name == "Do basse"));
+        assert!(raffin.picture.is_none());
+
+        let fournier = read_instrument_document(
+            &root.join("52_limonaire_fournier_-226381177.instrumentbundle"),
+        )
+        .expect("fournier");
+        assert!(fournier
+            .scripts
+            .iter()
+            .any(|script| script.name == "Lecture Midi Importer"
+                && script.content.contains("MidiNote")));
+        assert!(fournier
+            .samples
+            .iter()
+            .any(|sample| sample.group == "CHANT-FLUTE"));
     }
 }

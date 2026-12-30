@@ -100,7 +100,7 @@ Chez Mortier, des relais à glissière gardent le registre ouvert jusqu’à l�
 
 - **Orgues semi-électroniques « Univox ».** Certaines sections ne jouent qu’une note à la fois. Albert Decap y créait la variété en changeant d’octave ([Craig][albert]). Vérifiez la polyphonie de chaque section.
 - **Mortier « jazz band » de 1927.** Les sections forment une suite continue de notes, disposition vite abandonnée. Les Mortier suivants gardent l’ancienne gamme, avec une partie de la percussion de jazz ([Meijer, 2013][jazzband]).
-- **84 Limonaire Jazzbandophone.** La gamme livrée a 12 basses, 18 notes de contre-chant, 25 de chant, du saxophone, du xylophone et une percussion étendue (**mesuré**). Elle s’arrange comme un orgue de danse, malgré le nom Limonaire (**synthèse**).
+- **84 Limonaire Jazzbandophone.** La gamme a 12 basses, 18 notes de contre-chant, 25 de chant, du saxophone, du xylophone et une percussion étendue (**mesuré**). Elle s’arrange comme un orgue de danse, malgré le nom Limonaire (**synthèse**).
 
 ## Erreurs fréquentes
 

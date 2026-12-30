@@ -25,7 +25,7 @@ Il y a des exceptions dans chaque école. Le Wurlitzer 165, par exemple, a un co
 
 | Orgue | Basse | Accompagnement | Chant | Contre-chant et solos | Source |
 |---|---|---|---|---|---|
-| 49 Limonaire | 4 | 9 | 13 clarinettes | 10 flageolets, 10 trompettes | [MMD][limo49], proche de la gamme livrée |
+| 49 Limonaire | 4 | 9 | 13 clarinettes | 10 flageolets, 10 trompettes | [MMD][limo49] |
 | 52 Limonaire, type tardif | 8 | 11 | 22 | aucun groupe propre | [Pauliphonic][limo52], **mesuré** |
 | 52 Limonaire, type ancien | 6 | 10 | 18 | 12 | [Pauliphonic][limo52] |
 | Bruder 76/77 « Starkton » | 5 | 15, avec trompettes | 17 | l’accompagnement en tient lieu | [Holmes][starkton] |

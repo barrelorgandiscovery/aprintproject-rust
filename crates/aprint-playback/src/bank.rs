@@ -444,15 +444,15 @@ mod tests {
     }
 
     #[test]
-    fn ariston_bundle_plays_inside_its_key_range() {
+    fn erman_bundle_plays_inside_its_key_range() {
         let root = aprint_repository::repository_data_dir();
         let library = aprint_repository::Library::read(&root).expect("repository");
         let instruments = library.instruments().expect("instruments");
-        let ariston = instruments
+        let erman = instruments
             .iter()
-            .find(|item| item.instrument.name == "Ariston 24 touches")
-            .expect("ariston");
-        let samples = library.read_samples(ariston).expect("samples");
+            .find(|item| item.instrument.name == "27 Erman Flutes")
+            .expect("erman");
+        let samples = library.read_samples(erman).expect("samples");
         let zones: Vec<_> = samples
             .iter()
             .map(|sample| WavZone {
@@ -466,7 +466,7 @@ mod tests {
                 bytes: &sample.bytes,
             })
             .collect();
-        let bank = soundbank(&ariston.instrument.name, &zones).expect("bank");
+        let bank = soundbank(&erman.instrument.name, &zones).expect("bank");
         let mut synth = Synth::new(Settings {
             sample_rate: 44_100.0,
             polyphony: 32,

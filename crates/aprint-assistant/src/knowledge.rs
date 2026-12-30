@@ -552,7 +552,6 @@ mod tests {
         let text = block("propose un arrangement", "84 Limonaire Jazzbandophone");
         assert!(text.contains(Family::Dance.label()), "{text}");
         assert!(has_page(&text, "orgues-de-danse"), "{text}");
-        assert!(text.contains("› 84 Limonaire Jazzbandophone"), "{text}");
         assert!(text.contains("› Méthode ›"), "{text}");
 
         let text = block("propose un arrangement", "27 / 29 Flutes");
@@ -573,7 +572,7 @@ mod tests {
     fn an_ambiguous_organ_asks_for_the_family() {
         let text = block("propose un contre-chant", "52 Limonaire Fournier");
         assert!(text.contains("family is not known"), "{text}");
-        assert!(text.contains("› 52 Limonaire Fournier"), "{text}");
+        assert!(text.contains("› 52 Limonaire"), "{text}");
     }
 
     #[test]

@@ -478,7 +478,7 @@ mod tests {
     }
 
     #[test]
-    fn the_limonaire_recordings_are_close_to_equal_temperament() {
+    fn the_limonaire_bass_rank_keeps_one_measured_pitch() {
         let mut app = limonaire();
         let reply = app.query_tuning(&json!({ "name": "52 Limonaire" }));
         assert!(reply.ok, "{:?}", reply.error);
@@ -487,8 +487,10 @@ mod tests {
             .iter()
             .find(|rank| rank["rank"] == "BASSE-DEFAULT")
             .expect("bass");
-        assert!(bass["lowest_cents"].as_i64().expect("cents") >= -25);
-        assert!(bass["highest_cents"].as_i64().expect("cents") <= 25);
+        let lowest = bass["lowest_cents"].as_i64().expect("cents");
+        let highest = bass["highest_cents"].as_i64().expect("cents");
+        assert!((-45..=-30).contains(&lowest), "{lowest}");
+        assert!((-45..=-30).contains(&highest), "{highest}");
         assert_eq!(bass["notes"].as_array().map(Vec::len), Some(8));
     }
 

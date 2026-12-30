@@ -2668,10 +2668,8 @@ impl StudioApp {
         if self.waiting_for_book_instrument() {
             self.pending_play = true;
             if let Some(name) = self.preferred_instrument_name() {
-                self.status = crate::i18n::fill(
-                    crate::i18n::t().waiting_for_instrument,
-                    &[("name", &name)],
-                );
+                self.status =
+                    crate::i18n::fill(crate::i18n::t().waiting_for_instrument, &[("name", &name)]);
             }
             return;
         }
@@ -7516,14 +7514,14 @@ mod tests {
     fn preferred_instrument_name_loads_the_repository_bundle() {
         let root = aprint_repository::repository_data_dir();
         let mut app = StudioApp::new(Host::new(), Some(root), None, None, None, None);
-        let xml = book_xml("Ariston 24 touches");
+        let xml = book_xml("52 Limonaire Fournier");
         app.open_book_bytes("tune.book", xml.as_bytes(), None);
-        assert_eq!(app.instrument_for.as_deref(), Some("Ariston 24 touches"));
+        assert_eq!(app.instrument_for.as_deref(), Some("52 Limonaire Fournier"));
         assert!(app
             .soundfont
             .as_ref()
             .is_some_and(|bytes| bytes.starts_with(b"RIFF")));
-        assert!(app.status.contains("Ariston 24 touches"));
+        assert!(app.status.contains("52 Limonaire Fournier"));
 
         let missing = book_xml("No Such Organ");
         app.open_book_bytes("other.book", missing.as_bytes(), None);
@@ -7535,7 +7533,7 @@ mod tests {
         app.host.set_active(0);
         app.restore_active_view();
         app.announce_book_instrument(String::new());
-        assert_eq!(app.instrument_for.as_deref(), Some("Ariston 24 touches"));
+        assert_eq!(app.instrument_for.as_deref(), Some("52 Limonaire Fournier"));
         assert!(app
             .soundfont
             .as_ref()
@@ -7544,7 +7542,7 @@ mod tests {
             app.host
                 .instrument()
                 .map(|instrument| instrument.name.as_str()),
-            Some("Ariston 24 touches")
+            Some("52 Limonaire Fournier")
         );
 
         let unnamed = book_xml("");

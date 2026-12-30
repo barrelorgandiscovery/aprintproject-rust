@@ -110,16 +110,16 @@ mod tests {
 
     #[test]
     fn memory_library_reads_a_shipped_bundle() {
-        let path = repository_data_dir().join("ariston_24_touches_-233902281.instrumentbundle");
-        let bytes = fs::read(&path).expect("ariston bundle");
+        let path = repository_data_dir().join("27-29_raffin_mai_2012.instrumentbundle");
+        let bytes = fs::read(&path).expect("raffin bundle");
         let mut library = MemoryLibrary::new();
         let installed = library
-            .insert_bundle("ariston_24_touches_-233902281.instrumentbundle", bytes)
+            .insert_bundle("27-29_raffin_mai_2012.instrumentbundle", bytes)
             .expect("insert");
-        assert_eq!(installed.instrument.name, "Ariston 24 touches");
+        assert_eq!(installed.instrument.name, "Raffin 27 - 29");
         assert_eq!(library.instruments().len(), 1);
         let samples = library.read_samples(&installed).expect("samples");
-        assert_eq!(samples.len(), 1);
+        assert_eq!(samples.len(), 10);
         assert!(samples[0].bytes.starts_with(b"RIFF"));
         assert_eq!(library.read_picture(&installed).expect("picture"), None);
         assert_eq!(library.read_soundfont(&installed).expect("font"), None);

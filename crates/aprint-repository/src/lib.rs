@@ -618,14 +618,14 @@ mod tests {
             .count();
         assert_eq!(instruments.len(), bundle_count);
         for expected in [
-            "20 john smith",
-            "49 Limonaire",
+            "27 / 29 Cautin ChantePro",
+            "27 / 29 Flutes Jerome",
+            "27 Erman Flutes",
+            "35 Limonaire",
+            "42 Type Odin",
             "52 Limonaire Fournier",
-            "84 Limonaire Jazzbandophone",
-            "Ariston 24 touches",
-            "Componium 30 notes",
-            "Test Instrument 2026-01-01 10:11:12",
-            "instrumnent test joseph",
+            "52 Touches FROR (Gamme Limonaire)",
+            "Raffin 27 - 29",
         ] {
             assert!(
                 names.contains(&expected),
@@ -635,17 +635,19 @@ mod tests {
 
         let limonaire = instruments
             .iter()
-            .find(|item| item.instrument.name == "49 Limonaire")
-            .expect("49 Limonaire");
-        assert_eq!(limonaire.instrument.scale.name(), "49 Limonaire");
-        assert_eq!(limonaire.instrument.scale.tracks().len(), 49);
+            .find(|item| item.instrument.name == "35 Limonaire")
+            .expect("35 Limonaire");
+        assert_eq!(limonaire.instrument.scale.name(), "35 Limonaire");
+        assert_eq!(limonaire.instrument.scale.tracks().len(), 34);
         assert!(limonaire.instrument.scale.preferred_viewed_inverted());
         assert!(limonaire.bundle_path.as_ref().expect("bundle").is_file());
-        let picture = library
-            .read_picture(limonaire)
-            .expect("limonaire picture")
-            .expect("limonaire has a picture");
-        assert!(picture.starts_with(&[0xFF, 0xD8]));
+        assert_eq!(
+            library.read_picture(limonaire).expect("limonaire picture"),
+            None
+        );
+        assert!(bundle_has_wav(
+            limonaire.bundle_path.as_ref().expect("limonaire bundle")
+        ));
 
         let fournier = instruments
             .iter()
@@ -656,58 +658,53 @@ mod tests {
             .expect("fournier picture")
             .expect("fournier has a picture");
         assert!(picture.starts_with(&[0xFF, 0xD8]));
-
-        let ariston = instruments
-            .iter()
-            .find(|item| item.instrument.name == "Ariston 24 touches")
-            .expect("ariston");
-        assert_eq!(ariston.instrument.scale.name(), "Gamme par défaut");
-        assert_eq!(ariston.instrument.soundfont_id, None);
-        let description = ariston.instrument.description.as_deref().expect("desc");
-        assert!(description.to_lowercase().contains("ariston"));
-        let bundle = ariston.bundle_path.as_ref().expect("bundle");
-        assert!(bundle.is_file());
-        assert!(bundle_has_wav(bundle));
-        assert_eq!(
-            library.read_picture(ariston).expect("ariston picture"),
-            None
-        );
-        let samples = library.read_samples(ariston).expect("samples");
-        assert_eq!(samples.len(), 1);
-        assert_eq!(samples[0].name, "Do Anche thibouville");
-        assert_eq!(samples[0].group, "DEFAULT");
-        assert_eq!((samples[0].key_lo, samples[0].key_hi), (41, 81));
-        assert_eq!(samples[0].root, 72);
-        assert!(samples[0].mapped);
-        assert!(!samples[0].drum);
-        assert!(samples[0].bytes.starts_with(b"RIFF"));
-
-        let jazz = instruments
-            .iter()
-            .find(|item| item.instrument.name == "84 Limonaire Jazzbandophone")
-            .expect("jazz");
-        let groups: Vec<&str> = jazz
+        let groups: Vec<&str> = fournier
             .instrument
             .scale
             .pipe_stops()
             .iter()
             .map(|group| group.name.as_str())
             .collect();
-        assert_eq!(groups, vec!["CHANT", "CONTRECHAMP", "BASSE"]);
+        assert_eq!(groups, vec!["BASSE", "ACCOMPAGNEMENT", "CHANT"]);
         assert!(bundle_has_wav(
-            jazz.bundle_path.as_ref().expect("jazz bundle")
+            fournier.bundle_path.as_ref().expect("fournier bundle")
         ));
 
-        let joseph = instruments
+        let raffin = instruments
             .iter()
-            .find(|item| item.instrument.name == "instrumnent test joseph")
-            .expect("joseph");
-        assert!(joseph.instrument.description.is_some());
-        assert!(!bundle_has_wav(
-            joseph.bundle_path.as_ref().expect("joseph bundle")
-        ));
+            .find(|item| item.instrument.name == "Raffin 27 - 29")
+            .expect("raffin");
+        assert_eq!(raffin.instrument.scale.name(), "Raffin 27/29 t");
+        assert_eq!(raffin.instrument.soundfont_id, None);
+        let description = raffin.instrument.description.as_deref().expect("desc");
+        assert!(description.to_lowercase().contains("raffin"));
+        let bundle = raffin.bundle_path.as_ref().expect("bundle");
+        assert!(bundle.is_file());
+        assert!(bundle_has_wav(bundle));
+        assert_eq!(library.read_picture(raffin).expect("raffin picture"), None);
+        let samples = library.read_samples(raffin).expect("samples");
+        assert_eq!(samples.len(), 10);
+        assert!(samples.iter().any(|sample| sample.name == "Do basse"
+            && sample.group == "DEFAULT"
+            && (sample.key_lo, sample.key_hi) == (48, 52)
+            && sample.root == 48
+            && sample.mapped
+            && !sample.drum
+            && sample.bytes.starts_with(b"RIFF")));
 
-        let filtered = filter_by_name(&instruments, |item| &item.instrument.name, "componium");
+        let erman = instruments
+            .iter()
+            .find(|item| item.instrument.name == "27 Erman Flutes")
+            .expect("erman");
+        assert_eq!(erman.instrument.scale.name(), "27 Erman");
+        assert_eq!(erman.instrument.scale.tracks().len(), 27);
+        let picture = library
+            .read_picture(erman)
+            .expect("erman picture")
+            .expect("erman has a picture");
+        assert!(picture.starts_with(&[0xFF, 0xD8]));
+
+        let filtered = filter_by_name(&instruments, |item| &item.instrument.name, "cautin");
         assert_eq!(filtered.len(), 1);
         assert!(filtered[0].instrument.scale.tracks().len() > 1);
     }

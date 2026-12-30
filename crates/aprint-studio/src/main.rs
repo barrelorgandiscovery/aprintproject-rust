@@ -306,13 +306,13 @@ mod tests {
         let args = Args::try_parse_from([
             "aprint-studio",
             "--instrument",
-            "data/repository/ariston_24_touches_-233902281.instrumentbundle",
+            "data/repository/52_limonaire_fournier_-226381177.instrumentbundle",
         ])
         .expect("parse");
         assert_eq!(
             args.instrument.as_deref(),
             Some(std::path::Path::new(
-                "data/repository/ariston_24_touches_-233902281.instrumentbundle"
+                "data/repository/52_limonaire_fournier_-226381177.instrumentbundle"
             ))
         );
         assert!(!args.new_instrument);
