@@ -13,12 +13,12 @@ Un carton n’est pas une partition jouée à deux mains. C’est un programme :
 | Marque | Sens |
 |---|---|
 | Lien dans la phrase | Le fait ou le conseil vient de cette source. La page [Sources](sources.md) dit si elle a été lue en entier, en partie, ou seulement en extrait. |
-| **Mesuré** | Lu ou calculé dans les gammes livrées avec APrint Studio. |
+| **Mesuré** | Lu ou calculé dans les gammes livrées avec APrint Studio NG. |
 | **Synthèse** | Déduction faite pour ce dossier. À vérifier à l’oreille et avec un noteur. |
 
 ### Relire une page
 
-L’assistant d’APrint Studio lit ces pages directement. La page [Sources](sources.md) est la seule qu’il ne lit pas.
+L’assistant d’APrint Studio NG lit ces pages directement. La page [Sources](sources.md) est la seule qu’il ne lit pas.
 
 1. Corrigez le texte dans la page.
 2. Remplacez en haut `Relecture : à faire.` par `Relecture : faite, nom, date.`

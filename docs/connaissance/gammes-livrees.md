@@ -1,4 +1,4 @@
-# Gammes livrées avec APrint Studio
+# Gammes livrées avec APrint Studio NG
 
 Relecture : à faire.
 

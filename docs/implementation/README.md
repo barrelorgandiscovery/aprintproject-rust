@@ -1,4 +1,4 @@
-# Implémentation d’APrint Studio
+# Implémentation d’APrint Studio NG
 
 Ce répertoire décrit comment le dépôt Rust est construit. Il s’adresse à quelqu’un qui lit ou modifie le code. Les guides d’usage restent dans le [README](../../README.md), [Utiliser MCP](../mcp/utilisateur.md), le [guide MCP](../mcp/README.md), le [guide de l’assistant](../assistant/README.md) et [Configurer l’assistant](../assistant/configuration.md).
 

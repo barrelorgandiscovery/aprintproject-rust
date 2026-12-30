@@ -15,7 +15,7 @@ NS = {"v": "http://barrelorgandiscovery.org/virtualbook/2010"}
 COPY = {
     "fr": {
         "lang": "fr",
-        "title": "Cartons d’exemple — APrint Studio",
+        "title": "Cartons d’exemple — APrint Studio NG",
         "description": "Cartons d’orgue publics, droits ouverts, arrangés par IA pour le 52 Limonaire Fournier.",
         "home": "./",
         "css": "site.css",
@@ -60,7 +60,7 @@ COPY = {
     },
     "en": {
         "lang": "en",
-        "title": "Example books — APrint Studio",
+        "title": "Example books — APrint Studio NG",
         "description": "Public barrel-organ books, open rights, arranged by AI for the 52 Limonaire Fournier.",
         "home": "./",
         "css": "../site.css",
@@ -105,7 +105,7 @@ COPY = {
     },
     "de": {
         "lang": "de",
-        "title": "Beispielbücher — APrint Studio",
+        "title": "Beispielbücher — APrint Studio NG",
         "description": "Öffentliche Drehorgelbücher, offene Rechte, von KI arrangiert für die 52er Limonaire Fournier.",
         "home": "./",
         "css": "../site.css",
@@ -150,7 +150,7 @@ COPY = {
     },
     "nl": {
         "lang": "nl",
-        "title": "Voorbeeldboeken — APrint Studio",
+        "title": "Voorbeeldboeken — APrint Studio NG",
         "description": "Openbare draaiorgelboeken, open rechten, door AI gearrangeerd voor de 52 Limonaire Fournier.",
         "home": "./",
         "css": "../site.css",

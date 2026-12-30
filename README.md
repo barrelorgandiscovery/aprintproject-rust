@@ -1,8 +1,8 @@
-# APrint Studio
+# APrint Studio NG
 
 See a barrel-organ book the way the instrument reads it: holes on the carton, a staff score of those same holes, and the organ’s own sound on the red line.
 
-This Pierre Louis version is a new generation of APrint Studio. Features are implemented and tested with AI.
+This Pierre Louis version is APrint Studio NG, a new generation of the studio. Features are implemented and tested with AI.
 
 Open a `.book` from your own collection. Public example books, arranged by AI, are on the [example books page](https://barrelorgandiscovery.github.io/aprintproject-rust/exemples.html).
 
@@ -20,7 +20,7 @@ A 52-note Limonaire book. The carton is the strip the organ reads. The staff und
 
 A synthesizer plays notes. A sequencer stores MIDI events. APrint keeps the `.book` a barrel organ, street organ, or fairground organ will play: paper speed in millimetres per second, pipe stops, register holes, and the gaps a punch needs. Import MIDI, arrange the holes, hear the Limonaire samples, then export WAV, a scrolling movie, or a PDF at 1 mm = 1 mm.
 
-This repository is the next APrint Studio, written in Rust. The Java studio people already use is [APrint Studio](https://github.com/barrelorgandiscovery/aprintproject). The association site is [barrel-organ-discovery.org](https://www.barrel-organ-discovery.org). The same books and instrument bundles open here. Punching machines and the online instrument warehouse are still ahead. Start the desktop studio with `--mcp` to let an LLM host read the open books and windows; the [MCP tutorial](docs/mcp/README.md) lists the prompts. The optional in-studio assistant is described in the [assistant guide](docs/assistant/README.md) and [assistant configuration](docs/assistant/configuration.md). MCP for a person at the desk is in [Utiliser MCP](docs/mcp/utilisateur.md). The crate layout, MCP channel, and preference storage are in the [implementation notes](docs/implementation/README.md).
+This repository is APrint Studio NG, written in Rust. The Java studio people already use is [APrint Studio](https://github.com/barrelorgandiscovery/aprintproject). The association site is [barrel-organ-discovery.org](https://www.barrel-organ-discovery.org). The same books and instrument bundles open here. Punching machines and the online instrument warehouse are still ahead. Start the desktop studio with `--mcp` to let an LLM host read the open books and windows; the [MCP tutorial](docs/mcp/README.md) lists the prompts. The optional in-studio assistant is described in the [assistant guide](docs/assistant/README.md) and [assistant configuration](docs/assistant/configuration.md). MCP for a person at the desk is in [Utiliser MCP](docs/mcp/utilisateur.md). The crate layout, MCP channel, and preference storage are in the [implementation notes](docs/implementation/README.md).
 
 The interface is English, French, Dutch, and German. Open source, GNU GPL v3.0 or later. See [License](#license).
 
@@ -49,7 +49,7 @@ The carton view alone: chant, accompaniment, bass, and drums as colored bands.
 | Synthesizer | Play samples or oscillators from notes | The organ’s scale, pipe stops, and register changes |
 | Sequencer or DAW | Arrange MIDI or audio on a timeline | Millimetres of carton, paper speed, hole length, and the gap before the next hole |
 | Notation editor | Write a page of music | The punchable strip the instrument actually reads |
-| APrint Studio | Keep the book, show the score, hear the organ | Carton, staff, samples, checks, and export in one window |
+| APrint Studio NG | Keep the book, show the score, hear the organ | Carton, staff, samples, checks, and export in one window |
 
 Search terms that land here: barrel organ, street organ, fairground organ, orgue de Barbarie, orgue Limonaire, draaiorgel, Drehorgel, book music, carton, MIDI to book.
 
@@ -72,14 +72,14 @@ The book stays the file the organ plays. The score is how a musician reads that 
 
 Paste this when you publish the repository, a release, or a film of the studio.
 
-**Title.** APrint Studio — carton, score, and the organ’s own sound
+**Title.** APrint Studio NG — carton, score, and the organ’s own sound
 
-**One line.** A new generation of APrint Studio, tested and built with AI. The studio shows the carton, the staff score, and the red playhead.
+**One line.** APrint Studio NG, tested and built with AI. The studio shows the carton, the staff score, and the red playhead.
 
 **Description.**
 
 ```
-APrint Studio is the barrel-organ workshop: carton, staff score, and the instrument’s own samples. This Pierre Louis version is a new generation, tested and built with AI.
+APrint Studio NG is the barrel-organ workshop: carton, staff score, and the instrument’s own samples. This Pierre Louis version is a new generation, tested and built with AI.
 
 Open a book. The software shows the carton the organ reads, the staff of those same holes, and the Limonaire samples.
 
@@ -98,7 +98,7 @@ Barrel organ · street organ · orgue de Barbarie · draaiorgel · Drehorgel · 
 
 **Suggested chapters for a screen film of the studio.** 0:00 Open a book. 0:12 Carton and red line. 0:28 Staff score under the book. 0:45 Hear the 52 Limonaire. 1:05 The arrangement as holes. 1:25 Export the movie of that same book.
 
-**GitHub About.** A new generation of APrint Studio, tested and built with AI. Carton, staff score, and the organ’s own samples.
+**GitHub About.** APrint Studio NG, tested and built with AI. Carton, staff score, and the organ’s own samples.
 
 **GitHub topics.** `barrel-organ` `street-organ` `book-music` `mechanical-organ` `midi` `rust` `webassembly` `soundfont`
 
@@ -158,7 +158,7 @@ The original studio classified those pixels with Fiji and Trainable Weka. This r
 
 ## In the browser
 
-Open [APrint Studio online](https://barrelorgandiscovery.github.io/aprintproject-rust/studio/). The same studio compiles to WebAssembly and starts on a page canvas (`WebHandle` in `crates/aprint-studio/src/web.rs`). GitHub Pages publishes that build. The page loads the instrument bundles in `data/repository`, so a visitor can open a book, see the carton and the staff score, choose its instrument, and hear the samples with nothing to install.
+Open [APrint Studio NG online](https://barrelorgandiscovery.github.io/aprintproject-rust/studio/). The same studio compiles to WebAssembly and starts on a page canvas (`WebHandle` in `crates/aprint-studio/src/web.rs`). GitHub Pages publishes that build. The page loads the instrument bundles in `data/repository`, so a visitor can open a book, see the carton and the staff score, choose its instrument, and hear the samples with nothing to install.
 
 A site can host its own `.book` files and link visitors to the player with `studio/?book=`. The value is an example file name, a path relative to the player page, or an absolute `http`/`https` URL. A book on another origin opens when that host allows the studio page to read it. The published note is the [online player page](https://barrelorgandiscovery.github.io/aprintproject-rust/lecteur.html).
 

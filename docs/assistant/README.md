@@ -1,4 +1,4 @@
-# Utiliser l’assistant d’APrint Studio
+# Utiliser l’assistant d’APrint Studio NG
 
 L’assistant est un chat optionnel dans le studio. Il lit le carton ouvert, lance les mêmes commandes que les menus, et peut montrer une fenêtre ou un contrôle. Il ne clique pas dans l’interface et ne lit pas les trous sur une capture d’écran.
 

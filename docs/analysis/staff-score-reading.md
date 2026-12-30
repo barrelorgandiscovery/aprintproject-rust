@@ -2,7 +2,7 @@
 
 This note records why the staff under the carton is hard to read, what a precise reading of a barrel-organ book requires, and which changes would lighten the notation while keeping every hole, pitch, and onset. It is an analysis for review. It does not change the conception in [Staff score](../../specs/10-staff-score.md).
 
-The measurements come from a book on the 52 Limonaire scale, opened in APrint Studio. The book has 3,770 holes and no tempo or signature event.
+The measurements come from a book on the 52 Limonaire scale, opened in APrint Studio NG. The book has 3,770 holes and no tempo or signature event.
 
 ## Current reading
 

@@ -1,6 +1,6 @@
 # Architecture
 
-APrint Studio est un espace de travail Cargo. Chaque crate a un rôle. Les fenêtres egui vivent dans `aprint-studio`. Le reste du domaine ne dessine pas.
+APrint Studio NG est un espace de travail Cargo. Chaque crate a un rôle. Les fenêtres egui vivent dans `aprint-studio`. Le reste du domaine ne dessine pas.
 
 ## Crates
 

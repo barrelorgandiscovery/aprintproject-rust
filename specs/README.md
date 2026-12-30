@@ -1,4 +1,4 @@
-# APrint Studio, dry Rust reimplementation
+# APrint Studio NG, dry Rust reimplementation
 
 Source reviewed: `/home/use/aprintproject`, version **2022.12.1384** (version file dated 2 May 2026). Behavior is taken from `spec/description-fonctionnelle.md` and from the modules in `settings.gradle`. The application was not started for this review.
 

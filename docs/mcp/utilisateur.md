@@ -1,4 +1,4 @@
-# Utiliser MCP avec APrint Studio
+# Utiliser MCP avec APrint Studio NG
 
 MCP est le protocole qui permet à un modèle de lire le studio et de lancer les mêmes commandes que les menus. Le modèle ne clique pas dans la fenêtre et ne lit pas les trous sur une capture d’écran.
 
