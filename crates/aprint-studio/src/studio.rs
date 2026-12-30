@@ -410,6 +410,9 @@ struct StudioApp {
     web_library: MemoryLibrary,
     #[cfg(target_arch = "wasm32")]
     web_library_port: Option<crate::web_library::Port>,
+    /// Play was asked for before the book's shipped instrument arrived.
+    #[cfg(target_arch = "wasm32")]
+    pending_play: bool,
     instruments: Vec<InstalledInstrument>,
     scales: Vec<Scale>,
     selected_instrument: Option<String>,
@@ -619,6 +622,8 @@ impl StudioApp {
             web_library: MemoryLibrary::new(),
             #[cfg(target_arch = "wasm32")]
             web_library_port: None,
+            #[cfg(target_arch = "wasm32")]
+            pending_play: false,
             instruments: Vec::new(),
             scales: Vec::new(),
             selected_instrument: None,
@@ -2160,6 +2165,10 @@ impl StudioApp {
         } else {
             self.capture_playhead();
         }
+        #[cfg(target_arch = "wasm32")]
+        {
+            self.pending_play = false;
+        }
         self.remember_active_view();
         self.host.set_active(index);
         self.clear_selection();
@@ -2189,6 +2198,10 @@ impl StudioApp {
             self.halt_audio();
         } else if closing_active {
             self.capture_playhead();
+        }
+        #[cfg(target_arch = "wasm32")]
+        if closing_active {
+            self.pending_play = false;
         }
         if closing_active {
             self.remember_active_view();
@@ -2651,6 +2664,21 @@ impl StudioApp {
             self.halt_audio();
         }
         self.preview_end_us = None;
+        #[cfg(target_arch = "wasm32")]
+        if self.waiting_for_book_instrument() {
+            self.pending_play = true;
+            if let Some(name) = self.preferred_instrument_name() {
+                self.status = crate::i18n::fill(
+                    crate::i18n::t().waiting_for_instrument,
+                    &[("name", &name)],
+                );
+            }
+            return;
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            self.pending_play = false;
+        }
         let note = self.ensure_book_instrument();
         let from = TimeUs(playback_start_us(
             self.shown_us(),
@@ -2696,6 +2724,10 @@ impl StudioApp {
 
     fn halt_audio(&mut self) {
         self.capture_playhead();
+        #[cfg(target_arch = "wasm32")]
+        {
+            self.pending_play = false;
+        }
         if matches!(self.gesture, Gesture::Audition) {
             self.gesture = Gesture::None;
             self.audition_holes.clear();
@@ -2760,6 +2792,7 @@ impl StudioApp {
             .unwrap_or(0);
         if end <= 0 || self.player.position().0 >= end {
             self.halt_audio();
+            ctx.request_repaint();
             return;
         }
         ctx.request_repaint();
@@ -3455,6 +3488,20 @@ impl StudioApp {
                 }
             }
         }
+        #[cfg(target_arch = "wasm32")]
+        self.prepare_heard_book();
+    }
+
+    /// Renders the open book once so the next Play does not stall the page.
+    #[cfg(target_arch = "wasm32")]
+    fn prepare_heard_book(&mut self) {
+        if self.waiting_for_book_instrument() || self.playing {
+            return;
+        }
+        let Some(book) = self.host.active_book() else {
+            return;
+        };
+        let _ = self.player.prepare(book, self.soundfont.as_deref());
     }
 
     /// Loads this document's instrument.
@@ -3601,6 +3648,11 @@ impl StudioApp {
 
     #[cfg(target_arch = "wasm32")]
     fn poll_web_library(&mut self) {
+        // Parsing a bundle on this thread stalls the playhead while the
+        // already rendered sound keeps going. Hold the rest until Play stops.
+        if self.playing {
+            return;
+        }
         let mut finished = false;
         loop {
             let Some(msg) = self
@@ -3622,10 +3674,12 @@ impl StudioApp {
                     } else {
                         self.instruments = self.web_library.instruments().to_vec();
                         self.scales = self.web_library.scales();
+                        self.attach_arrived_book_instrument();
                     }
                 }
                 crate::web_library::Msg::Done => {
                     finished = true;
+                    self.web_library_port = None;
                     self.instruments = self.web_library.instruments().to_vec();
                     self.scales = self.web_library.scales();
                     self.status = crate::i18n::fill(
@@ -3633,23 +3687,79 @@ impl StudioApp {
                         &[("instruments", &self.instruments.len().to_string())],
                     );
                     if let Some(name) = self.instrument_for.clone() {
-                        self.refresh_loaded_font(&name);
+                        if self.soundfont.is_none() {
+                            self.refresh_loaded_font(&name);
+                        }
                     } else if self.host.active_book().is_some() {
                         let _ = self.ensure_book_instrument();
                     }
+                    self.prepare_heard_book();
+                    self.start_pending_play();
                 }
                 crate::web_library::Msg::Failed { err } => {
                     finished = true;
+                    self.web_library_port = None;
                     self.status = crate::i18n::fill(
                         crate::i18n::t().could_not_load_instruments,
                         &[("err", &err)],
                     );
+                    self.start_pending_play();
                 }
             }
         }
         if finished {
             self.web_library_port = None;
         }
+    }
+
+    /// True while the shipped library is still arriving and this book's
+    /// named instrument is not in memory yet.
+    #[cfg(target_arch = "wasm32")]
+    fn waiting_for_book_instrument(&self) -> bool {
+        let wanted = self.preferred_instrument_name();
+        let listed = wanted.as_ref().is_some_and(|name| {
+            self.instruments
+                .iter()
+                .any(|item| item.instrument.name == *name)
+        });
+        play_waits_for_shipped_instrument(
+            self.web_library_port.is_some(),
+            wanted.as_deref(),
+            self.instrument_for.is_some(),
+            listed,
+        )
+    }
+
+    /// Builds the book's bank as soon as its bundle is in the repository.
+    #[cfg(target_arch = "wasm32")]
+    fn attach_arrived_book_instrument(&mut self) {
+        if self.instrument_for.is_some() {
+            self.prepare_heard_book();
+            self.start_pending_play();
+            return;
+        }
+        let Some(name) = self.preferred_instrument_name() else {
+            return;
+        };
+        if self
+            .instruments
+            .iter()
+            .any(|item| item.instrument.name == name)
+        {
+            let _ = self.ensure_book_instrument();
+            self.prepare_heard_book();
+            self.start_pending_play();
+        }
+    }
+
+    /// Starts a Play that waited for the book's instrument.
+    #[cfg(target_arch = "wasm32")]
+    fn start_pending_play(&mut self) {
+        if !self.pending_play || self.waiting_for_book_instrument() {
+            return;
+        }
+        self.pending_play = false;
+        self.play();
     }
 
     fn load_instrument_font(
@@ -6503,9 +6613,9 @@ impl eframe::App for StudioApp {
         self.shortcuts(&ctx);
         self.run_pending(&ctx, frame);
         self.poll_files();
+        self.sync_playback(&ctx);
         #[cfg(target_arch = "wasm32")]
         self.poll_web_library();
-        self.sync_playback(&ctx);
         #[cfg(not(target_arch = "wasm32"))]
         if self.export_progress.is_some() {
             ctx.request_repaint_after(std::time::Duration::from_millis(50));
@@ -7017,6 +7127,18 @@ fn size_field(ui: &mut egui::Ui, label: &str, value: &mut u32) {
     });
 }
 
+/// Play waits when the shipped library is still arriving and the book's
+/// named instrument is neither loaded nor listed yet.
+#[cfg(any(test, target_arch = "wasm32"))]
+fn play_waits_for_shipped_instrument(
+    library_loading: bool,
+    wanted: Option<&str>,
+    instrument_ready: bool,
+    instrument_listed: bool,
+) -> bool {
+    library_loading && wanted.is_some() && !instrument_ready && !instrument_listed
+}
+
 /// Where Play begins. The red bar is that time. A bar within 10 ms of the
 /// end, or past it, starts the book again from the beginning.
 fn playback_start_us(playhead_us: i64, length_us: i64) -> i64 {
@@ -7509,6 +7631,37 @@ mod tests {
         assert!(super::tool_middle_pans(super::Tool::Punch));
         assert!(!super::tool_middle_pans(super::Tool::Pan));
         assert!(!super::tool_middle_pans(super::Tool::Select));
+    }
+
+    #[test]
+    fn play_waits_until_the_named_shipped_instrument_arrives() {
+        assert!(super::play_waits_for_shipped_instrument(
+            true,
+            Some("52 Limonaire Fournier"),
+            false,
+            false
+        ));
+        assert!(!super::play_waits_for_shipped_instrument(
+            true,
+            Some("52 Limonaire Fournier"),
+            false,
+            true
+        ));
+        assert!(!super::play_waits_for_shipped_instrument(
+            true,
+            Some("52 Limonaire Fournier"),
+            true,
+            true
+        ));
+        assert!(!super::play_waits_for_shipped_instrument(
+            false,
+            Some("52 Limonaire Fournier"),
+            false,
+            false
+        ));
+        assert!(!super::play_waits_for_shipped_instrument(
+            true, None, false, false
+        ));
     }
 
     #[test]

@@ -1,7 +1,11 @@
 //! Plays a pre-rendered buffer through the Web Audio API.
 //!
-//! `play` renders on the calling thread, copies the samples into an
-//! `AudioBuffer`, and starts one source node. There is no audio thread.
+//! The first Play of a book renders on the calling thread and keeps the
+//! `AudioBuffer`. Later Play, Stop, and Rewind reuse that buffer and start
+//! at an offset, so the page does not render the book again.
+
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
 
 use crate::audition::{midi_hz, AuditionNote};
 use crate::drums::render_drum_stroke;
@@ -12,16 +16,23 @@ use wasm_bindgen::JsValue;
 
 /// Plays a pre-rendered book in the page's audio context.
 ///
-/// `play` renders the buffer, then starts an `AudioBufferSourceNode`.
+/// `play` starts an `AudioBufferSourceNode` on the cached buffer.
 /// `position` reads the time already heard, from `AudioContext.currentTime`
 /// minus the output latency. `stop` disconnects the source.
 pub struct AudioPlayer {
     context: Option<web_sys::AudioContext>,
     playing: Option<Playing>,
+    caches: Vec<CachedBuffer>,
     tones: Vec<HeldTone>,
     drums: Vec<HeldDrum>,
     strokes: Vec<Option<web_sys::AudioBuffer>>,
     audition_notes: Vec<AuditionNote>,
+}
+
+struct CachedBuffer {
+    book: u64,
+    font: u64,
+    buffer: web_sys::AudioBuffer,
 }
 
 struct HeldTone {
@@ -53,6 +64,7 @@ impl AudioPlayer {
         Self {
             context: None,
             playing: None,
+            caches: Vec::new(),
             tones: Vec::new(),
             drums: Vec::new(),
             strokes: vec![None; 128],
@@ -60,9 +72,17 @@ impl AudioPlayer {
         }
     }
 
-    /// Renders `book` from `from` and plays it.
+    /// Renders `book` once and keeps the buffer for later Play calls.
+    pub fn prepare(&mut self, book: &Book, soundfont: Option<&[u8]>) -> Result<(), PlayError> {
+        self.ensure_cache(book, soundfont)?;
+        Ok(())
+    }
+
+    /// Plays `book` from `from`.
     ///
     /// Stops any current playback first. A seek is that stop plus the next `from`.
+    /// The book is rendered from the start once; later calls start the same
+    /// buffer at `from`.
     pub fn play(
         &mut self,
         book: &Book,
@@ -70,35 +90,28 @@ impl AudioPlayer {
         from: TimeUs,
     ) -> Result<(), PlayError> {
         self.shutdown();
-        let pcm = render_interleaved(book, soundfont, from)?;
-        let frames = pcm.len() / 2;
-        if frames == 0 {
+        let buffer = self.ensure_cache(book, soundfont)?;
+        let duration = buffer.duration();
+        let from_us = from.0.max(0);
+        let offset = from_us as f64 / 1_000_000.0;
+        if duration <= 0.0 || offset >= duration {
             return Ok(());
         }
-        let frames = u32::try_from(frames).map_err(|_| {
-            PlayError::Device("the rendered buffer is too long for Web Audio".into())
-        })?;
         let context = self.context()?;
         let _ = context.resume();
-        let buffer = context
-            .create_buffer(2, frames, SAMPLE_RATE as f32)
-            .map_err(js_device)?;
-        let mut left = vec![0.0; frames as usize];
-        let mut right = vec![0.0; frames as usize];
-        for (index, chunk) in pcm.chunks_exact(2).enumerate() {
-            left[index] = chunk[0];
-            right[index] = chunk[1];
-        }
-        buffer.copy_to_channel(&mut left, 0).map_err(js_device)?;
-        buffer.copy_to_channel(&mut right, 1).map_err(js_device)?;
         let source = context.create_buffer_source().map_err(js_device)?;
         source.set_buffer(Some(&buffer));
         source
             .connect_with_audio_node(&context.destination())
             .map_err(js_device)?;
         let started_at = context.current_time();
-        source.start().map_err(js_device)?;
-        let from_us = from.0.max(0);
+        if offset > 0.0 {
+            source
+                .start_with_when_and_grain_offset(0.0, offset)
+                .map_err(js_device)?;
+        } else {
+            source.start().map_err(js_device)?;
+        }
         self.playing = Some(Playing {
             started_at,
             context: context.clone(),
@@ -106,6 +119,50 @@ impl AudioPlayer {
             from_us,
         });
         Ok(())
+    }
+
+    fn ensure_cache(
+        &mut self,
+        book: &Book,
+        soundfont: Option<&[u8]>,
+    ) -> Result<web_sys::AudioBuffer, PlayError> {
+        let book_stamp = book_stamp(book);
+        let font_stamp = font_stamp(soundfont);
+        if let Some(cache) = self
+            .caches
+            .iter()
+            .find(|cache| cache.book == book_stamp && cache.font == font_stamp)
+        {
+            return Ok(cache.buffer.clone());
+        }
+        let pcm = render_interleaved(book, soundfont, TimeUs(0))?;
+        let frames = pcm.len() / 2;
+        let frames = u32::try_from(frames).map_err(|_| {
+            PlayError::Device("the rendered buffer is too long for Web Audio".into())
+        })?;
+        let context = self.context()?;
+        let buffer = context
+            .create_buffer(2, frames.max(1), SAMPLE_RATE as f32)
+            .map_err(js_device)?;
+        if frames > 0 {
+            let mut left = vec![0.0; frames as usize];
+            let mut right = vec![0.0; frames as usize];
+            for (index, chunk) in pcm.chunks_exact(2).enumerate() {
+                left[index] = chunk[0];
+                right[index] = chunk[1];
+            }
+            buffer.copy_to_channel(&mut left, 0).map_err(js_device)?;
+            buffer.copy_to_channel(&mut right, 1).map_err(js_device)?;
+        }
+        self.caches.push(CachedBuffer {
+            book: book_stamp,
+            font: font_stamp,
+            buffer: buffer.clone(),
+        });
+        if self.caches.len() > 4 {
+            self.caches.remove(0);
+        }
+        Ok(buffer)
     }
 
     /// Hold `notes` until the set changes or [`AudioPlayer::stop`] runs.
@@ -339,4 +396,33 @@ fn js_device(value: JsValue) -> PlayError {
         .as_string()
         .unwrap_or_else(|| "Web Audio failed".into());
     PlayError::Device(message)
+}
+
+fn book_stamp(book: &Book) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    book.length_us().0.hash(&mut hasher);
+    book.hole_count().hash(&mut hasher);
+    book.scale().name().hash(&mut hasher);
+    book.scale().speed_mm_s().to_bits().hash(&mut hasher);
+    for (id, hole) in book.holes() {
+        id.hash(&mut hasher);
+        hole.track.hash(&mut hasher);
+        hole.start.0.hash(&mut hasher);
+        hole.length.0.hash(&mut hasher);
+    }
+    for (id, time, event) in book.events() {
+        id.hash(&mut hasher);
+        time.0.hash(&mut hasher);
+        format!("{event:?}").hash(&mut hasher);
+    }
+    hasher.finish()
+}
+
+fn font_stamp(soundfont: Option<&[u8]>) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    match soundfont {
+        Some(bytes) => bytes.hash(&mut hasher),
+        None => 0u8.hash(&mut hasher),
+    }
+    hasher.finish()
 }

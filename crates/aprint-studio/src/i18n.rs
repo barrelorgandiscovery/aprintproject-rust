@@ -596,6 +596,7 @@ catalog! {
     created_book: { en: "Created {name}.", fr: "Créé : {name}.", nl: "Gemaakt: {name}.", de: "Angelegt: {name}." }
     welcome_web: { en: "Open a book from the File menu, or drop a .book file.", fr: "Ouvrez un carton d'orgue par le menu Fichier, ou déposez un fichier .book.", nl: "Open een boek via het menu Bestand, of zet een .book-bestand neer.", de: "Öffnen Sie ein Buch über das Menü Datei, oder legen Sie eine .book-Datei ab." }
     loading_instruments: { en: "Loading the shipped instruments.", fr: "Chargement des instruments fournis.", nl: "De meegeleverde instrumenten worden geladen.", de: "Die mitgelieferten Instrumente werden geladen." }
+    waiting_for_instrument: { en: "Waiting for {name}.", fr: "En attente de {name}.", nl: "Wachten op {name}.", de: "Warten auf {name}." }
     loaded_instruments: { en: "Loaded {instruments} instruments.", fr: "{instruments} instruments chargés.", nl: "{instruments} instrumenten geladen.", de: "{instruments} Instrumente geladen." }
     could_not_load_instruments: { en: "Could not load the shipped instruments: {err}", fr: "Impossible de charger les instruments fournis : {err}", nl: "Kan de meegeleverde instrumenten niet laden: {err}", de: "Die mitgelieferten Instrumente konnten nicht geladen werden: {err}" }
     open_book_first: { en: "Open a book first.", fr: "Ouvrez d'abord un carton d'orgue.", nl: "Open eerst een boek.", de: "Öffnen Sie zuerst ein Buch." }
