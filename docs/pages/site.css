@@ -60,6 +60,16 @@ a { color: var(--accent); }
 }
 .langs a { text-decoration: none; }
 .langs a:hover { text-decoration: underline; }
+.offer {
+  margin: 0 0 1.5rem;
+  padding: 0.85rem 1rem;
+  background: #fff;
+  border: 1px solid var(--line);
+  font-family: "Segoe UI", system-ui, sans-serif;
+  font-size: 0.95rem;
+}
+.offer a { font-weight: 600; }
+.offer a + a { margin-left: 0.85rem; }
 nav.pages {
   display: flex;
   flex-wrap: wrap;
