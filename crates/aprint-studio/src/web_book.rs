@@ -1,11 +1,11 @@
-//! Example book named by the page query, fetched beside the studio.
+//! Book named by the page query, fetched from a relative or absolute URL.
 
 use std::sync::mpsc::{self, Receiver, Sender};
 
 use eframe::egui;
 use wasm_bindgen_futures::spawn_local;
 
-use crate::example_book::{example_book_name, example_book_url};
+use crate::example_book::resolve_book_query;
 
 pub enum Msg {
     Book { name: String, bytes: Vec<u8> },
@@ -17,19 +17,31 @@ pub struct Port {
 }
 
 impl Port {
-    /// Starts a fetch when the page query names a public example book.
+    /// Starts a fetch when the page query names a book.
     pub fn start(ctx: &egui::Context) -> Option<Self> {
         let raw = query_book()?;
         let (tx, rx) = mpsc::channel();
         let ctx = ctx.clone();
-        match example_book_name(&raw) {
-            Some(name) => {
-                let name = name.to_string();
+        match resolve_book_query(&raw) {
+            Some(open) => {
                 spawn_local(async move {
-                    let url = example_book_url(&name);
-                    match crate::web_library::fetch_bytes(&url).await {
-                        Ok(bytes) => deliver(&ctx, &tx, Msg::Book { name, bytes }),
-                        Err(err) => deliver(&ctx, &tx, Msg::Failed { name, err }),
+                    match crate::web_library::fetch_bytes(&open.url).await {
+                        Ok(bytes) => deliver(
+                            &ctx,
+                            &tx,
+                            Msg::Book {
+                                name: open.name,
+                                bytes,
+                            },
+                        ),
+                        Err(err) => deliver(
+                            &ctx,
+                            &tx,
+                            Msg::Failed {
+                                name: open.name,
+                                err,
+                            },
+                        ),
                     }
                 });
             }
@@ -39,7 +51,7 @@ impl Port {
                     &tx,
                     Msg::Failed {
                         name: raw,
-                        err: "the book name is not a public example file".into(),
+                        err: crate::i18n::t().book_query_invalid.into(),
                     },
                 );
             }

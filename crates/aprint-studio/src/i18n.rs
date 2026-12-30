@@ -681,6 +681,7 @@ catalog! {
     saved_path: { en: "Saved {path}", fr: "Enregistré : {path}", nl: "Opgeslagen: {path}", de: "Gespeichert: {path}" }
     saved_2010: { en: "Saved 2010 format to {path}", fr: "Format 2010 enregistré dans {path}", nl: "2010-formaat opgeslagen in {path}", de: "2010-Format gespeichert unter {path}" }
     could_not_open: { en: "Could not open {name}: {err}", fr: "Impossible d'ouvrir {name} : {err}", nl: "Kan {name} niet openen: {err}", de: "Konnte {name} nicht öffnen: {err}" }
+    book_query_invalid: { en: "the address is not a relative or http(s) link to a .book file", fr: "l'adresse n'est pas un lien relatif ou http(s) vers un fichier .book", nl: "het adres is geen relatieve of http(s)-link naar een .book-bestand", de: "die Adresse ist kein relativer oder http(s)-Link auf eine .book-Datei" }
     could_not_open_utf8: { en: "Could not open {name}: the file is not UTF-8", fr: "Impossible d'ouvrir {name} : le fichier n'est pas en UTF-8", nl: "Kan {name} niet openen: het bestand is geen UTF-8", de: "Konnte {name} nicht öffnen: die Datei ist kein UTF-8" }
     could_not_encode: { en: "Could not encode the book: {err}", fr: "Impossible d'encoder le carton d'orgue : {err}", nl: "Kan het boek niet coderen: {err}", de: "Konnte das Buch nicht kodieren: {err}" }
     could_not_save: { en: "Could not save: {err}", fr: "Impossible d'enregistrer : {err}", nl: "Kan niet opslaan: {err}", de: "Konnte nicht speichern: {err}" }
