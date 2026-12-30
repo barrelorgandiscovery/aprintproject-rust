@@ -193,7 +193,7 @@ fn write_track(
         } => {
             write_optional_mm(writer, "delay", *delay)?;
             write_optional_mm(writer, "fixedlength", *length)?;
-            write_text(writer, "mididef", &midi.to_string())?;
+            write_text(writer, "mididef", &drum_code(*midi))?;
         }
         TrackDef::RegisterStart {
             group,
@@ -508,6 +508,15 @@ fn parse_drum_midi(raw: &str) -> Result<u8, FormatError> {
         }
     }
     Err(FormatError::message(format!("unknown percussion {text}")))
+}
+
+/// The name APrint Java looks for. It does not read a number here. A key
+/// without a name keeps its number.
+fn drum_code(midi: u8) -> String {
+    DRUMS
+        .iter()
+        .find(|(_, code)| *code == midi)
+        .map_or_else(|| midi.to_string(), |(name, _)| (*name).to_string())
 }
 
 fn midi_u8(code: i32) -> Result<u8, FormatError> {

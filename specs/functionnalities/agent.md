@@ -9,7 +9,7 @@ A program outside the studio can call operations on the open session and read th
 | Id | Function | Slice |
 |---|---|---|
 | F-57 | With the server enabled, list and read scales, instruments, and open books; open, edit, check, save, play, and stop a book; run a script; search the library; list the named windows and the desk; focus a window; highlight a named control or hole; and return a picture of a named window | Later |
-| F-58 | With the server left disabled, nothing listens | Later |
+| F-58 | With the server left disabled, nothing listens. A preference, off by default, starts it with the studio | Later |
 
 Search answers only once [F-47](scripts.md) exists. Script commands answer only once [F-46](scripts.md) exists. Punch, scan, recognition, and the model editor join the catalog when those windows exist.
 

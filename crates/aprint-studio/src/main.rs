@@ -79,6 +79,14 @@ fn main() -> ExitCode {
         }
         let mut host = aprint_host::Host::new();
         aprint_app::load_extensions(&mut host);
+        if args.mcp_stdio {
+            if let Err(err) = aprint_studio::serve_stdio(host, args.repository, args.file, language)
+            {
+                eprintln!("{err}");
+                return ExitCode::from(1);
+            }
+            return ExitCode::SUCCESS;
+        }
         let (client, inbox) = aprint_host::agent_channel();
         let local = match aprint_app::start_local_mcp(client.clone()) {
             Ok(local) => local,
@@ -87,24 +95,14 @@ fn main() -> ExitCode {
                 return ExitCode::from(1);
             }
         };
-        let started = if args.mcp {
+        let server = if args.mcp {
             match aprint_app::start_mcp(client.clone(), args.mcp_port) {
                 Ok(server) => {
                     eprintln!(
                         "MCP listening on http://127.0.0.1:{}/mcp",
                         server.addr.port()
                     );
-                    // Keep the listener alive for the studio session.
-                    std::mem::forget(server);
-                    aprint_studio::run_with_agent(
-                        host,
-                        args.repository,
-                        args.file,
-                        language,
-                        Some(inbox),
-                        Some(client),
-                        Some(local),
-                    )
+                    Some(server)
                 }
                 Err(err) => {
                     eprintln!("Could not start MCP: {err}");
@@ -112,16 +110,21 @@ fn main() -> ExitCode {
                 }
             }
         } else {
-            aprint_studio::run_with_agent(
-                host,
-                args.repository,
-                args.file,
-                language,
-                Some(inbox),
-                Some(client),
-                Some(local),
-            )
+            None
         };
+        let started = aprint_studio::run_with_agent(
+            host,
+            args.repository,
+            args.file,
+            language,
+            aprint_studio::AgentLink {
+                inbox,
+                client,
+                local: Some(local),
+                server,
+                port: args.mcp_port,
+            },
+        );
         if let Err(err) = started {
             eprintln!("{err}");
             return ExitCode::from(1);
@@ -153,11 +156,15 @@ struct Args {
     #[arg(long)]
     new_instrument: bool,
 
-    /// Start the MCP server on loopback. Off unless this flag is set.
+    /// Start the MCP server on loopback for this session, whatever the preferences say.
     #[arg(long)]
     mcp: bool,
 
-    /// MCP port. Used only with `--mcp`.
+    /// Serve MCP on standard input and output, without a window.
+    #[arg(long, conflicts_with_all = ["mcp", "instrument", "new_instrument"])]
+    mcp_stdio: bool,
+
+    /// MCP port, for `--mcp` and for the server started by the preferences.
     #[arg(long, default_value_t = aprint_host::AGENT_PORT)]
     mcp_port: u16,
 

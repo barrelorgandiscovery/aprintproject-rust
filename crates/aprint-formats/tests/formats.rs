@@ -238,7 +238,8 @@ fn book_2016_round_trip_and_2010_save() {
         "{xml}"
     );
     assert!(xml.contains(">C5<"), "{xml}");
-    assert!(xml.contains(">36<"), "{xml}");
+    // APrint Java looks a drum up by name and does not read a number.
+    assert!(xml.contains("<mididef>BASS_DRUM_1</mididef>"), "{xml}");
     let loaded = read_book(&xml).unwrap();
     assert_eq!(loaded, book);
 
@@ -247,6 +248,7 @@ fn book_2016_round_trip_and_2010_save() {
         old.contains("http://barrelorgandiscovery.org/virtualbook/2010"),
         "{old}"
     );
+    assert!(old.contains("<mididef>BASS_DRUM_1</mididef>"), "{old}");
     let loaded_old = read_book(&old).unwrap();
     assert_eq!(loaded_old, book);
 }

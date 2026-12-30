@@ -34,6 +34,19 @@ impl AgentBackend for AgentClient {
     }
 }
 
+/// Serves MCP on standard input and output. Returns once the input is closed.
+pub fn serve_stdio(backend: Arc<dyn AgentBackend>) -> anyhow::Result<()> {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()?;
+    runtime.block_on(async move {
+        let running =
+            rmcp::ServiceExt::serve(AprintMcp::new(backend), rmcp::transport::stdio()).await?;
+        running.waiting().await?;
+        Ok(())
+    })
+}
+
 /// Running HTTP listener. Dropping it asks the server to stop.
 pub struct McpServer {
     shutdown: tokio_util::sync::CancellationToken,

@@ -112,6 +112,14 @@ impl AgentInbox {
     pub fn try_recv(&self) -> Option<(AgentCall, Sender<AgentReply>)> {
         self.rx.try_recv().ok()
     }
+
+    /// Next call, waiting up to `timeout`. Disconnected once every client is gone.
+    pub fn recv_timeout(
+        &self,
+        timeout: Duration,
+    ) -> Result<(AgentCall, Sender<AgentReply>), RecvTimeoutError> {
+        self.rx.recv_timeout(timeout)
+    }
 }
 
 /// Pair a client with the inbox the studio owns.
@@ -462,6 +470,11 @@ pub fn catalog() -> &'static [CommandDesc] {
         CommandDesc {
             id: "export.movie",
             label: "Export movie",
+            edits: false,
+        },
+        CommandDesc {
+            id: "job.cancel",
+            label: "Stop an export job",
             edits: false,
         },
     ]

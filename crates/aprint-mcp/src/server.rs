@@ -23,7 +23,7 @@ pub struct AprintMcp {
 
 #[derive(Debug, Deserialize, rmcp::schemars::JsonSchema)]
 pub struct QueryArgs {
-    /// session, desk, book, scale, holes, music, checks, library, instrument, capabilities, tuning, midi, midi_fit, model, catalog, or help
+    /// session, desk, book, scale, holes, music, checks, library, instrument, capabilities, tuning, midi, midi_fit, model, jobs, catalog, or help
     pub target: String,
     #[serde(default)]
     pub book: Option<usize>,
@@ -41,10 +41,17 @@ pub struct QueryArgs {
     pub name: Option<String>,
     #[serde(default)]
     pub topic: Option<String>,
+    /// A MIDI file, or one .book file to read without opening it
     #[serde(default)]
     pub path: Option<String>,
     #[serde(default)]
     pub instrument: Option<String>,
+    /// .book files or folders, for checks
+    #[serde(default)]
+    pub files: Option<Vec<String>>,
+    /// Number of an export job, for jobs
+    #[serde(default)]
+    pub job: Option<u64>,
 }
 
 #[derive(Debug, Deserialize, rmcp::schemars::JsonSchema)]
@@ -99,7 +106,7 @@ impl AprintMcp {
 impl AprintMcp {
     /// Read the session, desk, book, holes, checks, library, catalog, or help.
     #[tool(
-        description = "Read the studio. target is session, desk, book, scale, holes, music, checks, library, instrument, capabilities, tuning, midi, midi_fit, model, catalog, or help. scale lists tracks with midi and group. holes include midi, and selected true lists only the selected ones. desk has selected: the time, bars, tracks, and groups of the selection. music gives tempo, time signature, estimated key, and the chord of each bar, with the notes by group when start_us or end_us is set. tuning measures the recordings of an instrument in cents. midi and midi_fit need path or name. model reads the graph of the model editor. catalog and help accept name or topic; help topic lua gives the script rules."
+        description = "Read the studio. target is session, desk, book, scale, holes, music, checks, library, instrument, capabilities, tuning, midi, midi_fit, model, jobs, catalog, or help. scale lists tracks with midi and group. holes include midi, and selected true lists only the selected ones. desk has selected: the time, bars, tracks, and groups of the selection. music gives tempo, time signature, estimated key, and the chord of each bar, with the notes by group when start_us or end_us is set. tuning measures the recordings of an instrument in cents. midi and midi_fit need path or name. book, scale, holes, music, and checks also take path, one .book file, and leave the tabs alone; checks takes files, a list of .book files or folders. jobs follows the exports, with job for one of them. model reads the graph of the model editor. catalog and help accept name or topic; help topic lua gives the script rules."
     )]
     fn query(&self, Parameters(args): Parameters<QueryArgs>) -> Result<CallToolResult, McpError> {
         self.invoke(AgentCall::Query {
@@ -114,13 +121,15 @@ impl AprintMcp {
                 "topic": args.topic,
                 "path": args.path,
                 "instrument": args.instrument,
+                "files": args.files,
+                "job": args.job,
             }),
         })
     }
 
     /// Run one catalog command. Same ids as the menus.
     #[tool(
-        description = "Run one catalog command id. book.new needs args.instrument. book.open needs args.path or args.name. midi.fit ranks transpositions. midi.import needs confirm after the person accepts. export.wav writes a file. hole.add_many adds holes in one undo. script.run runs Lua on the open book: args.source or args.name, args.parameters, args.dry_run. chord.voice puts args.chords, such as Dm7 and G7, on playable tracks and writes nothing. play.preview plays args.chords or args.holes without writing them. model.build opens a graph from args.boxes and args.links, model.run runs it. Other examples: edit.merge, instrument.select, play.start."
+        description = "Run one catalog command id. book.new needs args.instrument. book.open needs args.path or args.name. midi.fit ranks transpositions. midi.import needs confirm after the person accepts. export.wav and export.ogg write a file, say whether they played the recordings or plain tones, and take args.files for several books; book.save_2010 takes args.files with args.folder. hole.add_many adds holes in one undo. script.run runs Lua on the open book: args.source or args.name, args.parameters, args.dry_run. chord.voice puts args.chords, such as Dm7 and G7, on playable tracks and writes nothing. play.preview plays args.chords or args.holes without writing them. model.build opens a graph from args.boxes and args.links, model.run runs it. Other examples: edit.merge, instrument.select, play.start."
     )]
     fn command(
         &self,
@@ -324,7 +333,13 @@ pub async fn serve_http(
             .with_legacy_session_mode(false),
     );
     let router = axum::Router::new().route_service("/mcp", service);
-    let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await?;
+    let listener = match tokio::net::TcpListener::bind(("127.0.0.1", port)).await {
+        Ok(listener) => listener,
+        Err(err) => {
+            let _ = ready.send(Err(anyhow::anyhow!("port {port}: {err}")));
+            return Ok(());
+        }
+    };
     let addr = listener.local_addr()?;
     let _ = ready.send(Ok(addr));
     axum::serve(listener, router)

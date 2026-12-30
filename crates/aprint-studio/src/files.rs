@@ -621,8 +621,10 @@ pub fn write_export_file(
     book: &aprint_kernel::Book,
     soundfont: Option<&[u8]>,
     kind: &ExportKind,
+    progress: Option<&AtomicU32>,
+    cancel: Option<&AtomicBool>,
 ) -> Result<(), String> {
-    write_export(path, book, soundfont, kind, None, None).map_err(|err| match err {
+    write_export(path, book, soundfont, kind, progress, cancel).map_err(|err| match err {
         ExportError::Failed(message) => message,
         ExportError::Cancelled => "export cancelled".into(),
     })
