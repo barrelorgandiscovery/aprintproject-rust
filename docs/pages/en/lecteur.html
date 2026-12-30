@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Online player — APrint Studio</title>
+  <meta name="description" content="Host your own .book files and open them in the online studio for display and playback.">
+  <link rel="stylesheet" href="../site.css">
+  <link rel="alternate" hreflang="fr" href="../lecteur.html">
+  <link rel="alternate" hreflang="en" href="lecteur.html">
+  <link rel="alternate" hreflang="de" href="../de/lecteur.html">
+  <link rel="alternate" hreflang="nl" href="../nl/lecteur.html">
+</head>
+<body>
+  <main>
+    <nav class="langs" aria-label="Language">
+      <a href="../lecteur.html" hreflang="fr">Français</a>
+      <strong>English</strong>
+      <a href="../de/lecteur.html" hreflang="de">Deutsch</a>
+      <a href="../nl/lecteur.html" hreflang="nl">Nederlands</a>
+    </nav>
+    <p><a href="./">Home</a></p>
+    <h1>Online player</h1>
+    <p class="lede">Host your books, then open them in the browser studio to show and play them.</p>
+    <p>
+      The online studio is a WebAssembly player. The visitor sees the carton
+      and the staff score, and hears the organ. Nothing to install. The browser
+      must be able to draw the page: WebGPU, or WebGL2 in Firefox.
+    </p>
+    <p>
+      The published player is
+      <a href="../studio/">https://barrelorgandiscovery.github.io/aprintproject-rust/studio/</a>.
+      Add <code>?book=</code> to open a book on arrival.
+    </p>
+
+    <h2>Link to the public player</h2>
+    <p>
+      Put the <code>.book</code> file on your site, then point at the public
+      player with the absolute address of the book:
+    </p>
+    <pre><code>https://barrelorgandiscovery.github.io/aprintproject-rust/studio/?book=https://example.org/books/mazurka.book</code></pre>
+    <p>In an HTML page, encode the <code>book</code> value:</p>
+    <pre><code>&lt;a href="https://barrelorgandiscovery.github.io/aprintproject-rust/studio/?book=https%3A%2F%2Fexample.org%2Fbooks%2Fmazurka.book"&gt;Show and play&lt;/a&gt;</code></pre>
+    <p>
+      Example with a book already published on this site:
+      <a href="../studio/?book=https://barrelorgandiscovery.github.io/aprintproject-rust/exemples/books/invention-bach.book">open Bach’s Invention</a>.
+    </p>
+
+    <h2>Value of book=</h2>
+    <p>The studio accepts three forms. The file path must end with <code>.book</code>.</p>
+    <ul>
+      <li>An example book name from this site: <code>invention-bach.book</code></li>
+      <li>A path relative to the player page: <code>../exemples/books/invention-bach.book</code></li>
+      <li>An absolute <code>http</code> or <code>https</code> URL</li>
+    </ul>
+    <p>
+      A relative path is read from the studio page, not from your page.
+      With the public player, give the absolute URL of your file.
+      You can also try
+      <a href="../studio/?book=../exemples/books/menuet-bach.book">the minuet by relative path</a>.
+    </p>
+
+    <h2>Book on another site</h2>
+    <p>
+      The browser downloads the book from the studio page. If the file is on
+      another site, that site must allow the read. For a public file, this
+      header is enough:
+    </p>
+    <pre><code>Access-Control-Allow-Origin: *</code></pre>
+    <p>
+      You can also allow only the player origin:
+      <code>https://barrelorgandiscovery.github.io</code>.
+      GitHub Pages does not send this header. In that case, host the player
+      beside your books.
+    </p>
+
+    <h2>Host the player with your books</h2>
+    <p>
+      Build the studio folder, put it on your site, and place your
+      <code>.book</code> files beside it:
+    </p>
+    <pre><code>./scripts/build-web-studio.sh site/studio</code></pre>
+    <p>From a page on your site:</p>
+    <pre><code>&lt;a href="studio/?book=../books/mazurka.book"&gt;Show and play&lt;/a&gt;</code></pre>
+    <p>
+      The player and the book then share one origin, so the browser does not
+      require CORS. Keep the <code>studio</code> folder whole:
+      <code>index.html</code>, <code>pkg/</code>, <code>repository/</code>, and
+      the other files the script writes.
+    </p>
+    <p>
+      For a trial on this computer:
+      <code>./launch-web-studio.sh</code>.
+    </p>
+
+    <h2>What the visitor can do</h2>
+    <ul>
+      <li>See the carton and the staff score, with one playhead</li>
+      <li>Play, stop, and rewind</li>
+      <li>Open another <code>.book</code> from the File menu, or by dropping it on the page</li>
+      <li>Hear the instrument named in the book, from the bundles shipped with the player</li>
+    </ul>
+    <p>
+      Editing, saving, and MIDI import stay available in the browser.
+      The instrument editor, scripts, and desktop exports stay in the local application.
+    </p>
+
+    <nav class="pages">
+      <a href="./">Home</a>
+      <a href="../studio/">Studio in the browser</a>
+      <a href="exemples.html">Example books</a>
+      <a href="scripting/">Scripting guide</a>
+      <a href="../mcp/README.md">MCP tutorial</a>
+      <a href="https://github.com/barrelorgandiscovery/aprintproject-rust">Source</a>
+      <a href="https://github.com/barrelorgandiscovery/aprintproject-rust/blob/main/LICENSE">GPL-3.0-or-later</a>
+    </nav>
+    <footer>
+      Copyright (C) 2026 Patrice Freydiere.
+      The studio interface is English, French, Dutch, and German.
+    </footer>
+  </main>
+</body>
+</html>

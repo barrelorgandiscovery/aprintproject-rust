@@ -8,6 +8,8 @@ Open a `.book` from your own collection. Public example books, arranged by AI, a
 
 **Try it in the browser, with nothing to install:** [https://barrelorgandiscovery.github.io/aprintproject-rust/studio/](https://barrelorgandiscovery.github.io/aprintproject-rust/studio/)
 
+To open a hosted `.book` in that player, add `?book=` with the file address. The [online player page](https://barrelorgandiscovery.github.io/aprintproject-rust/lecteur.html) shows the link, CORS, and self-hosting.
+
 <video controls poster="docs/images/invention-bach.jpg" src="docs/images/invention-bach.mp4"></video>
 
 New features in this generation: the carton and the staff score share the red playhead, the instrument bundle keeps the organ’s picture with its scale and samples, and the model editor turns a MIDI file into a 52 Limonaire book on a wired graph. The same book window runs in the browser.
@@ -151,12 +153,14 @@ The original studio classified those pixels with Fiji and Trainable Weka. This r
 | Recognition | A window that reads holes from a carton picture, trains on labels you paint, and can save a book. | |
 | Machines | | Punch and laser output, G-code, and the scan wizard that builds a strip from a camera or a film. |
 | Library | The bundles you point the studio at, including the ones shipped in `data/repository`. | Search across that library. |
-| Web | A WebAssembly build of the book window, with the shipped instruments. Open a `.book` from the File menu, or drop one on the page. Hearing uses the browser’s audio and the instrument samples. | |
+| Web | A WebAssembly build of the book window, with the shipped instruments. Open a `.book` from the File menu, drop one on the page, or pass `?book=` with an example name, a relative path, or an `http`/`https` URL. Hearing uses the browser’s audio and the instrument samples. | |
 | Agent | Start with `--mcp`. An LLM host reads the desk and runs the same commands as the menus. | |
 
 ## In the browser
 
 Open [APrint Studio online](https://barrelorgandiscovery.github.io/aprintproject-rust/studio/). The same studio compiles to WebAssembly and starts on a page canvas (`WebHandle` in `crates/aprint-studio/src/web.rs`). GitHub Pages publishes that build. The page loads the instrument bundles in `data/repository`, so a visitor can open a book, see the carton and the staff score, choose its instrument, and hear the samples with nothing to install.
+
+A site can host its own `.book` files and link visitors to the player with `studio/?book=`. The value is an example file name, a path relative to the player page, or an absolute `http`/`https` URL. A book on another origin opens when that host allows the studio page to read it. The published note is the [online player page](https://barrelorgandiscovery.github.io/aprintproject-rust/lecteur.html).
 
 The working address is that Pages URL. GitHub lists the source files of this repository.
 
@@ -276,6 +280,7 @@ The published guide is French first, then English, German, and Dutch. French is 
 - [Deutsch](https://barrelorgandiscovery.github.io/aprintproject-rust/de/)
 - [Nederlands](https://barrelorgandiscovery.github.io/aprintproject-rust/nl/)
 - [Studio in the browser](https://barrelorgandiscovery.github.io/aprintproject-rust/studio/)
+- [Online player](https://barrelorgandiscovery.github.io/aprintproject-rust/lecteur.html)
 
 The English book that the binding test checks is `docs/scripting`. French, German, and Dutch are `docs/l10n/fr`, `docs/l10n/de`, and `docs/l10n/nl`.
 

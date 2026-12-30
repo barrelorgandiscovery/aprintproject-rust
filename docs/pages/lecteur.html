@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lecteur en ligne — APrint Studio</title>
+  <meta name="description" content="Hébergez vos fichiers .book et ouvrez-les dans le studio en ligne pour l’affichage et le jeu.">
+  <link rel="stylesheet" href="site.css">
+  <link rel="alternate" hreflang="fr" href="lecteur.html">
+  <link rel="alternate" hreflang="en" href="en/lecteur.html">
+  <link rel="alternate" hreflang="de" href="de/lecteur.html">
+  <link rel="alternate" hreflang="nl" href="nl/lecteur.html">
+</head>
+<body>
+  <main>
+    <nav class="langs" aria-label="Langue">
+      <strong>Français</strong>
+      <a href="en/lecteur.html" hreflang="en">English</a>
+      <a href="de/lecteur.html" hreflang="de">Deutsch</a>
+      <a href="nl/lecteur.html" hreflang="nl">Nederlands</a>
+    </nav>
+    <p><a href="./">Accueil</a></p>
+    <h1>Lecteur en ligne</h1>
+    <p class="lede">Hébergez vos cartons, puis ouvrez-les dans le studio du navigateur pour les voir et les jouer.</p>
+    <p>
+      Le studio en ligne est un lecteur WebAssembly. Le visiteur voit le carton
+      et la partition, et entend l’orgue. Rien à installer. Il faut un
+      navigateur capable de dessiner la page : WebGPU, ou WebGL2 dans Firefox.
+    </p>
+    <p>
+      Le lecteur publié est
+      <a href="studio/">https://barrelorgandiscovery.github.io/aprintproject-rust/studio/</a>.
+      Ajoutez <code>?book=</code> pour ouvrir un carton dès l’arrivée.
+    </p>
+
+    <h2>Lien vers le lecteur public</h2>
+    <p>
+      Placez le fichier <code>.book</code> sur votre site, puis pointez vers le
+      lecteur public avec l’adresse absolue du carton :
+    </p>
+    <pre><code>https://barrelorgandiscovery.github.io/aprintproject-rust/studio/?book=https://example.org/cartons/mazurka.book</code></pre>
+    <p>Dans une page HTML, encodez la valeur de <code>book</code> :</p>
+    <pre><code>&lt;a href="https://barrelorgandiscovery.github.io/aprintproject-rust/studio/?book=https%3A%2F%2Fexample.org%2Fcartons%2Fmazurka.book"&gt;Voir et jouer&lt;/a&gt;</code></pre>
+    <p>
+      Exemple avec un carton déjà publié sur ce site :
+      <a href="studio/?book=https://barrelorgandiscovery.github.io/aprintproject-rust/exemples/books/invention-bach.book">ouvrir l’Invention de Bach</a>.
+    </p>
+
+    <h2>Valeur de book=</h2>
+    <p>Le studio accepte trois formes. Le chemin du fichier doit finir par <code>.book</code>.</p>
+    <ul>
+      <li>Un nom de carton d’exemple de ce site : <code>invention-bach.book</code></li>
+      <li>Un chemin relatif à la page du lecteur : <code>../exemples/books/invention-bach.book</code></li>
+      <li>Une URL absolue <code>http</code> ou <code>https</code></li>
+    </ul>
+    <p>
+      Un chemin relatif est lu depuis la page du studio, pas depuis votre page.
+      Avec le lecteur public, donnez l’URL absolue de votre fichier.
+      Essayez aussi
+      <a href="studio/?book=../exemples/books/menuet-bach.book">le menuet par chemin relatif</a>.
+    </p>
+
+    <h2>Carton sur un autre site</h2>
+    <p>
+      Le navigateur télécharge le carton depuis la page du studio. Si le
+      fichier est sur un autre site, ce site doit autoriser la lecture. Pour un
+      fichier public, l’en-tête suivant suffit :
+    </p>
+    <pre><code>Access-Control-Allow-Origin: *</code></pre>
+    <p>
+      Vous pouvez aussi n’autoriser que l’origine du lecteur :
+      <code>https://barrelorgandiscovery.github.io</code>.
+      GitHub Pages n’envoie pas cet en-tête. Dans ce cas, hébergez le lecteur
+      à côté de vos cartons.
+    </p>
+
+    <h2>Héberger le lecteur avec vos cartons</h2>
+    <p>
+      Construisez le dossier du studio, placez-le sur votre site, et posez vos
+      fichiers <code>.book</code> à côté :
+    </p>
+    <pre><code>./scripts/build-web-studio.sh site/studio</code></pre>
+    <p>Depuis une page de votre site :</p>
+    <pre><code>&lt;a href="studio/?book=../cartons/mazurka.book"&gt;Voir et jouer&lt;/a&gt;</code></pre>
+    <p>
+      Le lecteur et le carton sont alors sur la même origine : le navigateur
+      n’exige pas CORS. Le dossier <code>studio</code> doit rester entier :
+      <code>index.html</code>, <code>pkg/</code>, <code>repository/</code> et
+      les autres fichiers produits par le script.
+    </p>
+    <p>
+      Pour un essai sur cette machine :
+      <code>./launch-web-studio.sh</code>.
+    </p>
+
+    <h2>Ce que le visiteur peut faire</h2>
+    <ul>
+      <li>Voir le carton et la partition, avec la même tête de lecture</li>
+      <li>Jouer, arrêter, revenir au début</li>
+      <li>Ouvrir un autre <code>.book</code> par le menu Fichier, ou en le déposant sur la page</li>
+      <li>Entendre l’instrument nommé dans le carton, parmi les paquets livrés avec le lecteur</li>
+    </ul>
+    <p>
+      L’édition, l’enregistrement et l’import MIDI restent disponibles dans le
+      navigateur. L’éditeur d’instrument, les scripts et les exports du bureau
+      restent sur l’application locale.
+    </p>
+
+    <nav class="pages">
+      <a href="./">Accueil</a>
+      <a href="studio/">Studio dans le navigateur</a>
+      <a href="exemples.html">Cartons d’exemple</a>
+      <a href="scripting/">Guide des scripts</a>
+      <a href="mcp/README.md">Tutoriel MCP</a>
+      <a href="https://github.com/barrelorgandiscovery/aprintproject-rust">Source</a>
+      <a href="https://github.com/barrelorgandiscovery/aprintproject-rust/blob/main/LICENSE">GPL-3.0-or-later</a>
+    </nav>
+    <footer>
+      Copyright (C) 2026 Patrice Freydiere.
+      L’interface du studio est en anglais, en français, en néerlandais et en allemand.
+    </footer>
+  </main>
+</body>
+</html>

@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Online-Player — APrint Studio</title>
+  <meta name="description" content="Eigene .book-Dateien hosten und im Online-Studio zum Anzeigen und Abspielen öffnen.">
+  <link rel="stylesheet" href="../site.css">
+  <link rel="alternate" hreflang="fr" href="../lecteur.html">
+  <link rel="alternate" hreflang="en" href="../en/lecteur.html">
+  <link rel="alternate" hreflang="de" href="lecteur.html">
+  <link rel="alternate" hreflang="nl" href="../nl/lecteur.html">
+</head>
+<body>
+  <main>
+    <nav class="langs" aria-label="Sprache">
+      <a href="../lecteur.html" hreflang="fr">Français</a>
+      <a href="../en/lecteur.html" hreflang="en">English</a>
+      <strong>Deutsch</strong>
+      <a href="../nl/lecteur.html" hreflang="nl">Nederlands</a>
+    </nav>
+    <p><a href="./">Startseite</a></p>
+    <h1>Online-Player</h1>
+    <p class="lede">Hosten Sie Ihre Bücher und öffnen Sie sie im Browser-Studio, um sie zu zeigen und abzuspielen.</p>
+    <p>
+      Das Online-Studio ist ein WebAssembly-Player. Der Besucher sieht den
+      Karton und die Partitur und hört die Orgel. Nichts zu installieren. Der
+      Browser muss die Seite zeichnen können: WebGPU, oder WebGL2 in Firefox.
+    </p>
+    <p>
+      Der veröffentlichte Player ist
+      <a href="../studio/">https://barrelorgandiscovery.github.io/aprintproject-rust/studio/</a>.
+      Fügen Sie <code>?book=</code> hinzu, um ein Buch beim Öffnen zu laden.
+    </p>
+
+    <h2>Link zum öffentlichen Player</h2>
+    <p>
+      Legen Sie die <code>.book</code>-Datei auf Ihre Website und zeigen Sie
+      mit der absoluten Adresse des Buches auf den öffentlichen Player:
+    </p>
+    <pre><code>https://barrelorgandiscovery.github.io/aprintproject-rust/studio/?book=https://example.org/books/mazurka.book</code></pre>
+    <p>In einer HTML-Seite kodieren Sie den Wert von <code>book</code>:</p>
+    <pre><code>&lt;a href="https://barrelorgandiscovery.github.io/aprintproject-rust/studio/?book=https%3A%2F%2Fexample.org%2Fbooks%2Fmazurka.book"&gt;Anzeigen und abspielen&lt;/a&gt;</code></pre>
+    <p>
+      Beispiel mit einem Buch, das schon auf dieser Website liegt:
+      <a href="../studio/?book=https://barrelorgandiscovery.github.io/aprintproject-rust/exemples/books/invention-bach.book">Bachs Invention öffnen</a>.
+    </p>
+
+    <h2>Wert von book=</h2>
+    <p>Das Studio nimmt drei Formen an. Der Dateipfad muss auf <code>.book</code> enden.</p>
+    <ul>
+      <li>Ein Beispielbuchname dieser Website: <code>invention-bach.book</code></li>
+      <li>Ein Pfad relativ zur Player-Seite: <code>../exemples/books/invention-bach.book</code></li>
+      <li>Eine absolute <code>http</code>- oder <code>https</code>-URL</li>
+    </ul>
+    <p>
+      Ein relativer Pfad wird von der Studio-Seite gelesen, nicht von Ihrer Seite.
+      Beim öffentlichen Player geben Sie die absolute URL Ihrer Datei an.
+      Sie können auch
+      <a href="../studio/?book=../exemples/books/menuet-bach.book">das Menuett über einen relativen Pfad</a>
+      öffnen.
+    </p>
+
+    <h2>Buch auf einer anderen Website</h2>
+    <p>
+      Der Browser lädt das Buch von der Studio-Seite. Liegt die Datei auf einer
+      anderen Website, muss diese das Lesen erlauben. Für eine öffentliche
+      Datei reicht dieser Header:
+    </p>
+    <pre><code>Access-Control-Allow-Origin: *</code></pre>
+    <p>
+      Sie können auch nur die Herkunft des Players erlauben:
+      <code>https://barrelorgandiscovery.github.io</code>.
+      GitHub Pages sendet diesen Header nicht. Hosten Sie dann den Player
+      neben Ihren Büchern.
+    </p>
+
+    <h2>Player und Bücher gemeinsam hosten</h2>
+    <p>
+      Bauen Sie den Studio-Ordner, legen Sie ihn auf Ihre Website und legen
+      Sie Ihre <code>.book</code>-Dateien daneben:
+    </p>
+    <pre><code>./scripts/build-web-studio.sh site/studio</code></pre>
+    <p>Von einer Seite Ihrer Website:</p>
+    <pre><code>&lt;a href="studio/?book=../books/mazurka.book"&gt;Anzeigen und abspielen&lt;/a&gt;</code></pre>
+    <p>
+      Player und Buch teilen dann dieselbe Herkunft, der Browser verlangt kein
+      CORS. Der Ordner <code>studio</code> muss vollständig bleiben:
+      <code>index.html</code>, <code>pkg/</code>, <code>repository/</code> und
+      die anderen Dateien, die das Skript schreibt.
+    </p>
+    <p>
+      Für einen Versuch auf diesem Rechner:
+      <code>./launch-web-studio.sh</code>.
+    </p>
+
+    <h2>Was der Besucher tun kann</h2>
+    <ul>
+      <li>Karton und Partitur sehen, mit derselben Abspiellinie</li>
+      <li>Abspielen, anhalten und zurückspulen</li>
+      <li>Ein anderes <code>.book</code> über das Menü Datei öffnen oder auf die Seite ziehen</li>
+      <li>Das im Buch genannte Instrument hören, aus den mitgelieferten Bündeln</li>
+    </ul>
+    <p>
+      Bearbeiten, Speichern und MIDI-Import bleiben im Browser möglich.
+      Instrumenteneditor, Skripte und Desktop-Exporte bleiben in der lokalen Anwendung.
+    </p>
+
+    <nav class="pages">
+      <a href="./">Startseite</a>
+      <a href="../studio/">Studio im Browser</a>
+      <a href="exemples.html">Beispielbücher</a>
+      <a href="scripting/">Skriptanleitung</a>
+      <a href="../mcp/README.md">MCP-Anleitung</a>
+      <a href="https://github.com/barrelorgandiscovery/aprintproject-rust">Quelltext</a>
+      <a href="https://github.com/barrelorgandiscovery/aprintproject-rust/blob/main/LICENSE">GPL-3.0-or-later</a>
+    </nav>
+    <footer>
+      Copyright (C) 2026 Patrice Freydiere.
+      Die Studio-Oberfläche gibt es auf Englisch, Französisch, Niederländisch und Deutsch.
+    </footer>
+  </main>
+</body>
+</html>

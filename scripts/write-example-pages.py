@@ -44,6 +44,8 @@ COPY = {
         "public": "domaine public",
         "nav_home": "Accueil",
         "nav_studio": "Studio dans le navigateur",
+        "nav_player": "Lecteur en ligne",
+        "player": "lecteur.html",
         "nav_scripting": "Guide des scripts",
         "nav_mcp": "Tutoriel MCP",
         "source": "Source",
@@ -87,6 +89,8 @@ COPY = {
         "public": "public domain",
         "nav_home": "Home",
         "nav_studio": "Studio in the browser",
+        "nav_player": "Online player",
+        "player": "lecteur.html",
         "nav_scripting": "Scripting guide",
         "nav_mcp": "MCP tutorial",
         "source": "Source",
@@ -130,6 +134,8 @@ COPY = {
         "public": "gemeinfrei",
         "nav_home": "Startseite",
         "nav_studio": "Studio im Browser",
+        "nav_player": "Online-Player",
+        "player": "lecteur.html",
         "nav_scripting": "Skriptanleitung",
         "nav_mcp": "MCP-Anleitung",
         "source": "Quelle",
@@ -173,6 +179,8 @@ COPY = {
         "public": "publiek domein",
         "nav_home": "Home",
         "nav_studio": "Studio in de browser",
+        "nav_player": "Online speler",
+        "player": "lecteur.html",
         "nav_scripting": "Scripthandleiding",
         "nav_mcp": "MCP-handleiding",
         "source": "Bron",
@@ -323,6 +331,7 @@ def page(lang: str, items: list[dict[str, str]]) -> str:
     <nav class="pages">
       <a href="{home}">{html.escape(copy["nav_home"])}</a>
       <a href="{copy["studio"]}">{html.escape(copy["nav_studio"])}</a>
+      <a href="{copy["player"]}">{html.escape(copy["nav_player"])}</a>
       <a href="{copy["scripting"]}">{html.escape(copy["nav_scripting"])}</a>
       <a href="{copy["mcp"]}">{html.escape(copy["nav_mcp"])}</a>
       <a href="https://github.com/barrelorgandiscovery/aprintproject-rust">{html.escape(copy["source"])}</a>

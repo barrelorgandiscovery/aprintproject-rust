@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Online speler — APrint Studio</title>
+  <meta name="description" content="Host uw eigen .book-bestanden en open ze in de online studio om ze te tonen en af te spelen.">
+  <link rel="stylesheet" href="../site.css">
+  <link rel="alternate" hreflang="fr" href="../lecteur.html">
+  <link rel="alternate" hreflang="en" href="../en/lecteur.html">
+  <link rel="alternate" hreflang="de" href="../de/lecteur.html">
+  <link rel="alternate" hreflang="nl" href="lecteur.html">
+</head>
+<body>
+  <main>
+    <nav class="langs" aria-label="Taal">
+      <a href="../lecteur.html" hreflang="fr">Français</a>
+      <a href="../en/lecteur.html" hreflang="en">English</a>
+      <a href="../de/lecteur.html" hreflang="de">Deutsch</a>
+      <strong>Nederlands</strong>
+    </nav>
+    <p><a href="./">Home</a></p>
+    <h1>Online speler</h1>
+    <p class="lede">Host uw boeken en open ze in de browserstudio om ze te tonen en af te spelen.</p>
+    <p>
+      De online studio is een WebAssembly-speler. De bezoeker ziet het karton
+      en de partituur, en hoort het orgel. Niets te installeren. De browser
+      moet de pagina kunnen tekenen: WebGPU, of WebGL2 in Firefox.
+    </p>
+    <p>
+      De gepubliceerde speler is
+      <a href="../studio/">https://barrelorgandiscovery.github.io/aprintproject-rust/studio/</a>.
+      Voeg <code>?book=</code> toe om een boek bij aankomst te openen.
+    </p>
+
+    <h2>Link naar de openbare speler</h2>
+    <p>
+      Zet het <code>.book</code>-bestand op uw site en wijs met het absolute
+      adres van het boek naar de openbare speler:
+    </p>
+    <pre><code>https://barrelorgandiscovery.github.io/aprintproject-rust/studio/?book=https://example.org/books/mazurka.book</code></pre>
+    <p>Codeer in een HTML-pagina de waarde van <code>book</code>:</p>
+    <pre><code>&lt;a href="https://barrelorgandiscovery.github.io/aprintproject-rust/studio/?book=https%3A%2F%2Fexample.org%2Fbooks%2Fmazurka.book"&gt;Tonen en afspelen&lt;/a&gt;</code></pre>
+    <p>
+      Voorbeeld met een boek dat al op deze site staat:
+      <a href="../studio/?book=https://barrelorgandiscovery.github.io/aprintproject-rust/exemples/books/invention-bach.book">Bach’s Inventie openen</a>.
+    </p>
+
+    <h2>Waarde van book=</h2>
+    <p>De studio aanvaardt drie vormen. Het bestandspad moet eindigen op <code>.book</code>.</p>
+    <ul>
+      <li>Een voorbeeldboeknaam van deze site: <code>invention-bach.book</code></li>
+      <li>Een pad relatief tot de spelerpagina: <code>../exemples/books/invention-bach.book</code></li>
+      <li>Een absolute <code>http</code>- of <code>https</code>-URL</li>
+    </ul>
+    <p>
+      Een relatief pad wordt gelezen vanaf de studiopagina, niet vanaf uw pagina.
+      Gebruik bij de openbare speler de absolute URL van uw bestand.
+      U kunt ook
+      <a href="../studio/?book=../exemples/books/menuet-bach.book">het menuet via een relatief pad</a>
+      openen.
+    </p>
+
+    <h2>Boek op een andere site</h2>
+    <p>
+      De browser downloadt het boek vanaf de studiopagina. Staat het bestand
+      op een andere site, dan moet die site het lezen toestaan. Voor een
+      openbaar bestand volstaat deze header:
+    </p>
+    <pre><code>Access-Control-Allow-Origin: *</code></pre>
+    <p>
+      U kunt ook alleen de oorsprong van de speler toestaan:
+      <code>https://barrelorgandiscovery.github.io</code>.
+      GitHub Pages stuurt deze header niet. Host dan de speler naast uw boeken.
+    </p>
+
+    <h2>Speler en boeken samen hosten</h2>
+    <p>
+      Bouw de studiomap, zet die op uw site en plaats uw
+      <code>.book</code>-bestanden ernaast:
+    </p>
+    <pre><code>./scripts/build-web-studio.sh site/studio</code></pre>
+    <p>Vanaf een pagina van uw site:</p>
+    <pre><code>&lt;a href="studio/?book=../books/mazurka.book"&gt;Tonen en afspelen&lt;/a&gt;</code></pre>
+    <p>
+      Speler en boek delen dan dezelfde oorsprong, dus de browser vraagt geen
+      CORS. De map <code>studio</code> moet volledig blijven:
+      <code>index.html</code>, <code>pkg/</code>, <code>repository/</code> en
+      de andere bestanden die het script schrijft.
+    </p>
+    <p>
+      Voor een proef op deze computer:
+      <code>./launch-web-studio.sh</code>.
+    </p>
+
+    <h2>Wat de bezoeker kan doen</h2>
+    <ul>
+      <li>Karton en partituur zien, met dezelfde afspeellijn</li>
+      <li>Afspelen, stoppen en terugspoelen</li>
+      <li>Een ander <code>.book</code> openen via het menu Bestand, of door het op de pagina te zetten</li>
+      <li>Het instrument horen dat in het boek staat, uit de meegeleverde bundels</li>
+    </ul>
+    <p>
+      Bewerken, opslaan en MIDI-import blijven in de browser beschikbaar.
+      De instrumentbewerker, scripts en bureaubladexports blijven in de lokale toepassing.
+    </p>
+
+    <nav class="pages">
+      <a href="./">Home</a>
+      <a href="../studio/">Studio in de browser</a>
+      <a href="exemples.html">Voorbeeldboeken</a>
+      <a href="scripting/">Scripthandleiding</a>
+      <a href="../mcp/README.md">MCP-handleiding</a>
+      <a href="https://github.com/barrelorgandiscovery/aprintproject-rust">Bron</a>
+      <a href="https://github.com/barrelorgandiscovery/aprintproject-rust/blob/main/LICENSE">GPL-3.0-or-later</a>
+    </nav>
+    <footer>
+      Copyright (C) 2026 Patrice Freydiere.
+      De studio-interface is Engels, Frans, Nederlands en Duits.
+    </footer>
+  </main>
+</body>
+</html>

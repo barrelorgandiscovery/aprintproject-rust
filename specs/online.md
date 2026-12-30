@@ -58,6 +58,10 @@ The wasm studio links `aprint-app` without the `pipeline` feature, so Lua stays 
 
 GitHub Pages serves the files. A personal instrument folder, a MIDI port, and a local agent port stay on the desktop studio. Saving a book downloads a file. Preferences stay in that browser.
 
+## Host a book for the online player
+
+A site can keep its own `.book` files and send visitors to the player with `?book=`. The published player is `https://barrelorgandiscovery.github.io/aprintproject-rust/studio/`. A relative path is resolved from that player page, so a book on another site needs an absolute `http` or `https` URL. The other host must allow the studio origin to read the file. GitHub Pages does not send that CORS header. Hosting `site/studio` beside the books keeps player and file on one origin. The visitor page is [lecteur.html](../docs/pages/lecteur.html).
+
 ## Local page
 
 ```bash
