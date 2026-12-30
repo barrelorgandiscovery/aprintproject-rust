@@ -4,7 +4,7 @@ See a barrel-organ book the way the instrument reads it: holes on the carton, a 
 
 This Pierre Louis version is a new generation of APrint Studio. Features are implemented and tested with AI.
 
-Open a `.book` from your own collection. Music pieces are not published in this repository.
+Open a `.book` from your own collection. Public example books, arranged by AI, are on the [example books page](https://barrelorgandiscovery.github.io/aprintproject-rust/exemples.html).
 
 **Try it in the browser, with nothing to install:** [https://barrelorgandiscovery.github.io/aprintproject-rust/studio/](https://barrelorgandiscovery.github.io/aprintproject-rust/studio/)
 

@@ -15,6 +15,8 @@ crates/aprint-studio/web/repository/
 dist/
 
 # Music pieces stay local. Format fixtures under crates/ stay tracked.
+# Public example books for the documentation site are the exception.
 *.book
 *.mid
 *.midi
+!evals/flavor_tom_meijer/cartons/*.book
