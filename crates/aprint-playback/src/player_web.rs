@@ -13,7 +13,8 @@ use wasm_bindgen::JsValue;
 /// Plays a pre-rendered book in the page's audio context.
 ///
 /// `play` renders the buffer, then starts an `AudioBufferSourceNode`.
-/// `position` reads `AudioContext.currentTime`. `stop` disconnects the source.
+/// `position` reads the time already heard, from `AudioContext.currentTime`
+/// minus the output latency. `stop` disconnects the source.
 pub struct AudioPlayer {
     context: Option<web_sys::AudioContext>,
     playing: Option<Playing>,
@@ -95,10 +96,11 @@ impl AudioPlayer {
         source
             .connect_with_audio_node(&context.destination())
             .map_err(js_device)?;
+        let started_at = context.current_time();
         source.start().map_err(js_device)?;
         let from_us = from.0.max(0);
         self.playing = Some(Playing {
-            started_at: context.current_time(),
+            started_at,
             context: context.clone(),
             source,
             from_us,
@@ -138,7 +140,8 @@ impl AudioPlayer {
         let Some(playing) = &self.playing else {
             return TimeUs(0);
         };
-        let elapsed = playing.context.current_time() - playing.started_at;
+        let heard = playing.context.current_time() - output_latency(&playing.context);
+        let elapsed = heard - playing.started_at;
         let add = if elapsed.is_finite() && elapsed > 0.0 {
             (elapsed * 1_000_000.0) as i64
         } else {
@@ -319,6 +322,16 @@ impl aprint_host::Player for AudioPlayer {
     fn position(&self) -> TimeUs {
         AudioPlayer::position(self)
     }
+}
+
+/// Seconds between the audio clock and the speakers. Missing in a browser
+/// that does not report it, and then the playhead follows the audio clock.
+fn output_latency(context: &web_sys::AudioContext) -> f64 {
+    js_sys::Reflect::get(context, &JsValue::from_str("outputLatency"))
+        .ok()
+        .and_then(|value| value.as_f64())
+        .filter(|latency| latency.is_finite() && *latency > 0.0)
+        .unwrap_or(0.0)
 }
 
 fn js_device(value: JsValue) -> PlayError {

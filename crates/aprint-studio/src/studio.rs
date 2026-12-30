@@ -487,7 +487,7 @@ struct StudioApp {
     midi_import: Option<crate::midi_import::MidiImportDraft>,
     pending_view: PendingView,
     playing: bool,
-    /// Open book whose rendered audio is running. Tab switches leave this unchanged.
+    /// Open book whose rendered audio is running.
     playing_index: Option<usize>,
     /// End of the preview an agent started. The open book is not playing then.
     preview_end_us: Option<i64>,
@@ -2144,11 +2144,10 @@ impl StudioApp {
         }
     }
 
-    /// Shows `index` without changing playback.
+    /// Shows `index`. Playback stops when the book on screen changes.
     ///
-    /// The rendered buffer stays with the book that started Play. The book now
-    /// on screen keeps its own playhead, so the switch does not make that other
-    /// tune look as if it were the one playing.
+    /// The rendered buffer belongs to the book that started Play. Leaving that
+    /// book stops the sound, so the playhead on screen stays with what is heard.
     fn activate_document(&mut self, index: usize) {
         if self.host.active_index() == Some(index) {
             return;
@@ -2156,7 +2155,11 @@ impl StudioApp {
         if index >= self.host.document_count() {
             return;
         }
-        self.capture_playhead();
+        if self.playing && self.playing_index != Some(index) {
+            self.halt_audio();
+        } else {
+            self.capture_playhead();
+        }
         self.remember_active_view();
         self.host.set_active(index);
         self.clear_selection();
@@ -7509,7 +7512,7 @@ mod tests {
     }
 
     #[test]
-    fn switching_books_keeps_the_tune_playing() {
+    fn switching_books_stops_the_tune_that_was_playing() {
         let mut app = StudioApp::new(Host::new(), None, None, None, None, None);
         app.open_book_bytes("one.book", book_xml("").as_bytes(), None);
         app.open_book_bytes("two.book", book_xml("").as_bytes(), None);
@@ -7517,18 +7520,17 @@ mod tests {
         app.playing_index = Some(1);
         app.activate_document(0);
         assert_eq!(app.host.active_index(), Some(0));
-        assert!(app.playing);
-        assert_eq!(app.playing_index, Some(1));
+        assert!(!app.playing);
+        assert_eq!(app.playing_index, None);
         assert!(!app.viewing_playback());
         app.playhead_us = 80_000;
         assert_eq!(app.shown_us(), 80_000);
         app.activate_document(1);
-        assert!(app.playing);
-        assert!(app.viewing_playback());
+        assert!(!app.playing);
         app.activate_document(0);
         assert_eq!(app.playhead_us, 80_000);
         assert_eq!(app.shown_us(), 80_000);
-        assert!(app.playing);
+        assert!(!app.playing);
     }
 
     #[test]

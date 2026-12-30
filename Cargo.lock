@@ -358,6 +358,7 @@ dependencies = [
  "cpal",
  "fluidsynth-rs",
  "hound",
+ "js-sys",
  "lewton",
  "thiserror 2.0.21",
  "vorbis-enc",
