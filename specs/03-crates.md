@@ -130,7 +130,7 @@ Fixtures are small files committed under `crates/aprint-formats/tests/fixtures/`
 
 ## Playback, repository, studio
 
-`aprint-playback` implements `Player`. The SoundFont backend renders on a thread it owns, publishes position with an atomic, and stops by clearing a flag. The audio callback does not call into the book to hit-test holes. The studio reads `position()` on its own frame and does the highlight. That split is the one the Java playhead misses: `informCurrentPlayPosition` waits on the UI thread and hit-tests there.
+`aprint-playback` implements `Player`. The SoundFont backend renders on a thread it owns (`Preparation` in the studio, while `play` blocks for the command line), publishes position with an atomic, and stops by clearing a flag. The audio callback does not call into the book to hit-test holes. The studio reads `position()` on its own frame and does the highlight. That split is the one the Java playhead misses: `informCurrentPlayPosition` waits on the UI thread and hit-tests there.
 
 `aprint-repository` reads the personal folder: `.instrumentbundle` files and standalone `.gamme` files. The catalog — names, descriptions, and scales — is loaded into memory when the repository is opened. Samples, pictures, and the SoundFont are read for one instrument when playback, a picture, or the instrument editor asks. The loading strategy is [Repository catalog](08-repository-catalog.md). Filtering the instrument list is a function over that catalog. A bundle whose scale cannot be read is left out of the list.
 

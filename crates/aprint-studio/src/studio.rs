@@ -170,6 +170,16 @@ enum InstrumentNote {
     Problem(String),
 }
 
+/// Play was pressed and the audio is being rendered off the UI thread.
+#[cfg(not(target_arch = "wasm32"))]
+struct PreparingPlay {
+    job: aprint_playback::Preparation,
+    /// Open book this audio belongs to.
+    index: usize,
+    /// Status shown once the sound starts.
+    status: String,
+}
+
 enum Gesture {
     None,
     Pan,
@@ -502,6 +512,9 @@ struct StudioApp {
     playing: bool,
     /// Open book whose rendered audio is running.
     playing_index: Option<usize>,
+    /// Dropping this cancels the render.
+    #[cfg(not(target_arch = "wasm32"))]
+    preparing: Option<PreparingPlay>,
     /// End of the preview an agent started. The open book is not playing then.
     preview_end_us: Option<i64>,
     scroll_to: Option<HoleId>,
@@ -722,6 +735,8 @@ impl StudioApp {
             pending_view,
             playing: false,
             playing_index: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            preparing: None,
             preview_end_us: None,
             scroll_to: None,
             scroll_us: None,
@@ -1341,19 +1356,24 @@ impl StudioApp {
             .filter(|title| !title.is_empty());
         let shown = format_minutes_seconds(self.shown_us());
         editor_ui::toolbar(ui, "transport", |bar| {
+            let preparing = self.preparing_fraction();
             bar.group(|ui| {
-                if finish_command(
+                let play = finish_command(
                     editor_ui::primary_command(
                         ui,
-                        can_play,
+                        can_play && preparing.is_none(),
                         icons::PLAY,
                         command_text(labels, text.play),
                     ),
                     labels,
                     text.play,
-                )
-                .clicked()
-                {
+                );
+                let play = if preparing.is_some() {
+                    play.on_disabled_hover_text(text.preparing_audio_status)
+                } else {
+                    play
+                };
+                if play.clicked() {
                     self.play();
                 }
                 if finish_command(
@@ -1366,7 +1386,7 @@ impl StudioApp {
                     self.halt_audio();
                     self.status = text.stopped.into();
                 }
-                let viewing_playback = self.viewing_playback();
+                let viewing_playback = self.viewing_playback() || preparing.is_some();
                 let can_rewind = can_play && !viewing_playback;
                 let rewind = finish_command(
                     editor_ui::enabled_command(
@@ -1378,7 +1398,9 @@ impl StudioApp {
                     labels,
                     text.rewind,
                 );
-                let rewind = if viewing_playback {
+                let rewind = if preparing.is_some() {
+                    rewind.on_disabled_hover_text(text.rewind_while_playing)
+                } else if viewing_playback {
                     rewind.on_hover_text(text.rewind_while_playing)
                 } else if !can_play {
                     rewind.on_hover_text(text.open_book_first)
@@ -1401,13 +1423,22 @@ impl StudioApp {
                 )
                 .clicked()
                 {
-                    self.tool = Tool::PlayAtTime;
+                    self.choose_builtin_tool(Tool::PlayAtTime);
                 }
             });
             bar.group(|ui| {
                 ui.monospace(&shown);
                 if self.viewing_playback() {
                     ui.label(text.playing);
+                } else if let Some(fraction) = self.preparing_fraction() {
+                    ui.spinner();
+                    ui.label(text.preparing_audio)
+                        .on_hover_text(text.preparing_audio_status);
+                    let percent = (fraction * 100.0).round().clamp(0.0, 100.0) as u32;
+                    let label =
+                        crate::i18n::fill(text.export_percent, &[("n", &percent.to_string())]);
+                    editor_ui::progress_bar(ui, fraction, &label);
+                    ui.label(label);
                 }
                 if let Some(title) = &title {
                     ui.label(title);
@@ -2215,7 +2246,9 @@ impl StudioApp {
         if index >= self.host.document_count() {
             return;
         }
-        if self.playing && self.playing_index != Some(index) {
+        if (self.playing && self.playing_index != Some(index))
+            || self.preparing_fraction().is_some()
+        {
             self.halt_audio();
         } else {
             self.capture_playhead();
@@ -2248,7 +2281,8 @@ impl StudioApp {
             return;
         }
         let closing_active = self.host.active_index() == Some(index);
-        let closing_playing = self.playing_index == Some(index);
+        let closing_playing = self.playing_index == Some(index)
+            || (closing_active && self.preparing_fraction().is_some());
         if closing_playing {
             self.halt_audio();
         } else if closing_active {
@@ -2272,6 +2306,12 @@ impl StudioApp {
         if let Some(playing) = self.playing_index {
             if playing > index {
                 self.playing_index = Some(playing - 1);
+            }
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(preparing) = self.preparing.as_mut() {
+            if preparing.index > index {
+                preparing.index -= 1;
             }
         }
         self.clear_selection();
@@ -2394,6 +2434,9 @@ impl StudioApp {
 
     /// Opens `book` as its own document view, keeping the view of the book that was showing.
     fn open_document(&mut self, book: aprint_kernel::Book, path: Option<PathBuf>) {
+        if self.preparing_fraction().is_some() {
+            self.halt_audio();
+        }
         self.brief_index = None;
         self.remember_active_view();
         self.staff_cache = None;
@@ -2711,6 +2754,10 @@ impl StudioApp {
     }
 
     fn play(&mut self) {
+        // Asking again keeps the render that is already under way.
+        if self.preparing_fraction().is_some() {
+            return;
+        }
         if matches!(self.gesture, Gesture::Audition) {
             self.gesture = Gesture::None;
             self.audition_holes.clear();
@@ -2740,22 +2787,79 @@ impl StudioApp {
                 .map(|book| book.length_us().0)
                 .unwrap_or(0),
         ));
-        let result = {
-            let Some(book) = self.host.active_book() else {
-                self.status = crate::i18n::t().open_book_first.into();
-                return;
-            };
-            self.player.play(book, self.soundfont.as_deref(), from)
+        let (Some(book), Some(index)) = (self.host.active_book(), self.host.active_index()) else {
+            self.status = crate::i18n::t().open_book_first.into();
+            return;
         };
+        let status = match note {
+            InstrumentNote::Problem(msg) => format!("Playing. {msg}"),
+            InstrumentNote::Ready(name) => format!("Playing with {name}."),
+            InstrumentNote::None => "Playing".into(),
+        };
+        #[cfg(target_arch = "wasm32")]
+        {
+            let result = self.player.play(book, self.soundfont.as_deref(), from);
+            self.playback_started(result, index, status);
+        }
+        // A long book takes seconds to render. The window keeps answering meanwhile.
+        #[cfg(not(target_arch = "wasm32"))]
+        match aprint_playback::Preparation::start(book.clone(), self.soundfont.clone(), from) {
+            Ok(job) => {
+                self.player.stop();
+                self.preparing = Some(PreparingPlay { job, index, status });
+                self.status = crate::i18n::t().preparing_audio_status.into();
+            }
+            Err(err) => self.playback_started(Err(err), index, status),
+        }
+    }
+
+    /// Share of the audio rendered so far, while Play waits for it.
+    fn preparing_fraction(&self) -> Option<f32> {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.preparing
+                .as_ref()
+                .map(|preparing| preparing.job.progress())
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            None
+        }
+    }
+
+    /// Starts the sound once the background render has ended.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn poll_preparation(&mut self, ctx: &egui::Context) {
+        let Some(preparing) = self.preparing.as_ref() else {
+            return;
+        };
+        if self.host.active_index() != Some(preparing.index) {
+            self.halt_audio();
+            return;
+        }
+        let Some(result) = preparing.job.poll() else {
+            ctx.request_repaint_after(std::time::Duration::from_millis(30));
+            return;
+        };
+        let Some(preparing) = self.preparing.take() else {
+            return;
+        };
+        let result = result.and_then(|audio| self.player.play_prepared(audio));
+        self.playback_started(result, preparing.index, preparing.status);
+        ctx.request_repaint();
+    }
+
+    fn playback_started(
+        &mut self,
+        result: Result<(), aprint_playback::PlayError>,
+        index: usize,
+        status: String,
+    ) {
         match result {
             Ok(()) => {
                 self.playing = true;
-                self.playing_index = self.host.active_index();
-                self.status = match note {
-                    InstrumentNote::Problem(msg) => format!("Playing. {msg}"),
-                    InstrumentNote::Ready(name) => format!("Playing with {name}."),
-                    InstrumentNote::None => "Playing".into(),
-                };
+                self.playing_index = Some(index);
+                self.status = status;
             }
             Err(err) => {
                 self.playing = false;
@@ -2766,7 +2870,10 @@ impl StudioApp {
     }
 
     fn rewind(&mut self) {
-        if self.viewing_playback() || self.host.active_book().is_none() {
+        if self.viewing_playback()
+            || self.preparing_fraction().is_some()
+            || self.host.active_book().is_none()
+        {
             return;
         }
         self.cancel_audition();
@@ -2777,6 +2884,11 @@ impl StudioApp {
 
     fn halt_audio(&mut self) {
         self.capture_playhead();
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.preparing.take().is_some() && self.status == crate::i18n::t().preparing_audio_status
+        {
+            self.status = crate::i18n::t().stopped.into();
+        }
         #[cfg(target_arch = "wasm32")]
         {
             self.pending_play = false;
@@ -2828,6 +2940,8 @@ impl StudioApp {
     }
 
     fn sync_playback(&mut self, ctx: &egui::Context) {
+        #[cfg(not(target_arch = "wasm32"))]
+        self.poll_preparation(ctx);
         if let Some(end) = self.preview_end_us {
             if self.player.position().0 >= end {
                 self.halt_audio();
@@ -6411,7 +6525,7 @@ impl StudioApp {
     }
 
     fn try_begin_audition(&mut self, pos: Option<egui::Pos2>, origin: egui::Pos2) {
-        if self.playing {
+        if self.playing || self.preparing_fraction().is_some() {
             self.status = crate::i18n::t().stop_playback.into();
             return;
         }
@@ -8459,6 +8573,81 @@ mod tests {
         assert_eq!(app.playhead_us, 80_000);
         assert_eq!(app.shown_us(), 80_000);
         assert!(!app.playing);
+    }
+
+    /// An app on a book long enough that its render outlasts a few calls.
+    fn app_with_long_book() -> StudioApp {
+        let mut app = StudioApp::new(Host::new(), None, None, None, None, None);
+        app.open_book_bytes("one.book", book_xml("").as_bytes(), None);
+        app.open_book_bytes("two.book", book_xml("").as_bytes(), None);
+        app.host
+            .active_book_mut()
+            .expect("book")
+            .add_hole(Hole::new(TrackIndex(0), TimeUs(0), TimeUs(60_000_000)))
+            .expect("hole");
+        app
+    }
+
+    #[test]
+    fn play_prepares_in_the_background_and_stop_cancels() {
+        let mut app = app_with_long_book();
+        app.playhead_us = 250_000;
+        app.play();
+        assert!(app.preparing_fraction().is_some());
+        assert!(!app.playing);
+        assert_eq!(app.status, crate::i18n::t().preparing_audio_status);
+
+        app.rewind();
+        assert_eq!(app.shown_us(), 250_000);
+
+        let ctx = eframe::egui::Context::default();
+        crate::theme::install(&ctx);
+        let mut output = ctx.run_ui(eframe::egui::RawInput::default(), |ui| {
+            app.transport(ui);
+        });
+        output.textures_delta.clear();
+        let shown = output.shapes.iter().any(|clipped| {
+            matches!(&clipped.shape, eframe::egui::Shape::Text(text)
+                if text.galley.text() == crate::i18n::t().preparing_audio)
+        });
+        assert!(shown, "the transport says that audio is being prepared");
+
+        app.halt_audio();
+        assert!(app.preparing_fraction().is_none());
+        assert_eq!(app.playhead_us, 250_000);
+        assert_eq!(app.status, crate::i18n::t().stopped);
+    }
+
+    #[test]
+    fn leaving_the_book_cancels_the_preparation() {
+        let mut app = app_with_long_book();
+        app.play();
+        app.close_book(0);
+        assert_eq!(app.preparing.as_ref().map(|job| job.index), Some(0));
+        app.close_book(0);
+        assert!(app.preparing.is_none());
+
+        let mut app = app_with_long_book();
+        app.play();
+        app.activate_document(0);
+        assert!(app.preparing.is_none());
+        assert!(!app.playing);
+    }
+
+    #[test]
+    fn a_failed_preparation_is_reported() {
+        let mut app = app_with_long_book();
+        app.soundfont = Some(b"not a soundfont".to_vec());
+        app.play();
+        let ctx = eframe::egui::Context::default();
+        let started = std::time::Instant::now();
+        while app.preparing.is_some() {
+            assert!(started.elapsed() < std::time::Duration::from_secs(20));
+            app.sync_playback(&ctx);
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        assert!(!app.playing);
+        assert!(app.status.starts_with("Could not play"), "{}", app.status);
     }
 
     #[test]

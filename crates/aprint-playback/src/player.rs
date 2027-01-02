@@ -1,5 +1,6 @@
 use crate::audition::{AuditionEngine, AuditionNote, Chord};
 use crate::error::PlayError;
+use crate::prepare::PreparedAudio;
 use crate::render::{render_interleaved, SAMPLE_RATE};
 use aprint_kernel::{Book, TimeUs};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
@@ -12,7 +13,8 @@ use std::time::Duration;
 /// Plays a pre-rendered book on the default output device.
 ///
 /// `play` renders the buffer on the calling thread, then starts a thread that
-/// owns the stream. The callback only pulls from that buffer. `position` reads
+/// owns the stream. A window renders with [`crate::Preparation`] instead and
+/// hands the result to `play_prepared`. The callback only pulls from that buffer. `position` reads
 /// an atomic the callback updates. `stop` sets a flag; it does not kill the thread.
 pub struct AudioPlayer {
     stop: Arc<AtomicBool>,
@@ -54,9 +56,21 @@ impl AudioPlayer {
     ) -> Result<(), PlayError> {
         self.shutdown();
         let pcm = render_interleaved(book, soundfont, from)?;
+        self.start(pcm, from.0.max(0))
+    }
+
+    /// Plays audio rendered ahead of time, from where that render began.
+    ///
+    /// Stops any current playback first. Only opening the device happens here.
+    pub fn play_prepared(&mut self, audio: PreparedAudio) -> Result<(), PlayError> {
+        self.shutdown();
+        self.start(audio.pcm, audio.from_us)
+    }
+
+    fn start(&mut self, pcm: Vec<f32>, from_us: i64) -> Result<(), PlayError> {
         let stop = Arc::new(AtomicBool::new(false));
-        let position = Arc::new(AtomicI64::new(from.0.max(0)));
-        let stream = open_stream(pcm, from.0.max(0), Arc::clone(&stop), Arc::clone(&position))?;
+        let position = Arc::new(AtomicI64::new(from_us));
+        let stream = open_stream(pcm, from_us, Arc::clone(&stop), Arc::clone(&position))?;
         let stop_for_thread = Arc::clone(&stop);
         let worker = thread::spawn(move || {
             while !stop_for_thread.load(Ordering::Acquire) {

@@ -37,6 +37,8 @@ After the translation, overlaps, short holes, and short gaps are listed on the n
 
 Play starts at the playhead. With no playhead, or with the playhead within 10 ms of the end or past it, play starts at 0. The speed slider runs from 0 to 200 and defaults to 100, which is normal speed. The value divided by 100 is the playback speed for the current performance. The Space key toggles play and stop when the book has focus. Stop leaves the playhead where it is. Playback runs through once. Rewind clears the playhead and scrolls to the start, and it waits until playback has stopped.
 
+On the desktop, the sound is prepared in the background and the window keeps answering. Until it is ready, the transport shows “Preparing audio…” with its progress beside the clock, and Play and Rewind are unavailable. Stop, switching to another book, and closing the book cancel that preparation.
+
 The playhead follows the position in microseconds. The view keeps that line in the center. The selection becomes the holes under the playhead, as specified in the [book window](book.md).
 
 The presets are the ones built for that bundle ([Objects and files](objects.md)). The performance merges overlapping holes, then each hole is heard as follows.

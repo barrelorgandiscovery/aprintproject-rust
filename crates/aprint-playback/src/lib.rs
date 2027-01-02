@@ -15,6 +15,8 @@ mod ogg;
 mod player;
 #[cfg(target_arch = "wasm32")]
 mod player_web;
+#[cfg(not(target_arch = "wasm32"))]
+mod prepare;
 mod preview;
 mod registration;
 mod render;
@@ -31,6 +33,8 @@ pub use ogg::{render_ogg, render_ogg_with};
 pub use player::AudioPlayer;
 #[cfg(target_arch = "wasm32")]
 pub use player_web::AudioPlayer;
+#[cfg(not(target_arch = "wasm32"))]
+pub use prepare::{Preparation, PreparedAudio};
 pub use preview::{open_stops, preview_book, PreviewPlan, MAX_PREVIEW_US};
 pub use registration::PresetMap;
 pub use render::performance_end;
@@ -267,6 +271,29 @@ mod tests {
         );
         assert_monotonic(&seen);
         assert!(seen.last().copied().unwrap_or(0.0) >= 0.999);
+    }
+
+    #[test]
+    fn fallback_drum_pass_moves_the_progress() {
+        let book = book_with_hole(
+            vec![TrackDef::Percussion {
+                midi: 36,
+                delay: None,
+                length: None,
+            }],
+            200_000,
+        );
+        let font = fluidsynth_rs::builtin_sine_font();
+        let mut seen = Vec::new();
+        render_pcm_with(&book, Some(&font), &mut |fraction| {
+            seen.push(fraction);
+            true
+        })
+        .expect("pcm");
+        assert_monotonic(&seen);
+        // Two passes over the same blocks: half of the reports fall after 0.5.
+        let late = seen.iter().filter(|value| **value > 0.5).count();
+        assert!(late * 3 > seen.len(), "{late} of {}", seen.len());
     }
 
     #[test]

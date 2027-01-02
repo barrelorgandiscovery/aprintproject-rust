@@ -65,7 +65,7 @@ The editing toolbar, from left to right:
 
 **Issues** sits beside the book. A row is a hole that is too short, a gap that is too short, or two holes that overlap on the same track. Choose a row and those holes are the ones on screen. **Edit → Merge overlaps** joins holes that overlap or touch, as one undo.
 
-The hearing toolbar is the filled **Play** button, then **Rewind** and **Stop**. The clock next to them is the playhead. **Play at time** is a tool: drag along the book to hear the holes open at that moment, and release to stop. Play, stop, and rewind need an open book. Rewind waits until playback has stopped.
+The hearing toolbar is the filled **Play** button, then **Rewind** and **Stop**. The clock next to them is the playhead. **Play at time** is a tool: drag along the book to hear the holes open at that moment, and release to stop. Play, stop, and rewind need an open book. Rewind waits until playback has stopped. While the sound of a long book is being prepared, the window stays usable and **Preparing audio…** shows the progress beside the clock. **Stop** cancels it.
 
 **File → Export PDF…** writes the printed book, one page per slice, at 100%. One millimetre on the page is one millimetre of the carton, so the sheet can be punched. When the carton is wider than the page, the window names a taller paper and leaves the file unwritten. The default page is A4 portrait. A3, Letter, and landscape are the other formats. `aprint export-pdf` writes the same pages. **Export WAV…**, **Export Ogg…**, and **Export movie…** sit on that same menu. The movie is the book scrolling while it plays.
 

@@ -57,7 +57,7 @@ French: ajoute un trou.
 
 French: joue, lecture, arrête.
 
-`command` `play.start` or `play.stop`. To hear chords or holes that are not in the book, `command` `play.preview`. Hearing needs an instrument with samples. A silent book is not a missing hole.
+`command` `play.start` or `play.stop`. `play.start` answers `preparing_audio: true` while the sound is prepared; the sound starts by itself, so do not repeat the command. To hear chords or holes that are not in the book, `command` `play.preview`. Hearing needs an instrument with samples. A silent book is not a missing hole.
 
 ## Select an instrument and read capabilities
 

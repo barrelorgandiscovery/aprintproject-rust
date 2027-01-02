@@ -381,6 +381,8 @@ catalog! {
     previewing: { en: "Playing an idea. The book is unchanged.", fr: "Écoute d'une idée. Le carton d'orgue est inchangé.", nl: "Een idee wordt afgespeeld. Het boek is ongewijzigd.", de: "Eine Idee wird abgespielt. Das Buch ist unverändert." }
     guide_banner: { en: "Guide: {name}", fr: "Guide : {name}", nl: "Gids: {name}", de: "Hinweis: {name}" }
     playing: { en: "playing", fr: "lecture", nl: "afspelen", de: "Wiedergabe" }
+    preparing_audio: { en: "Preparing audio…", fr: "Préparation du son…", nl: "Geluid voorbereiden…", de: "Ton wird vorbereitet…" }
+    preparing_audio_status: { en: "Please wait, playback starts when the audio is ready. Stop cancels it.", fr: "Veuillez patienter, la lecture commence dès que le son est prêt. Arrêter l'annule.", nl: "Even geduld, het afspelen begint zodra het geluid klaar is. Stoppen annuleert het.", de: "Bitte warten, die Wiedergabe beginnt, sobald der Ton bereit ist. Stopp bricht ab." }
     pan: { en: "Pan", fr: "Déplacer", nl: "Schuiven", de: "Verschieben" }
     create: { en: "Create", fr: "Créer", nl: "Maken", de: "Erzeugen" }
     punch: { en: "Punch", fr: "Poinçon", nl: "Pons", de: "Stanze" }

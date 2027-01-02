@@ -384,6 +384,13 @@ fn render_soundfont(
             .then_with(|| left.is_on().cmp(&right.is_on()))
     });
 
+    // The fallback drums are a second pass over the whole book. Give that
+    // pass its own share of the progress.
+    let main_share = if misses_a_drum(&synth, bytes, &events) {
+        0.5
+    } else {
+        0.99
+    };
     let mut out = vec![0.0_f32; frames * 2];
     let mut uncovered = Vec::new();
     let mut event_index = 0;
@@ -427,7 +434,10 @@ fn render_soundfont(
         let count = RENDER_BLOCK.min(frames - frame);
         synth.render(&mut out[frame * 2..(frame + count) * 2]);
         frame += RENDER_BLOCK;
-        proceed(progress, fraction(frame.min(frames) as u64, total) * 0.99)?;
+        proceed(
+            progress,
+            fraction(frame.min(frames) as u64, total) * main_share,
+        )?;
     }
     if !uncovered.is_empty() {
         let mut events = Vec::new();
@@ -447,8 +457,8 @@ fn render_soundfont(
                 .then_with(|| left.is_on().cmp(&right.is_on()))
         });
         let mut synth = open_drum_synth(SAMPLE_RATE as f32)?;
-        mix_synth(&mut out, &mut synth, &events, frames, &mut |_| {
-            progress(0.99)
+        mix_synth(&mut out, &mut synth, &events, frames, &mut |local| {
+            progress(main_share + (1.0 - main_share) * local)
         })?;
         for sample in &mut out {
             *sample = sample.clamp(-1.0, 1.0);
@@ -456,6 +466,42 @@ fn render_soundfont(
     }
     proceed(progress, 1.0)?;
     Ok(out)
+}
+
+/// True when a percussion key of `events` has no sample in the bank.
+fn misses_a_drum(synth: &Synth, bytes: &[u8], events: &[MidiEvent]) -> bool {
+    let mut keys = [false; 128];
+    for event in events {
+        if let MidiEvent::On { channel, key, .. } = *event {
+            if channel == PERCUSSION_CHANNEL {
+                if let Some(used) = keys.get_mut(key as usize) {
+                    *used = true;
+                }
+            }
+        }
+    }
+    if !keys.contains(&true) {
+        return false;
+    }
+    let has_kit = synth
+        .soundfont(0)
+        .is_some_and(|font| font.presets().any(|preset| preset.bank == 128));
+    if !has_kit {
+        return true;
+    }
+    // A separate synth, so probing leaves no voice in the one that renders.
+    let Ok(mut probe) = open_synth(bytes, SAMPLE_RATE as f32, 0.4) else {
+        return false;
+    };
+    (0..128_u8)
+        .filter(|key| keys[usize::from(*key)])
+        .any(|key| {
+            let started = probe
+                .note_on(PERCUSSION_CHANNEL as u8, key, VELOCITY as u8)
+                .unwrap_or(0);
+            let _ = probe.note_off(PERCUSSION_CHANNEL as u8, key);
+            started == 0
+        })
 }
 
 fn frame_to_us(frame: usize, origin_us: i64) -> i64 {

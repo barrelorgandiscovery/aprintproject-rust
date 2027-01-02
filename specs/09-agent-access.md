@@ -68,6 +68,8 @@ Calls arrive on a worker thread. Each call is posted to the UI thread, applied, 
 
 Two kinds of call finish elsewhere. A `query` that names its books by `path` or `files` is answered by a worker and opens nothing. An export is a job on a worker, with a copy of the book: a list answers with the job number, the open book answers when its file is written or after 45 seconds. `query` `jobs` follows them. Each row of a sound export says whether the recordings or plain tones were played.
 
+`play.start` answers at once while the sound is prepared on a worker. The desk and the session then say `preparing_audio: true`, and `playing` turns true when the sound starts. An error appears in the desk `status`. `play.stop` cancels the preparation.
+
 The default build links the crate once it exists. With the flag unset and the `mcp_enabled` preference off, which is the default, nothing listens. The menus stay available while the server is on.
 
 An in-studio chat, when it is added, talks to the same catalog. MCP remains the plug for an outside host. The first MCP cut does not embed a model SDK.

@@ -190,7 +190,7 @@ Hearing needs an instrument. The fixture book used for the pictures names no ins
 | `edit.select_all` | Select every hole. `query` `desk` answers `selected`: holes, time, bars, tracks, groups, and in `dragged` the passage or the tracks that were dragged. `query` `holes` with `selected: true` lists only these holes |
 | `view.fit` | Fit the paper height |
 | `view.tool` | `create`, `select`, `select_time`, `select_tracks`, `pan`, … |
-| `play.start` / `play.stop` | Transport |
+| `play.start` / `play.stop` | Transport. `play.start` answers at once with `preparing_audio: true`. `playing` turns true when the sound starts, and an error appears in `status`. `play.stop` also cancels the preparation |
 | `play.preview` | Play `chords` or `holes` that are not in the book, 30 seconds at most. `with_book` adds the book under them, `stops` chooses the registers. Writes nothing |
 | `window.scripts` / `window.model` | Open those windows |
 | `guide.highlight` | Banner naming a control |

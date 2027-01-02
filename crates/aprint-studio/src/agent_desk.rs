@@ -1033,6 +1033,7 @@ impl StudioApp {
             })).collect::<Vec<_>>(),
             "active": self.host.active_index(),
             "playing": self.playing,
+            "preparing_audio": self.preparing_fraction().is_some(),
             "playhead_us": self.shown_us(),
         })
     }
@@ -1047,6 +1048,7 @@ impl StudioApp {
             "selected": self.selected_json(),
             "playhead_us": self.shown_us(),
             "playing": self.playing,
+            "preparing_audio": self.preparing_fraction().is_some(),
             "previewing": self.preview_end_us.is_some(),
             "status": self.status,
             "highlight": self.guide,
