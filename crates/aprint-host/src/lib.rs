@@ -187,6 +187,11 @@ impl Host {
             .collect()
     }
 
+    /// Edit stamp of one open book. It changes on every apply, undo, redo, and touch.
+    pub fn document_stamp(&self, index: usize) -> Option<u64> {
+        self.documents.get(index).map(|doc| doc.current_stamp)
+    }
+
     /// True when that open book has edits that are not saved.
     pub fn document_dirty(&self, index: usize) -> bool {
         self.documents
@@ -408,6 +413,21 @@ mod tests {
             host.active_book().unwrap() == &edited,
             "redo did not restore the hole"
         );
+    }
+
+    #[test]
+    fn document_stamp_follows_edits_and_undo() {
+        let mut host = host_with_book();
+        assert_eq!(host.document_stamp(0), Some(0));
+        host.apply(hole_edit(1, 0)).unwrap();
+        assert_eq!(host.document_stamp(0), Some(1));
+        host.undo().unwrap();
+        assert_eq!(host.document_stamp(0), Some(0));
+        host.redo().unwrap();
+        assert_eq!(host.document_stamp(0), Some(1));
+        host.touch();
+        assert_eq!(host.document_stamp(0), Some(2));
+        assert_eq!(host.document_stamp(1), None);
     }
 
     #[test]

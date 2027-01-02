@@ -191,6 +191,7 @@ These are the rules for the next change. A change that needs a new rule should a
 14. **A book script returns a result or calls `window_open`.** It does not mutate the userdata. The session applies one edit after a successful return. A failure applies nothing, including `window_open` calls from that run.
 15. **Book-script files are `scripts/*.lua` in the instrument repository.** Save creates the folder. A name that leaves that folder is refused.
 16. **The book dock shows the source first.** Run is the filled action. Save and New follow it. Delete is a danger button off that row. The book stays the main surface. While a script runs, Stop is the filled action.
+17. **A canvas tool is a third entry point.** Files are `tools/*.lua`. The Lua state stays alive while the tool is current. Pointer, key, and paint callbacks are listed in [Lua tools](11-lua-tools.md). Book scripts stay `scripts/*.lua` and still return a result after one `run`.
 
 ## Script dialog
 

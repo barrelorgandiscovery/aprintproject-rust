@@ -49,3 +49,15 @@ Diese Namen sind der Einstieg eines Buchskripts. Sie sind keine Lua-Funktionen i
 | `replace_selection` | Rückgabeschlüssel. Ersetzt die Auswahl. Ein Rückgängig. |
 | `selection` | Array der für diesen Aufruf ausgewählten Löcher. |
 | `instrument` | Instrumentenname dieses Fensters, oder `nil`. |
+
+## Flächenwerkzeuge
+
+Diese Namen sind der Einstieg eines Flächenwerkzeugs. Sie sind keine Lua-Funktionen in `script.rs`. Ein Skriptfeld und ein Buchskript erhalten die Zeigerrückrufe nicht. Das Fenster Lua-Werkzeuge lädt sie.
+
+| Name | Rolle |
+|---|---|
+| `title()` | Überschrift des offenen Werkzeugs. Optional. |
+| `mouse_released(event)` | Üblicher Ort zum Stanzen oder Füllen. |
+| `paint()` | Overlay-Formen. |
+| `add_and_merge` | Rückgabeschlüssel. Stanzt diese Löcher. Ein Rückgängig. |
+| `cut` | Rückgabeschlüssel. Füllt diese Spannen. Ein Rückgängig. |

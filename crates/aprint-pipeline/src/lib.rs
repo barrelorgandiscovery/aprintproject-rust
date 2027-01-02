@@ -8,6 +8,7 @@
 #![forbid(unsafe_code)]
 
 mod book_run;
+mod book_tool;
 mod describe;
 mod document;
 mod host;
@@ -21,6 +22,10 @@ mod value;
 pub use book_run::{
     check_book_script, run_book_script, run_book_script_limited, BookEffect, BookRun,
     BookScriptLimit, ParamKind, ParamValue, ScriptParam, ScriptReport,
+};
+pub use book_tool::{
+    check_book_tool, BookTool, ToolButton, ToolEffect, ToolOverlay, ToolPointer, ToolReport,
+    ToolTurn,
 };
 pub use describe::{graph_from_json, graph_json};
 pub use document::{read_graph, write_graph};

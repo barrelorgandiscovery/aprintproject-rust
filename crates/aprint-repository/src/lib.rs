@@ -5,6 +5,7 @@
 //! - `scales/*.gamme` and `*.gamme` files directly in the folder
 //! - `instruments/<name>/scale.gamme` plus an optional `bank.sf2`
 //! - `scripts/*.lua` for book scripts the book window runs
+//! - `tools/*.lua` for Lua canvas tools the book window loads
 //! - `transformations/` for scale-to-scale processes
 //!
 //! [`repository_data_dir`] is the project folder of bundles copied from an
@@ -314,6 +315,82 @@ impl Library {
         Ok(self.root.join("scripts").join(format!("{stem}.lua")))
     }
 
+    /// Stems of `tools/*.lua`, in path order.
+    pub fn book_tools(&self) -> Result<Vec<String>, RepoError> {
+        lua_stems(&self.root.join("tools"))
+    }
+
+    /// Reads `tools/<stem>.lua`.
+    pub fn read_book_tool(&self, stem: &str) -> Result<String, RepoError> {
+        let path = self.tool_path(stem)?;
+        fs::read_to_string(&path)
+            .map_err(|err| RepoError::Message(format!("reading {}: {err}", path.display())))
+    }
+
+    /// Writes `tools/<stem>.lua`, creating the folder.
+    pub fn write_book_tool(&self, stem: &str, source: &str) -> Result<PathBuf, RepoError> {
+        let path = self.tool_path(stem)?;
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        fs::write(&path, source)?;
+        Ok(path)
+    }
+
+    /// Removes `tools/<stem>.lua`.
+    pub fn delete_book_tool(&self, stem: &str) -> Result<(), RepoError> {
+        let path = self.tool_path(stem)?;
+        fs::remove_file(&path)
+            .map_err(|err| RepoError::Message(format!("removing {}: {err}", path.display())))
+    }
+
+    /// Moves `tools/<from>.lua` to `tools/<to>.lua`.
+    ///
+    /// When `overwrite` is false and the new name is already a tool, the
+    /// file stays where it is.
+    pub fn rename_book_tool(
+        &self,
+        from: &str,
+        to: &str,
+        overwrite: bool,
+    ) -> Result<PathBuf, RepoError> {
+        let from_path = self.tool_path(from)?;
+        let to_path = self.tool_path(to)?;
+        if from_path == to_path {
+            return Ok(to_path);
+        }
+        if !from_path.is_file() {
+            return Err(RepoError::Message(format!(
+                "reading {}: no such tool",
+                from_path.display()
+            )));
+        }
+        if to_path.exists() {
+            if !overwrite {
+                return Err(RepoError::Message(format!(
+                    "{} already exists",
+                    to_path.display()
+                )));
+            }
+            fs::remove_file(&to_path).map_err(|err| {
+                RepoError::Message(format!("removing {}: {err}", to_path.display()))
+            })?;
+        }
+        fs::rename(&from_path, &to_path).map_err(|err| {
+            RepoError::Message(format!(
+                "renaming {} to {}: {err}",
+                from_path.display(),
+                to_path.display()
+            ))
+        })?;
+        Ok(to_path)
+    }
+
+    fn tool_path(&self, stem: &str) -> Result<PathBuf, RepoError> {
+        let stem = script_stem(stem)?;
+        Ok(self.root.join("tools").join(format!("{stem}.lua")))
+    }
+
     /// Copies the shipped demo scale to `scales/demo.gamme`.
     pub fn restore_shipped(&self) -> Result<(), RepoError> {
         let dir = self.root.join("scales");
@@ -432,6 +509,23 @@ fn is_lua(path: &Path) -> bool {
     path.extension()
         .and_then(|ext| ext.to_str())
         .is_some_and(|ext| ext.eq_ignore_ascii_case("lua"))
+}
+
+fn lua_stems(dir: &Path) -> Result<Vec<String>, RepoError> {
+    if !dir.exists() {
+        return Ok(Vec::new());
+    }
+    let mut names = Vec::new();
+    for entry in fs::read_dir(dir)? {
+        let path = entry?.path();
+        if path.is_file() && is_lua(&path) {
+            if let Some(stem) = path.file_stem().and_then(|stem| stem.to_str()) {
+                names.push(stem.to_string());
+            }
+        }
+    }
+    names.sort();
+    Ok(names)
 }
 
 fn script_stem(stem: &str) -> Result<&str, RepoError> {
@@ -758,6 +852,37 @@ mod tests {
         );
         library.delete_book_script("Keep").expect("delete");
         assert!(library.book_scripts().expect("gone").is_empty());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn book_tools_round_trip_beside_the_bundles() {
+        let root = temp_root();
+        fs::create_dir_all(&root).expect("root");
+        fs::write(root.join("organ.instrumentbundle"), b"not-a-zip").expect("bundle");
+        let library = Library::read(&root).expect("read");
+        assert!(library.book_tools().expect("none").is_empty());
+        library
+            .write_book_tool("Punch", "function title() return \"Punch\" end\n")
+            .expect("write");
+        assert_eq!(
+            library.book_tools().expect("list"),
+            vec!["Punch".to_string()]
+        );
+        assert_eq!(
+            library.read_book_tool("Punch").expect("read tool"),
+            "function title() return \"Punch\" end\n"
+        );
+        assert!(library.write_book_tool("../escape", "x").is_err());
+        library
+            .rename_book_tool("Punch", "Punch die", false)
+            .expect("rename");
+        assert_eq!(
+            library.book_tools().expect("renamed"),
+            vec!["Punch die".to_string()]
+        );
+        library.delete_book_tool("Punch die").expect("delete");
+        assert!(library.book_tools().expect("gone").is_empty());
         let _ = fs::remove_dir_all(&root);
     }
 

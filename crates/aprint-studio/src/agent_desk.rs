@@ -370,6 +370,14 @@ impl StudioApp {
                 }
                 AgentReply::ok(self.desk_json())
             }
+            "window.lua_tools" => {
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    let name = args.get("name").and_then(Value::as_str);
+                    self.tool_desk.open_named(self.library.as_ref(), name);
+                }
+                AgentReply::ok(self.desk_json())
+            }
             "window.model" => {
                 #[cfg(not(target_arch = "wasm32"))]
                 self.model_tools.open_editor();
@@ -882,7 +890,7 @@ impl StudioApp {
         let Some(name) = args.get("tool").and_then(Value::as_str) else {
             return AgentReply::err("view.tool needs tool");
         };
-        self.tool = match name {
+        let tool = match name {
             "pan" => Tool::Pan,
             "create" => Tool::Create,
             "punch" => Tool::Punch,
@@ -893,8 +901,23 @@ impl StudioApp {
             "scale" => Tool::ScaleTimes,
             "zoom" => Tool::ZoomBox,
             "play_at_time" => Tool::PlayAtTime,
-            other => return AgentReply::err(format!("unknown tool {other}")),
+            other => {
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    let listed = self
+                        .library
+                        .as_ref()
+                        .and_then(|library| library.book_tools().ok())
+                        .unwrap_or_default();
+                    if listed.iter().any(|item| item == other) {
+                        self.activate_lua_tool_from_library(other);
+                        return AgentReply::ok(self.desk_json());
+                    }
+                }
+                return AgentReply::err(format!("unknown tool {other}"));
+            }
         };
+        self.choose_builtin_tool(tool);
         AgentReply::ok(self.desk_json())
     }
 
@@ -951,6 +974,13 @@ impl StudioApp {
                 #[cfg(not(target_arch = "wasm32"))]
                 if !self.script_desk.is_open() {
                     self.script_desk.toggle();
+                }
+            }
+            "lua-tools" =>
+            {
+                #[cfg(not(target_arch = "wasm32"))]
+                if !self.tool_desk.is_open() {
+                    self.tool_desk.toggle();
                 }
             }
             "model" => {
@@ -1012,6 +1042,7 @@ impl StudioApp {
             "windows": self.open_window_ids(),
             "focus": self.focus_window,
             "tool": tool_name(self.tool),
+            "lua_tool": self.lua_tool_name,
             "selection": self.selection.iter().map(|id| id.0).collect::<Vec<_>>(),
             "selected": self.selected_json(),
             "playhead_us": self.shown_us(),
@@ -1050,6 +1081,11 @@ impl StudioApp {
             "selected": self.selected_instrument,
             "recent_books": recent_book_entries(),
             "books": found_book_entries(),
+            "tools": self
+                .library
+                .as_ref()
+                .and_then(|library| library.book_tools().ok())
+                .unwrap_or_default(),
         })
     }
 
@@ -1459,6 +1495,9 @@ impl StudioApp {
             if self.script_desk.is_open() {
                 windows.push("scripts".into());
             }
+            if self.tool_desk.is_open() {
+                windows.push("lua-tools".into());
+            }
             if self.assistant_desk.is_open() {
                 windows.push("assistant".into());
             }
@@ -1485,6 +1524,9 @@ impl StudioApp {
         match window {
             "scripts" if self.script_desk.is_open() => {
                 Some(egui::ViewportId::from_hash_of("aprint-book-scripts"))
+            }
+            "lua-tools" if self.tool_desk.is_open() => {
+                Some(egui::ViewportId::from_hash_of("aprint-lua-tools"))
             }
             "assistant" if self.assistant_desk.is_floating() => {
                 Some(egui::ViewportId::from_hash_of("aprint-assistant"))
@@ -1533,6 +1575,7 @@ fn tool_name(tool: Tool) -> &'static str {
         Tool::ScaleTimes => "scale",
         Tool::ZoomBox => "zoom",
         Tool::PlayAtTime => "play_at_time",
+        Tool::Lua => "lua",
     }
 }
 
@@ -1741,6 +1784,9 @@ fn help_json(topic: &str) -> Value {
             "Open an instrument folder, then query instrument or capabilities. Build a scale with scale.set, scale.add_notes, and scale.add_group. Add WAV files with sample.add, map their key range, then instrument.save. instrument.new starts a blank instrument; it does not load the repository."
         }
         "scripts" => "command window.scripts opens the scripts window. command script.run runs a Lua script on the open book. query target help with topic lua gives the script rules, the functions, and tested scripts.",
+        "lua-tools" | "window.lua_tools" | "lua tools" => {
+            "command window.lua_tools opens the Lua tools window. args.name loads a saved tool into the editor. query library lists tools. command view.tool with args.tool set to a saved tool name, such as Punch, loads that canvas tool. A Lua tool is tools/*.lua. A book script stays scripts/*.lua and still uses script.run."
+        }
         #[cfg(not(target_arch = "wasm32"))]
         "script.run" | "script" | "lua" | "model" | "model.build" | "model.script" | "model.run" => {
             aprint_assistant::scripting_notes()

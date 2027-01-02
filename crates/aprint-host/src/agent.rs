@@ -373,6 +373,11 @@ pub fn catalog() -> &'static [CommandDesc] {
             edits: false,
         },
         CommandDesc {
+            id: "window.lua_tools",
+            label: "Lua tools",
+            edits: false,
+        },
+        CommandDesc {
             id: "window.model",
             label: "Model editor",
             edits: false,

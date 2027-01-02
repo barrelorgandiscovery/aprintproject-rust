@@ -151,7 +151,9 @@ pub struct SessionBinding {
     pub scales: Vec<Scale>,
     pub instruments: Vec<(String, Scale)>,
     pub active_book: Option<Book>,
-    /// Folder last loaded into [`Self::scales`] and [`Self::instruments`].
+    /// Folder the studio is using. The snapshot in [`Self::scales`] and
+    /// [`Self::instruments`] is copied from the open session, not read again
+    /// on every Lua callback.
     repository: Option<PathBuf>,
     opened: Vec<(Book, String)>,
 }
@@ -172,6 +174,14 @@ impl SessionBinding {
 
     pub fn take_opened(&mut self) -> Vec<(Book, String)> {
         std::mem::take(&mut self.opened)
+    }
+
+    /// Records the folder path. Scales and instruments stay as last synced.
+    ///
+    /// [`PipelineHost::set_repository`] reads every instrument bundle. A canvas
+    /// tool must not do that on each pointer move.
+    pub fn remember_repository(&mut self, root: Option<PathBuf>) {
+        self.repository = root;
     }
 }
 

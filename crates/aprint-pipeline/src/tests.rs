@@ -954,6 +954,23 @@ fn setting_a_repository_loads_the_in_memory_model() {
 }
 
 #[test]
+fn remembering_a_repository_keeps_the_studio_snapshot() {
+    let mut binding = crate::SessionBinding::default();
+    binding.sync(
+        Vec::new(),
+        vec![("52 Limonaire Fournier".into(), scale("52 Limonaire", &[60]))],
+        None,
+    );
+    binding.remember_repository(Some(aprint_repository::repository_data_dir()));
+    assert_eq!(
+        binding.repository(),
+        Some(aprint_repository::repository_data_dir())
+    );
+    assert_eq!(binding.scale_names(), vec!["52 Limonaire".to_string()]);
+    assert!(binding.scale("52 Limonaire").is_some());
+}
+
+#[test]
 fn a_studio_snapshot_lists_scales_stored_on_instruments() {
     let mut binding = crate::SessionBinding::default();
     binding.sync(

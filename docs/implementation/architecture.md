@@ -13,7 +13,7 @@ APrint Studio NG est un espace de travail Cargo. Chaque crate a un rôle. Les fe
 | `aprint-host` | Session des cartons ouverts, undo, catalogue de commandes, canal agent. |
 | `aprint-studio` | Fenêtre du carton, éditeur d’instrument, préférences, assistant. |
 | `aprint-cli` | Programme `aprint` : contrôle, lecture, exports. |
-| `aprint-pipeline` | Graphe du model editor et scripts Lua. |
+| `aprint-pipeline` | Graphe du model editor, scripts Lua et outils Lua. |
 | `aprint-model-editor` | Fenêtre du graphe. |
 | `aprint-mcp` | Serveur MCP : `query`, `command`, `view`. |
 | `aprint-assistant` | Tour de chat : RAG sur `corpus/` et `docs/connaissance/`, Rig, appels d’outils. |

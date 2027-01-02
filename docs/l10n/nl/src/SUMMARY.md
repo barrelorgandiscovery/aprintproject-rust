@@ -11,6 +11,7 @@
 - [Een MIDI- of KAR-bestand lezen](tutorial/read-a-midi.md)
 - [Gaten maken](tutorial/create-holes.md)
 - [Een boek omvormen](tutorial/transform.md)
+- [Een canvasgereedschap](tutorial/lua-tool.md)
 - [Fouten](tutorial/errors.md)
 
 # Naslag
@@ -23,3 +24,4 @@
 - [Poorten en uitvoering](reference/ports.md)
 - [Sandbox](reference/sandbox.md)
 - [Boekconsole](reference/book-console.md)
+- [Boekgereedschap](reference/book-tools.md)

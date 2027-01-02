@@ -10,7 +10,7 @@ The desk has `selected`: the time, bars, tracks, and groups of what the person s
 
 The person still sees the studio. Hole data comes from query, not from a picture.
 
-Useful catalog ids: book.new, book.open, book.save, edit.merge, edit.undo, edit.transpose, hole.add, hole.add_many, chord.voice, play.start, play.stop, play.preview, library.open, instrument.new, instrument.open, instrument.select, instrument.set, instrument.save, scale.set, scale.add_notes, scale.add_group, sample.add, sample.map, midi.scan, midi.fit, midi.import, export.wav, export.ogg, export.midi, export.pdf, export.movie, script.run, model.build, model.script, model.run, window.scripts, window.model, guide.highlight, guide.clear.
+Useful catalog ids: book.new, book.open, book.save, edit.merge, edit.undo, edit.transpose, hole.add, hole.add_many, chord.voice, play.start, play.stop, play.preview, library.open, instrument.new, instrument.open, instrument.select, instrument.set, instrument.save, scale.set, scale.add_notes, scale.add_group, sample.add, sample.map, midi.scan, midi.fit, midi.import, export.wav, export.ogg, export.midi, export.pdf, export.movie, script.run, model.build, model.script, model.run, window.scripts, window.lua_tools, window.model, guide.highlight, guide.clear.
 
 script.run runs a Lua script on the open book: it is the way to remove, shorten, move, or join many holes. model.build and model.run do the same as a graph that opens a new book. query help with topic lua gives the rules and tested scripts.
 

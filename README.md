@@ -147,7 +147,7 @@ The original studio classified those pixels with Fiji and Trainable Weka. This r
 | Hearing | Play from the playhead, stop, and rewind. Import MIDI into a book. `aprint` and the File menu export WAV, Ogg, MIDI, a scrolling movie, and a PDF of the printed book. | |
 | Checks | Short holes, short gaps, and overlaps, listed beside the book. Choosing one shows those holes. | |
 | Instruments | Open a folder of bundles. Edit the scale, the picture, the sounds, the drums, and the scripts stored in the bundle. | The online warehouse that copies bundles down. |
-| Scripts | Lua on the open book, and the same engine in a model-editor script box. The [scripting guide](https://barrelorgandiscovery.github.io/aprintproject-rust/) is the reference. | |
+| Scripts | Lua on the open book, canvas tools written in Lua, and the same engine in a model-editor script box. The [scripting guide](https://barrelorgandiscovery.github.io/aprintproject-rust/) is the reference. | |
 | Score | Staff reading of the holes. Fold, zoom in, and zoom out on that staff. Octave up, octave down, pick notes, ligature. | Printed page layout of that staff. |
 | Model editor | A graph of boxes: MIDI in, a scale’s tracks, an open book, a script. | |
 | Recognition | A window that reads holes from a carton picture, trains on labels you paint, and can save a book. | |
@@ -188,7 +188,7 @@ The original is [APrint Studio](https://github.com/barrelorgandiscovery/aprintpr
 | Exchange | MIDI and KAR import. Export WAV, MIDI, Ogg, and a movie | MIDI import. `aprint` and the File menu export WAV, MIDI, Ogg, a movie, and a PDF of the printed book |
 | Checks | Short holes and short gaps. Overlaps come out of a MIDI import | Short holes, short gaps, and overlaps on the open book |
 | Instruments | Bundles, a scale editor, an instrument editor, warehouse copies, a name filter | A folder of bundles and the instrument editor (scale, picture, sounds, drums, scripts). The warehouse is ahead |
-| Scripts | A Groovy console and the shipped book commands | Lua on the open book, and the same engine in a model-editor box. The [scripting guide](https://barrelorgandiscovery.github.io/aprintproject-rust/) is the reference |
+| Scripts | A Groovy console, Groovy canvas tools, and the shipped book commands | Lua on the open book, Lua canvas tools, and the same engine in a model-editor box. The [scripting guide](https://barrelorgandiscovery.github.io/aprintproject-rust/) is the reference |
 | Model editor | A graph from MIDI or a book to holes | The same idea, in this build |
 | Recognition | Disk unwrap, book-edge straightening, recognition on the open book, a scan wizard | A trainer on a carton picture, and Book image from a video. The wizards are ahead |
 | Machines | Punch plan, laser, G-code, CAD, and PerfoCommander | Ahead |

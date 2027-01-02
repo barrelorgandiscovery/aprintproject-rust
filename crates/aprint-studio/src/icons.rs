@@ -93,6 +93,8 @@ pub const SOUNDS: char = '\u{E802}';
 /// Percussion pads. This font has no drum; the word on the tab is "Drums".
 pub const DRUMS: char = '\u{E190}';
 pub const SCRIPTS: char = '\u{E1BC}';
+/// Lua canvas tools stored in the instrument repository.
+pub const LUA_TOOLS: char = '\u{E5D4}';
 /// The in-studio assistant.
 pub const ASSISTANT: char = '\u{E168}';
 /// Dictate a question to the assistant.
@@ -175,6 +177,7 @@ pub const ROLES: &[(&str, char)] = &[
     ("sounds", SOUNDS),
     ("drums", DRUMS),
     ("scripts", SCRIPTS),
+    ("lua tools", LUA_TOOLS),
     ("assistant", ASSISTANT),
     ("microphone", MICROPHONE),
     ("help", HELP),

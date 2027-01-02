@@ -1,5 +1,29 @@
 # Lua scripts
 
+## Write a canvas tool
+
+A canvas tool stays loaded and answers the pointer. Files are `tools/*.lua` in the instrument repository. **Tools → Lua tools** edits them. Use loads the tool onto the open book. `command` `window.lua_tools` opens that window. `args.name` loads a saved tool into the editor. `command` `view.tool` with `args.tool` set to a saved name, such as `Punch`, loads that canvas tool.
+
+French: outil Lua, poinçon, outil de canevas, créer un outil.
+
+```lua
+function title()
+  return "Punch"
+end
+
+function mouse_released(event)
+  if event.track == nil then return end
+  local length = book:scale():mm_to_time(5)
+  return { add_and_merge = { hole(event.track, event.start_us, length) } }
+end
+```
+
+- Callbacks: `activated`, `unactivated`, `mouse_moved`, `mouse_pressed`, `mouse_dragged`, `mouse_released`, `key_typed`, `paint`. All optional.
+- Pointer event: `x_mm`, `y_mm`, `track`, `start_us`, `button` (`left` / `right`), modifiers.
+- Return at most one of `add_and_merge`, `cut`, `replace_holes`, `replace_selection`, `select`. `status` may sit beside that edit.
+- `paint` returns overlays: `{ kind = "hole", track, start_us, length_us, label }`, `{ kind = "label", x_mm, y_mm, text }`, `{ kind = "line", x1_mm, y1_mm, x2_mm, y2_mm }`, `{ kind = "rect", x_mm, y_mm, w_mm, h_mm }`, or `{ kind = "circle", x_mm, y_mm, r_mm }`.
+- Locals survive between events. A callback has 50 milliseconds. The book userdata stays read-only.
+
 ## Write a book script
 
 A book script reads the open book and returns its new holes. Use it to remove, shorten, lengthen, move, join, or copy holes: no other command does that on more than a few holes.

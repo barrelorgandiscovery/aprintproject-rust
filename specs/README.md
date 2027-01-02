@@ -13,7 +13,7 @@ This folder is the plan for a dry reimplementation in this repository. Dry means
 | Sound | `fluidsynth-rs` (SoundFont 2) played through `cpal`; external MIDI through `midir` |
 | Files | Hand-written readers: `.gamme` versions 0–6, book XML 2010 / 2012 / 2014 / 2016 |
 | Extensions | Compile-time Cargo features. Registry in the host. A crate appears when that extension is implemented, and it is on by default. See [Rules](00-rules.md) |
-| Scripts | Lua (`mlua`) over the same book commands the menus call. The model editor already uses that engine. Book-view scripts live in the instrument repository. See [Script engine](05-script-engine.md), [Book scripts](07-book-scripts.md), and the guide in `docs/scripting` |
+| Scripts | Lua (`mlua`) over the same book commands the menus call. The model editor already uses that engine. Book-view scripts live in the instrument repository. Canvas tools written in Lua live beside them. See [Script engine](05-script-engine.md), [Book scripts](07-book-scripts.md), [Lua tools](11-lua-tools.md), and the guide in `docs/scripting` |
 | Agent access | `rmcp`, linked with the other extensions once that crate exists. The listener starts only when asked. Three tools over the session and the desk. See [Agent access](09-agent-access.md) |
 | First cut | Through the studio (play, canvas, edit, instruments), then stop at the feature hook |
 
@@ -34,6 +34,7 @@ This folder is the plan for a dry reimplementation in this repository. Dry means
 12. [Repository catalog](08-repository-catalog.md) — in-memory names and scales, and when a full bundle is loaded.
 13. [Agent access](09-agent-access.md) — MCP tools, the studio desk, and the command catalog.
 14. [Staff score](10-staff-score.md) — staff reading of the book, Rust layout, and click mapping. GUIDOLib is not linked.
+15. [Lua tools](11-lua-tools.md) — canvas tools written in Lua, stored in the instrument repository.
 
 ## What “done” means for the first studio
 

@@ -8,8 +8,8 @@ use std::sync::atomic::AtomicBool;
 use aprint_assistant::scripting_notes;
 use aprint_kernel::{Book, Hole, Mm, Scale, TimeUs, TrackDef, TrackIndex};
 use aprint_pipeline::{
-    check, check_book_script, compile_script, graph_from_json, run, run_book_script, share,
-    BookEffect, HostHandle, Line, ParamValue, ScriptParam, SessionBinding,
+    check, check_book_script, check_book_tool, compile_script, graph_from_json, run,
+    run_book_script, share, BookEffect, HostHandle, Line, ParamValue, ScriptParam, SessionBinding,
 };
 use serde_json::{json, Value};
 
@@ -134,6 +134,8 @@ fn every_script_loads_and_runs() {
     for (heading, source) in scripts {
         if source.contains("function ports()") {
             compile_script(&source, &host()).unwrap_or_else(|err| panic!("{heading}: {err}"));
+        } else if source.contains("function mouse_released") {
+            check_book_tool(&source).unwrap_or_else(|err| panic!("{heading}: {err}"));
         } else {
             assert!(!result(&source, &defaults(&source)).is_empty(), "{heading}");
         }

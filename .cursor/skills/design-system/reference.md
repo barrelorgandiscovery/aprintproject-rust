@@ -171,6 +171,7 @@ Phosphor Regular, TrueType, MIT (`crates/aprint-studio/assets/icons/Phosphor.ttf
 | Sounds tab | `SOUNDS` | waveform | U+E802 |
 | Drums tab | `DRUMS` | circles-four | U+E190 |
 | Scripts tab | `SCRIPTS` | code | U+E1BC |
+| Lua tools | `LUA_TOOLS` | wrench | U+E5D4 |
 | Assistant | `ASSISTANT` | chat-circle | U+E168 |
 | Dictate to the assistant | `MICROPHONE` | microphone | U+E326 |
 | Help | `HELP` | question | U+E3E8 |

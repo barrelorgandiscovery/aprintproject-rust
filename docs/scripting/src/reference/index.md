@@ -49,3 +49,15 @@ These names are the book-script entry point. They are not Lua functions in `scri
 | `replace_selection` | Return key. Replaces the selection. One undo. |
 | `selection` | Array of selected holes for this call. |
 | `instrument` | Instrument name for this window, or `nil`. |
+
+## Canvas tools
+
+These names are the canvas-tool entry point. They are not Lua functions in `script.rs`. A script box and a book script do not receive the pointer callbacks. The Lua tools window loads them.
+
+| Name | Role |
+|---|---|
+| `title()` | Heading of the open tool. Optional. |
+| `mouse_released(event)` | Typical place to punch or fill. |
+| `paint()` | Overlay shapes. |
+| `add_and_merge` | Return key. Punches those holes. One undo. |
+| `cut` | Return key. Fills those spans. One undo. |

@@ -49,3 +49,15 @@ Deze namen zijn het startpunt van een boekscript. Het zijn geen Lua-functies in 
 | `replace_selection` | Terugkeersleutel. Vervangt de selectie. Eén ongedaan maken. |
 | `selection` | Array van de geselecteerde gaten voor deze aanroep. |
 | `instrument` | Instrumentnaam van dit venster, of `nil`. |
+
+## Canvasgereedschap
+
+Deze namen zijn het startpunt van een canvasgereedschap. Het zijn geen Lua-functies in `script.rs`. Een scriptvak en een boekscript krijgen de aanwijzer-terugroepen niet. Het venster Lua-gereedschap laadt ze.
+
+| Naam | Rol |
+|---|---|
+| `title()` | Kop van het open gereedschap. Optioneel. |
+| `mouse_released(event)` | Gebruikelijke plaats om te ponsen of te vullen. |
+| `paint()` | Overlayvormen. |
+| `add_and_merge` | Terugkeersleutel. Ponst die gaten. Eén ongedaan maken. |
+| `cut` | Terugkeersleutel. Vult die stukken. Eén ongedaan maken. |

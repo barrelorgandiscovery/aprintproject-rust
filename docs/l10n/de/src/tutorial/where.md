@@ -2,7 +2,7 @@
 
 Ein Skript sieht das Fenster nicht. Es sieht einen frischen Lua-Zustand, die Funktionen der [Referenz](../reference/functions.md) und die Werte, die Sie übergeben. `print` während `run` ist die Ausführungskonsole des Modelleditors, eine Zeile je Aufruf, die Argumente mit einem Tabulator verbunden.
 
-Zwei Einstiege teilen diesen Zustand.
+Drei Einstiege teilen diesen Zustand.
 
 ## Modelleditor
 
@@ -22,7 +22,11 @@ Die Engine ruft drei Funktionen, jede in einem neuen Zustand. Eine Globale aus e
 
 Das Buchfenster wird Dateien in `scripts/` neben den Instrumentenbündeln bearbeiten. Der Dateiname ohne `.lua` ist der Name in der Liste. Die Engine ruft `title()`, `parameters()` und `run(book, parameters)`.
 
-Der Bereich ist im Studiofenster noch nicht da. Der Vertrag ist die [Referenz der Buchkonsole](../reference/book-console.md). Ein Skriptfeld erhält `book`, `parameters`, `selection` und `instrument` nicht als Globale.
+Das Studio führt es im Skriptfenster aus. Der Vertrag ist die [Referenz der Buchkonsole](../reference/book-console.md). Ein Skriptfeld erhält `book`, `parameters`, `selection` und `instrument` nicht als Globale.
+
+## Flächenwerkzeug
+
+Eine Datei in `tools/` bleibt geladen. Die Fläche ruft `mouse_moved`, `mouse_released`, `key_typed` und `paint`. Der Vertrag ist die [Referenz der Buchwerkzeuge](../reference/book-tools.md). Die Anleitung [Ein Flächenwerkzeug](lua-tool.md) schreibt ein Stanzwerkzeug.
 
 ## Was beide aufrufen können
 

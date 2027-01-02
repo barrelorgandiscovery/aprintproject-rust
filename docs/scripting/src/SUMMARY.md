@@ -11,6 +11,7 @@
 - [Read a MIDI or KAR file](tutorial/read-a-midi.md)
 - [Create holes](tutorial/create-holes.md)
 - [Transform a book](tutorial/transform.md)
+- [A canvas tool](tutorial/lua-tool.md)
 - [Errors](tutorial/errors.md)
 
 # Reference
@@ -23,3 +24,4 @@
 - [Ports and run](reference/ports.md)
 - [Sandbox](reference/sandbox.md)
 - [Book console](reference/book-console.md)
+- [Book tools](reference/book-tools.md)

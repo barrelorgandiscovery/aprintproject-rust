@@ -160,6 +160,8 @@ enum Tool {
     ScaleTimes,
     ZoomBox,
     PlayAtTime,
+    #[cfg(not(target_arch = "wasm32"))]
+    Lua,
 }
 
 enum InstrumentNote {
@@ -493,6 +495,8 @@ struct StudioApp {
     brief_description: String,
     /// Derived staff reading, rebuilt when the open book or its hole count changes.
     staff_cache: Option<(usize, usize, aprint_kernel::StaffScore)>,
+    /// Checker findings, rebuilt when the open book or its edit stamp changes.
+    issue_cache: Option<IssueCache>,
     midi_import: Option<crate::midi_import::MidiImportDraft>,
     pending_view: PendingView,
     playing: bool,
@@ -532,6 +536,21 @@ struct StudioApp {
     model_tools: crate::model_tool::ModelTools,
     #[cfg(not(target_arch = "wasm32"))]
     script_desk: crate::script_desk::ScriptDesk,
+    #[cfg(not(target_arch = "wasm32"))]
+    tool_desk: crate::tool_desk::ToolDesk,
+    #[cfg(not(target_arch = "wasm32"))]
+    lua_tool: Option<aprint_pipeline::BookTool>,
+    #[cfg(not(target_arch = "wasm32"))]
+    lua_tool_name: Option<String>,
+    #[cfg(not(target_arch = "wasm32"))]
+    lua_session: Option<std::sync::Arc<std::sync::Mutex<aprint_pipeline::SessionBinding>>>,
+    #[cfg(not(target_arch = "wasm32"))]
+    lua_overlays: Vec<aprint_pipeline::ToolOverlay>,
+    #[cfg(not(target_arch = "wasm32"))]
+    lua_dragging: bool,
+    /// Last pointer sent to `mouse_moved`, so a still pointer does not rerun Lua.
+    #[cfg(not(target_arch = "wasm32"))]
+    lua_last_pointer: Option<aprint_pipeline::ToolPointer>,
     #[cfg(not(target_arch = "wasm32"))]
     assistant_desk: crate::assistant_desk::AssistantDesk,
     #[cfg(not(target_arch = "wasm32"))]
@@ -698,6 +717,7 @@ impl StudioApp {
             brief_instrument: String::new(),
             brief_description: String::new(),
             staff_cache: None,
+            issue_cache: None,
             midi_import: None,
             pending_view,
             playing: false,
@@ -731,6 +751,20 @@ impl StudioApp {
             model_tools: crate::model_tool::ModelTools::new(),
             #[cfg(not(target_arch = "wasm32"))]
             script_desk: crate::script_desk::ScriptDesk::new(),
+            #[cfg(not(target_arch = "wasm32"))]
+            tool_desk: crate::tool_desk::ToolDesk::new(),
+            #[cfg(not(target_arch = "wasm32"))]
+            lua_tool: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            lua_tool_name: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            lua_session: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            lua_overlays: Vec::new(),
+            #[cfg(not(target_arch = "wasm32"))]
+            lua_dragging: false,
+            #[cfg(not(target_arch = "wasm32"))]
+            lua_last_pointer: None,
             #[cfg(not(target_arch = "wasm32"))]
             assistant_desk: crate::assistant_desk::AssistantDesk::new(),
             #[cfg(not(target_arch = "wasm32"))]
@@ -843,6 +877,10 @@ impl StudioApp {
                 None
             }
         });
+        #[cfg(not(target_arch = "wasm32"))]
+        if action.is_none() && self.tool == Tool::Lua {
+            self.lua_keys(ctx);
+        }
         let Some(action) = action else {
             return;
         };
@@ -1193,6 +1231,11 @@ impl StudioApp {
                         {
                             self.script_desk.toggle();
                         }
+                        if editor_ui::command_button(ui, icons::LUA_TOOLS, text.tools_lua_tools)
+                            .clicked()
+                        {
+                            self.tool_desk.toggle();
+                        }
                         if editor_ui::command_button(ui, icons::ASSISTANT, text.tools_assistant)
                             .on_hover_text(text.tools_assistant_hover)
                             .clicked()
@@ -1479,7 +1522,7 @@ impl StudioApp {
                     )
                     .clicked()
                     {
-                        self.tool = tool;
+                        self.choose_builtin_tool(tool);
                     }
                 }
                 if finish_tool(
@@ -1495,7 +1538,7 @@ impl StudioApp {
                 )
                 .clicked()
                 {
-                    self.tool = Tool::ZoomBox;
+                    self.choose_builtin_tool(Tool::ZoomBox);
                 }
                 if finish_command(
                     editor_ui::command_button(
@@ -1553,10 +1596,12 @@ impl StudioApp {
                     )
                     .clicked()
                     {
-                        self.tool = tool;
+                        self.choose_builtin_tool(tool);
                     }
                 }
             });
+            #[cfg(not(target_arch = "wasm32"))]
+            self.lua_tool_group(bar);
             bar.group(|ui| {
                 if show_accelerator(
                     finish_command(
@@ -4047,6 +4092,533 @@ impl StudioApp {
         }
     }
 
+    fn choose_builtin_tool(&mut self, tool: Tool) {
+        #[cfg(not(target_arch = "wasm32"))]
+        self.deactivate_lua_tool();
+        self.tool = tool;
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn lua_tool_group(&mut self, bar: &mut editor_ui::Toolbar<'_>) {
+        let names = self
+            .library
+            .as_ref()
+            .and_then(|library| library.book_tools().ok())
+            .unwrap_or_default();
+        if names.is_empty() {
+            return;
+        }
+        let labels = crate::preferences::current();
+        let hint = crate::i18n::t().tool_lua_hint;
+        bar.group(|ui| {
+            for name in names {
+                let active =
+                    self.tool == Tool::Lua && self.lua_tool_name.as_deref() == Some(name.as_str());
+                if finish_tool(
+                    editor_ui::tool_button(ui, active, icons::LUA_TOOLS, &name),
+                    labels,
+                    &name,
+                    hint,
+                )
+                .clicked()
+                {
+                    if active {
+                        self.choose_builtin_tool(Tool::Create);
+                    } else {
+                        self.activate_lua_tool_from_library(&name);
+                    }
+                }
+            }
+        });
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn lua_tools_window(&mut self, ctx: &egui::Context) {
+        if !self.tool_desk.is_open() {
+            return;
+        }
+        let mut open = true;
+        crate::tool_window::show(
+            ctx,
+            "aprint-lua-tools",
+            crate::i18n::t().tools_lua_tools,
+            [1040.0, 880.0],
+            &mut open,
+            true,
+            |ui| {
+                let outcome = self.tool_desk.show(
+                    ui,
+                    &crate::tool_desk::ToolDeskInput {
+                        library: self.library.as_ref(),
+                        book_open: self.host.active_book().is_some(),
+                    },
+                );
+                if let Some((name, source)) = outcome.activate {
+                    self.activate_lua_tool(&name, &source);
+                } else if !outcome.status.is_empty() {
+                    self.status = outcome.status;
+                }
+            },
+        );
+        if !open {
+            self.tool_desk.close();
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn activate_lua_tool_from_library(&mut self, name: &str) {
+        let Some(library) = self.library.as_ref() else {
+            self.status = crate::i18n::t().script_open_folder.into();
+            return;
+        };
+        match library.read_book_tool(name) {
+            Ok(source) => self.activate_lua_tool(name, &source),
+            Err(err) => {
+                self.status = crate::i18n::fill(
+                    crate::i18n::t().tool_read_failed,
+                    &[("err", &err.to_string())],
+                );
+            }
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn activate_lua_tool(&mut self, name: &str, source: &str) {
+        self.deactivate_lua_tool();
+        let session = std::sync::Arc::new(std::sync::Mutex::new(
+            aprint_pipeline::SessionBinding::default(),
+        ));
+        self.lua_session = Some(std::sync::Arc::clone(&session));
+        self.sync_lua_session();
+        let host = aprint_pipeline::share(LuaToolHost(session));
+        match aprint_pipeline::BookTool::load(source, &host) {
+            Ok(tool) => {
+                self.lua_tool = Some(tool);
+                self.lua_tool_name = Some(name.to_string());
+                self.tool = Tool::Lua;
+                self.lua_overlays.clear();
+                self.lua_dragging = false;
+                self.lua_last_pointer = None;
+                if let Err(err) = self.lua_call(|tool, scale| tool.activated(scale)) {
+                    self.status = crate::i18n::fill(crate::i18n::t().tool_failed, &[("err", &err)]);
+                    self.deactivate_lua_tool();
+                    self.tool = Tool::Create;
+                    return;
+                }
+                self.status = crate::i18n::fill(crate::i18n::t().tool_loaded, &[("name", name)]);
+                self.refresh_lua_paint();
+            }
+            Err(err) => {
+                self.status = crate::i18n::fill(crate::i18n::t().tool_failed, &[("err", &err)]);
+            }
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn deactivate_lua_tool(&mut self) {
+        if self.lua_tool.is_none() {
+            self.lua_overlays.clear();
+            self.lua_dragging = false;
+            self.lua_last_pointer = None;
+            return;
+        }
+        let _ = self.lua_call(|tool, scale| tool.unactivated(scale));
+        self.lua_tool = None;
+        self.lua_tool_name = None;
+        self.lua_session = None;
+        self.lua_overlays.clear();
+        self.lua_dragging = false;
+        self.lua_last_pointer = None;
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn sync_lua_session(&self) {
+        let Some(session) = self.lua_session.as_ref() else {
+            return;
+        };
+        let mut binding = session.lock().unwrap_or_else(|err| err.into_inner());
+        binding.sync(
+            self.scales.clone(),
+            self.instruments
+                .iter()
+                .map(|item| (item.instrument.name.clone(), item.instrument.scale.clone()))
+                .collect(),
+            self.host.active_book().cloned(),
+        );
+        if let Some(library) = self.library.as_ref() {
+            binding.remember_repository(Some(library.root().to_path_buf()));
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn lua_selection(&self) -> Vec<Hole> {
+        let Some(book) = self.host.active_book() else {
+            return Vec::new();
+        };
+        let mut holes: Vec<Hole> = self
+            .selection
+            .iter()
+            .filter_map(|id| book.hole(*id).copied())
+            .collect();
+        holes.sort_by_key(|hole| (hole.track.0, hole.start.0, hole.length.0));
+        holes
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn lua_bind_book(&mut self) -> Result<(), String> {
+        self.sync_lua_session();
+        let Some(tool) = self.lua_tool.as_ref() else {
+            return Err("no Lua tool is loaded".into());
+        };
+        let Some(book) = self.host.active_book() else {
+            return Err(crate::i18n::t().open_book_first.into());
+        };
+        let selection = self.lua_selection();
+        tool.bind(book, &selection, self.selected_instrument.as_deref())
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn lua_call(
+        &mut self,
+        body: impl FnOnce(
+            &aprint_pipeline::BookTool,
+            &Scale,
+        ) -> Result<aprint_pipeline::ToolTurn, String>,
+    ) -> Result<(), String> {
+        self.lua_bind_book()?;
+        let scale = self
+            .host
+            .active_book()
+            .map(|book| book.scale().clone())
+            .ok_or_else(|| crate::i18n::t().open_book_first.to_string())?;
+        let turn = {
+            let tool = self
+                .lua_tool
+                .as_ref()
+                .ok_or_else(|| "no Lua tool is loaded".to_string())?;
+            body(tool, &scale)?
+        };
+        self.apply_lua_turn(turn);
+        Ok(())
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn apply_lua_turn(&mut self, turn: aprint_pipeline::ToolTurn) {
+        if let Some(status) = turn.status {
+            self.status = status;
+        } else if !turn.printed.is_empty() {
+            self.status = turn.printed.join(" ");
+        }
+        match turn.effect {
+            aprint_pipeline::ToolEffect::None => {}
+            aprint_pipeline::ToolEffect::AddAndMerge(holes) => {
+                let text = crate::i18n::t();
+                self.commit_book_edit(text.punched_hole, text.no_hole_added, |book| {
+                    let mut edits = Vec::new();
+                    for hole in holes {
+                        edits.push(add_merged(book, hole).map_err(|err| err.to_string())?);
+                    }
+                    Ok(Edit::Batch { edits })
+                });
+            }
+            aprint_pipeline::ToolEffect::Cut(holes) => {
+                let text = crate::i18n::t();
+                self.commit_book_edit(text.fulfilled_craft, text.nothing_to_close, |book| {
+                    let mut edits = Vec::new();
+                    for hole in holes {
+                        edits.push(
+                            cut_span(book, hole.track, hole.start, hole.length)
+                                .map_err(|err| err.to_string())?,
+                        );
+                    }
+                    Ok(Edit::Batch { edits })
+                });
+            }
+            aprint_pipeline::ToolEffect::ReplaceHoles(holes) => {
+                self.apply_script_holes(&holes);
+            }
+            aprint_pipeline::ToolEffect::ReplaceSelection(holes) => {
+                let ids: Vec<HoleId> = self.selection.iter().copied().collect();
+                self.apply_script_selection(&ids, &holes);
+            }
+            aprint_pipeline::ToolEffect::Select(holes) => {
+                self.selection.clear();
+                if let Some(book) = self.host.active_book() {
+                    for (id, hole) in book.holes() {
+                        if holes.iter().any(|want| {
+                            want.track == hole.track
+                                && want.start == hole.start
+                                && want.length == hole.length
+                        }) {
+                            self.selection.insert(id);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn refresh_lua_paint(&mut self) {
+        if self.lua_bind_book().is_err() {
+            self.lua_overlays.clear();
+            return;
+        }
+        let painted = self
+            .lua_tool
+            .as_ref()
+            .map(|tool| tool.paint())
+            .unwrap_or_else(|| Ok(Vec::new()));
+        match painted {
+            Ok(overlays) => self.lua_overlays = overlays,
+            Err(err) => {
+                self.lua_overlays.clear();
+                self.status = crate::i18n::fill(crate::i18n::t().tool_failed, &[("err", &err)]);
+            }
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn lua_pointer(
+        &self,
+        pos: Option<egui::Pos2>,
+        origin: egui::Pos2,
+        button: Option<aprint_pipeline::ToolButton>,
+        modifiers: egui::Modifiers,
+    ) -> Option<aprint_pipeline::ToolPointer> {
+        let (x_mm, y_mm) = self.book_mm(pos, origin)?;
+        let book = self.host.active_book()?;
+        let scale = book.scale();
+        let track = track_at(scale, y_mm).map(|track| track.0);
+        let start_us = Some(scale.mm_to_time(Mm(x_mm)).0);
+        Some(aprint_pipeline::ToolPointer {
+            x_mm,
+            y_mm,
+            track,
+            start_us,
+            button,
+            shift: modifiers.shift,
+            ctrl: modifiers.ctrl,
+            alt: modifiers.alt,
+        })
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn handle_lua_pointer(
+        &mut self,
+        ui: &egui::Ui,
+        response: &egui::Response,
+        book_origin: egui::Pos2,
+    ) {
+        let modifiers = ui.input(|input| input.modifiers);
+        let pos = response.hover_pos().or(response.interact_pointer_pos());
+        if let Some(event) = self.lua_pointer(pos, book_origin, None, modifiers) {
+            if self.lua_last_pointer.as_ref() != Some(&event) {
+                if let Err(err) = self.lua_call(|tool, scale| tool.mouse_moved(&event, scale)) {
+                    self.status = crate::i18n::fill(crate::i18n::t().tool_failed, &[("err", &err)]);
+                }
+                self.lua_last_pointer = Some(event);
+            }
+        }
+        if response.drag_started() {
+            self.lua_dragging = true;
+            let button =
+                if ui.input(|input| input.pointer.button_down(egui::PointerButton::Secondary)) {
+                    aprint_pipeline::ToolButton::Right
+                } else {
+                    aprint_pipeline::ToolButton::Left
+                };
+            if let Some(event) = self.lua_pointer(
+                response.interact_pointer_pos(),
+                book_origin,
+                Some(button),
+                modifiers,
+            ) {
+                if let Err(err) = self.lua_call(|tool, scale| tool.mouse_pressed(&event, scale)) {
+                    self.status = crate::i18n::fill(crate::i18n::t().tool_failed, &[("err", &err)]);
+                }
+            }
+        }
+        if response.dragged() && self.lua_dragging {
+            if let Some(event) = self.lua_pointer(
+                response.interact_pointer_pos(),
+                book_origin,
+                None,
+                modifiers,
+            ) {
+                if let Err(err) = self.lua_call(|tool, scale| tool.mouse_dragged(&event, scale)) {
+                    self.status = crate::i18n::fill(crate::i18n::t().tool_failed, &[("err", &err)]);
+                }
+            }
+        }
+        if response.drag_stopped() && self.lua_dragging {
+            self.lua_dragging = false;
+            let button = if response.drag_stopped_by(egui::PointerButton::Secondary) {
+                aprint_pipeline::ToolButton::Right
+            } else {
+                aprint_pipeline::ToolButton::Left
+            };
+            if let Some(event) = self.lua_pointer(
+                response.interact_pointer_pos(),
+                book_origin,
+                Some(button),
+                modifiers,
+            ) {
+                if let Err(err) = self.lua_call(|tool, scale| tool.mouse_released(&event, scale)) {
+                    self.status = crate::i18n::fill(crate::i18n::t().tool_failed, &[("err", &err)]);
+                }
+            }
+        } else if response.clicked() || response.secondary_clicked() {
+            let button = if response.secondary_clicked() {
+                aprint_pipeline::ToolButton::Right
+            } else {
+                aprint_pipeline::ToolButton::Left
+            };
+            if let Some(event) = self.lua_pointer(
+                response.interact_pointer_pos(),
+                book_origin,
+                Some(button),
+                modifiers,
+            ) {
+                if let Err(err) = self.lua_call(|tool, scale| tool.mouse_pressed(&event, scale)) {
+                    self.status = crate::i18n::fill(crate::i18n::t().tool_failed, &[("err", &err)]);
+                }
+                if let Err(err) = self.lua_call(|tool, scale| tool.mouse_released(&event, scale)) {
+                    self.status = crate::i18n::fill(crate::i18n::t().tool_failed, &[("err", &err)]);
+                }
+            }
+        }
+        self.refresh_lua_paint();
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn lua_keys(&mut self, ctx: &egui::Context) {
+        let mut keys = Vec::new();
+        ctx.input(|input| {
+            if input.key_pressed(egui::Key::Plus) || input.key_pressed(egui::Key::Equals) {
+                keys.push("+".to_string());
+            }
+            if input.key_pressed(egui::Key::Minus) {
+                keys.push("-".to_string());
+            }
+            for event in &input.events {
+                if let egui::Event::Text(text) = event {
+                    for ch in text.chars() {
+                        if ch != '+' && ch != '-' && !ch.is_control() {
+                            keys.push(ch.to_string());
+                        }
+                    }
+                }
+            }
+        });
+        if keys.is_empty() {
+            return;
+        }
+        for key in keys {
+            if let Err(err) = self.lua_call(|tool, scale| tool.key_typed(&key, scale)) {
+                self.status = crate::i18n::fill(crate::i18n::t().tool_failed, &[("err", &err)]);
+                break;
+            }
+        }
+        if self.tool == Tool::Lua {
+            self.refresh_lua_paint();
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn paint_lua_overlays(
+        &self,
+        painter: &egui::Painter,
+        origin: egui::Pos2,
+        scale: &Scale,
+        pixels_per_point: f32,
+    ) -> u32 {
+        let mut shapes = 0u32;
+        for overlay in &self.lua_overlays {
+            match overlay {
+                aprint_pipeline::ToolOverlay::Hole {
+                    track,
+                    start_us,
+                    length_us,
+                    label,
+                } => {
+                    let hole = Hole::new(TrackIndex(*track), TimeUs(*start_us), TimeUs(*length_us));
+                    let rect = hole_rect_mm(scale, &hole);
+                    let screen = screen_rect(
+                        &self.view, origin, rect.x_mm, rect.y_mm, rect.w_mm, rect.h_mm,
+                    );
+                    painter.rect_stroke(
+                        screen,
+                        0.0,
+                        egui::Stroke::new(1.5_f32, RUBBER),
+                        egui::StrokeKind::Inside,
+                    );
+                    shapes = shapes.saturating_add(1);
+                    if let Some(label) = label {
+                        painter.text(
+                            screen.left_top() + egui::vec2(2.0, -12.0),
+                            egui::Align2::LEFT_BOTTOM,
+                            label,
+                            egui::FontId::proportional(12.0),
+                            RUBBER,
+                        );
+                        shapes = shapes.saturating_add(1);
+                    }
+                    let _ = pixels_per_point;
+                }
+                aprint_pipeline::ToolOverlay::Label { x_mm, y_mm, text } => {
+                    painter.text(
+                        lua_overlay_pos(&self.view, origin, *x_mm, *y_mm),
+                        egui::Align2::LEFT_BOTTOM,
+                        text,
+                        egui::FontId::proportional(12.0),
+                        RUBBER,
+                    );
+                    shapes = shapes.saturating_add(1);
+                }
+                aprint_pipeline::ToolOverlay::Line {
+                    x1_mm,
+                    y1_mm,
+                    x2_mm,
+                    y2_mm,
+                } => {
+                    painter.line_segment(
+                        [
+                            lua_overlay_pos(&self.view, origin, *x1_mm, *y1_mm),
+                            lua_overlay_pos(&self.view, origin, *x2_mm, *y2_mm),
+                        ],
+                        lua_overlay_stroke(),
+                    );
+                    shapes = shapes.saturating_add(1);
+                }
+                aprint_pipeline::ToolOverlay::Rect {
+                    x_mm,
+                    y_mm,
+                    w_mm,
+                    h_mm,
+                } => {
+                    painter.rect_stroke(
+                        screen_rect(&self.view, origin, *x_mm, *y_mm, *w_mm, *h_mm),
+                        0.0,
+                        lua_overlay_stroke(),
+                        egui::StrokeKind::Inside,
+                    );
+                    shapes = shapes.saturating_add(1);
+                }
+                aprint_pipeline::ToolOverlay::Circle { x_mm, y_mm, r_mm } => {
+                    let radius = (*r_mm * self.view.px_per_mm.max(1e-6)) as f32;
+                    painter.circle_stroke(
+                        lua_overlay_pos(&self.view, origin, *x_mm, *y_mm),
+                        radius,
+                        lua_overlay_stroke(),
+                    );
+                    shapes = shapes.saturating_add(1);
+                }
+            }
+        }
+        shapes
+    }
+
     #[cfg(not(target_arch = "wasm32"))]
     fn model_editor_windows(&mut self, ctx: &egui::Context) {
         let instruments = self
@@ -4349,18 +4921,49 @@ impl StudioApp {
             });
     }
 
-    fn issues_ui(&mut self, ui: &mut egui::Ui) {
-        let text = crate::i18n::t();
-        let issues = self.host.active_book().map(check).unwrap_or_default();
-        let title = crate::i18n::fill(text.issues_header, &[("n", &issues.len().to_string())]);
-        if issues.is_empty() {
-            ui.label(crate::theme::sidebar_heading(&title));
+    fn refresh_issue_cache(&mut self) {
+        let Some(index) = self.host.active_index() else {
+            self.issue_cache = None;
+            return;
+        };
+        let Some(stamp) = self.host.document_stamp(index) else {
+            self.issue_cache = None;
+            return;
+        };
+        let holes = self.host.active_book().map(Book::hole_count).unwrap_or(0);
+        let fresh = self.issue_cache.as_ref().is_some_and(|cache| {
+            cache.index == index && cache.stamp == stamp && cache.holes == holes
+        });
+        if fresh {
             return;
         }
-        let overlap_count = issues
+        let issues = self.host.active_book().map(check).unwrap_or_default();
+        let overlaps = issues
             .iter()
             .filter(|issue| issue.kind == IssueKind::OverlappingHole)
             .count();
+        self.issue_cache = Some(IssueCache {
+            index,
+            stamp,
+            holes,
+            issues,
+            overlaps,
+        });
+    }
+
+    fn issues_ui(&mut self, ui: &mut egui::Ui) {
+        let text = crate::i18n::t();
+        self.refresh_issue_cache();
+        let (count, overlap_count) = self
+            .issue_cache
+            .as_ref()
+            .map(|cache| (cache.issues.len(), cache.overlaps))
+            .unwrap_or((0, 0));
+        let title = crate::i18n::fill(text.issues_header, &[("n", &count.to_string())]);
+        if count == 0 {
+            ui.label(crate::theme::sidebar_heading(&title));
+            return;
+        }
         let mut look = None;
         let mut fix = None;
         let mut reduce_all = false;
@@ -4377,32 +4980,49 @@ impl StudioApp {
                 });
                 ui.add_space(f32::from(crate::theme::SPACE_SM));
             }
-            for (index, issue) in issues.iter().enumerate() {
-                ui.push_id(index, |ui| {
-                    if ui.button(issue_name(issue)).clicked() {
-                        look = Some(issue.clone());
-                    }
-                    editor_ui::hint_line(ui, issue_help(issue));
-                    ui.horizontal_wrapped(|ui| {
-                        if ui.button(text.issue_look).clicked() {
-                            look = Some(issue.clone());
-                        }
-                        if let Some(label) = issue_fix_label(issue) {
-                            let can = self.issue_fix_edit(issue).is_some();
-                            let button = ui.add_enabled(can, egui::Button::new(label));
-                            let button = if can {
-                                button
-                            } else {
-                                button.on_disabled_hover_text(text.issue_cannot_fix)
-                            };
-                            if button.clicked() {
-                                fix = Some(issue.clone());
+            // The side panel already scrolls. A bounded list keeps only the
+            // rows in view, so a few thousand findings do not build a widget each.
+            let row_h = issue_row_height(ui);
+            egui::ScrollArea::vertical()
+                .id_salt("book-issue-rows")
+                .max_height(ISSUE_LIST_HEIGHT)
+                .auto_shrink([false, true])
+                .show_rows(ui, row_h, count, |ui, range| {
+                    for index in range {
+                        let Some(issue) = self
+                            .issue_cache
+                            .as_ref()
+                            .and_then(|cache| cache.issues.get(index))
+                            .cloned()
+                        else {
+                            continue;
+                        };
+                        ui.push_id(index, |ui| {
+                            ui.set_min_height(row_h);
+                            if ui.button(issue_name(&issue)).clicked() {
+                                look = Some(issue.clone());
                             }
-                        }
-                    });
-                    ui.add_space(f32::from(crate::theme::SPACE_SM));
+                            editor_ui::hint_line(ui, issue_help(&issue));
+                            ui.horizontal_wrapped(|ui| {
+                                if ui.button(text.issue_look).clicked() {
+                                    look = Some(issue.clone());
+                                }
+                                if let Some(label) = issue_fix_label(&issue) {
+                                    let can = self.issue_fix_edit(&issue).is_some();
+                                    let button = ui.add_enabled(can, egui::Button::new(label));
+                                    let button = if can {
+                                        button
+                                    } else {
+                                        button.on_disabled_hover_text(text.issue_cannot_fix)
+                                    };
+                                    if button.clicked() {
+                                        fix = Some(issue.clone());
+                                    }
+                                }
+                            });
+                        });
+                    }
                 });
-            }
         });
         if let Some(issue) = look {
             self.look_at_issue(&issue);
@@ -5518,6 +6138,11 @@ impl StudioApp {
             self.pointer_audition(ui, response, book_origin);
             return;
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.tool == Tool::Lua && !middle {
+            self.handle_lua_pointer(ui, response, book_origin);
+            return;
+        }
         if response.drag_started() {
             let shift = ui.input(|input| input.modifiers.shift);
             let ctrl = ui.input(|input| input.modifiers.ctrl);
@@ -5628,6 +6253,11 @@ impl StudioApp {
             self.gesture = Gesture::None;
             return;
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.tool == Tool::Lua {
+            self.gesture = Gesture::None;
+            return;
+        }
         let Some((x_mm, y_mm)) = self.book_mm(pos, origin) else {
             self.gesture = Gesture::Pan;
             return;
@@ -5724,6 +6354,8 @@ impl StudioApp {
             Tool::ScaleTimes => self.commit_scale(x0, x1),
             Tool::ZoomBox => self.apply_zoom_box((x0, y0, x1, y1), shift, (view_w_px, view_h_px)),
             Tool::Pan | Tool::Punch | Tool::PlayAtTime => {}
+            #[cfg(not(target_arch = "wasm32"))]
+            Tool::Lua => {}
         }
     }
 
@@ -6273,6 +6905,10 @@ impl StudioApp {
                 );
             }
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.tool == Tool::Lua {
+            shapes = shapes.saturating_add(self.paint_lua_overlays(&painter, origin, scale, ppp));
+        }
         if let Gesture::Rubber {
             x0,
             y0,
@@ -6618,6 +7254,8 @@ impl eframe::App for StudioApp {
         #[cfg(not(target_arch = "wasm32"))]
         self.script_window(&ctx);
         #[cfg(not(target_arch = "wasm32"))]
+        self.lua_tools_window(&ctx);
+        #[cfg(not(target_arch = "wasm32"))]
         {
             self.assistant_desk
                 .show_window(&ctx, self.local_mcp.clone());
@@ -6826,6 +7464,25 @@ struct SelectedHole {
     index: String,
     definition: String,
     length_mm: String,
+}
+
+/// Findings kept until the open book or its edit stamp changes.
+struct IssueCache {
+    index: usize,
+    stamp: u64,
+    holes: usize,
+    issues: Vec<Issue>,
+    overlaps: usize,
+}
+
+/// Height of the issue list. The side panel scrolls past it to the book facts.
+const ISSUE_LIST_HEIGHT: f32 = 280.0;
+
+/// One finding: its name, two lines of help, and the action row.
+fn issue_row_height(ui: &egui::Ui) -> f32 {
+    let button = ui.spacing().interact_size.y;
+    let help = ui.text_style_height(&egui::TextStyle::Small) * 2.0;
+    button + help + button
 }
 
 /// A book-panel section. The title stays visible; the hint and the body fold.
@@ -7231,6 +7888,60 @@ fn selection_edit(
     ))
 }
 
+/// Session snapshot a Lua tool reads. The studio refreshes it before each callback.
+#[cfg(not(target_arch = "wasm32"))]
+struct LuaToolHost(std::sync::Arc<std::sync::Mutex<aprint_pipeline::SessionBinding>>);
+
+#[cfg(not(target_arch = "wasm32"))]
+impl aprint_pipeline::PipelineHost for LuaToolHost {
+    fn scale_names(&self) -> Vec<String> {
+        self.lock().scale_names()
+    }
+
+    fn scale(&self, name: &str) -> Option<Scale> {
+        self.lock().scale(name)
+    }
+
+    fn instrument_names(&self) -> Vec<String> {
+        self.lock().instrument_names()
+    }
+
+    fn instrument_scale(&self, name: &str) -> Result<Scale, String> {
+        self.lock().instrument_scale(name)
+    }
+
+    fn read_book(&self, path: &std::path::Path) -> Result<Book, String> {
+        self.lock().read_book(path)
+    }
+
+    fn active_book(&self) -> Option<Book> {
+        self.lock().active_book()
+    }
+
+    fn open_book(
+        &mut self,
+        book: Book,
+        instrument: &str,
+    ) -> Result<aprint_pipeline::OpenOutcome, String> {
+        self.lock().open_book(book, instrument)
+    }
+
+    fn repository(&self) -> Option<std::path::PathBuf> {
+        self.lock().repository()
+    }
+
+    fn set_repository(&mut self, root: Option<std::path::PathBuf>) -> Result<(), String> {
+        self.lock().set_repository(root)
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl LuaToolHost {
+    fn lock(&self) -> std::sync::MutexGuard<'_, aprint_pipeline::SessionBinding> {
+        self.0.lock().unwrap_or_else(|err| err.into_inner())
+    }
+}
+
 fn finish_command(
     response: egui::Response,
     labels: crate::preferences::Preferences,
@@ -7282,9 +7993,14 @@ fn tool_text(labels: crate::preferences::Preferences, label: &str) -> &str {
     }
 }
 
-/// Create and Punch keep the middle button free to move the carton.
+/// Create, Punch, and a Lua tool keep the middle button free to move the carton.
 fn tool_middle_pans(tool: Tool) -> bool {
-    matches!(tool, Tool::Create | Tool::Punch)
+    match tool {
+        Tool::Create | Tool::Punch => true,
+        #[cfg(not(target_arch = "wasm32"))]
+        Tool::Lua => true,
+        _ => false,
+    }
 }
 
 fn tool_hint(tool: Tool) -> &'static str {
@@ -7300,6 +8016,8 @@ fn tool_hint(tool: Tool) -> &'static str {
         Tool::ScaleTimes => text.tool_scale,
         Tool::ZoomBox => text.tool_zoom,
         Tool::PlayAtTime => text.tool_play_at_time,
+        #[cfg(not(target_arch = "wasm32"))]
+        Tool::Lua => text.tool_lua_hint,
     }
 }
 
@@ -7315,6 +8033,8 @@ fn tool_cursor(tool: Tool) -> Option<egui::CursorIcon> {
         | Tool::ScaleTimes
         | Tool::ZoomBox
         | Tool::PlayAtTime => None,
+        #[cfg(not(target_arch = "wasm32"))]
+        Tool::Lua => None,
     }
 }
 
@@ -7349,6 +8069,17 @@ struct PaintLoad {
     holes_in_book: u32,
     holes_drawn: u32,
     shapes: u32,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn lua_overlay_pos(view: &ViewTransform, origin: egui::Pos2, x_mm: f64, y_mm: f64) -> egui::Pos2 {
+    let (x, y) = view.mm_to_screen(x_mm, y_mm);
+    origin + egui::vec2(x as f32, y as f32)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn lua_overlay_stroke() -> egui::Stroke {
+    egui::Stroke::new(1.5_f32, RUBBER)
 }
 
 fn screen_rect(
@@ -7533,7 +8264,7 @@ mod tests {
     use super::StudioApp;
     use crate::files::ensure_book_extension;
     use aprint_host::Host;
-    use aprint_kernel::{Book, Hole, Mm, ScaleBuilder, TimeUs, TrackDef, TrackIndex};
+    use aprint_kernel::{check, Book, Edit, Hole, Mm, ScaleBuilder, TimeUs, TrackDef, TrackIndex};
     use std::path::PathBuf;
 
     fn book_xml(instrument: &str) -> String {
@@ -7671,6 +8402,8 @@ mod tests {
     fn create_and_punch_keep_the_middle_button_for_pan() {
         assert!(super::tool_middle_pans(super::Tool::Create));
         assert!(super::tool_middle_pans(super::Tool::Punch));
+        #[cfg(not(target_arch = "wasm32"))]
+        assert!(super::tool_middle_pans(super::Tool::Lua));
         assert!(!super::tool_middle_pans(super::Tool::Pan));
         assert!(!super::tool_middle_pans(super::Tool::Select));
     }
@@ -8111,6 +8844,100 @@ mod tests {
     }
 
     #[test]
+    fn issue_cache_follows_the_edit_stamp() {
+        let mut app = StudioApp::new(Host::new(), None, None, None, None, None);
+        app.open_book_bytes("one.book", book_xml("").as_bytes(), None);
+        {
+            let book = app.host.active_book_mut().expect("book");
+            let track = TrackIndex(0);
+            book.add_hole(Hole::new(track, TimeUs(0), TimeUs(1_000_000)))
+                .unwrap();
+            book.add_hole(Hole::new(track, TimeUs(800_000), TimeUs(400_000)))
+                .unwrap();
+        }
+        app.refresh_issue_cache();
+        let first = app.issue_cache.as_ref().expect("cache").issues.len();
+        assert!(first > 0);
+        let stamp = app.issue_cache.as_ref().expect("cache").stamp;
+        app.refresh_issue_cache();
+        assert_eq!(app.issue_cache.as_ref().expect("cache").stamp, stamp);
+        assert_eq!(app.issue_cache.as_ref().expect("cache").issues.len(), first);
+
+        let track = TrackIndex(0);
+        let id = app
+            .host
+            .active_book()
+            .expect("book")
+            .holes()
+            .into_iter()
+            .next()
+            .expect("hole")
+            .0;
+        let hole = *app
+            .host
+            .active_book()
+            .expect("book")
+            .hole(id)
+            .expect("hole");
+        assert!(app.apply_edit(
+            Edit::ReplaceHoles {
+                holes: vec![(
+                    id,
+                    hole,
+                    Hole::new(track, hole.start, TimeUs(hole.length.0 / 2)),
+                )],
+            },
+            "shortened",
+        ));
+        app.refresh_issue_cache();
+        let cache = app.issue_cache.as_ref().expect("cache");
+        assert_ne!(cache.stamp, stamp);
+        assert_eq!(
+            cache.issues.len(),
+            check(app.host.active_book().expect("book")).len()
+        );
+    }
+
+    #[test]
+    fn a_long_issue_list_draws_only_the_rows_in_view() {
+        let mut app = StudioApp::new(Host::new(), None, None, None, None, None);
+        app.open_book_bytes("many.book", book_xml("").as_bytes(), None);
+        {
+            let book = app.host.active_book_mut().expect("book");
+            let track = TrackIndex(0);
+            for step in 0..400 {
+                let start = step * 200_000;
+                book.add_hole(Hole::new(track, TimeUs(start), TimeUs(180_000)))
+                    .unwrap();
+                book.add_hole(Hole::new(track, TimeUs(start + 100_000), TimeUs(180_000)))
+                    .unwrap();
+            }
+        }
+        app.refresh_issue_cache();
+        let total = app.issue_cache.as_ref().expect("cache").issues.len();
+        assert!(total > 200, "issues {total}");
+        let ctx = eframe::egui::Context::default();
+        crate::theme::install(&ctx);
+        let input = eframe::egui::RawInput {
+            screen_rect: Some(eframe::egui::Rect::from_min_size(
+                eframe::egui::Pos2::ZERO,
+                eframe::egui::vec2(360.0, 800.0),
+            )),
+            ..Default::default()
+        };
+        let started = std::time::Instant::now();
+        let mut output = ctx.run_ui(input, |ui| {
+            app.issues_ui(ui);
+        });
+        output.textures_delta.clear();
+        let elapsed = started.elapsed();
+        assert!(
+            elapsed < std::time::Duration::from_millis(250),
+            "issue list took {elapsed:?} for {total} findings"
+        );
+    }
+
+    #[test]
     fn reducing_an_overlap_shortens_the_hole() {
         let mut app = StudioApp::new(Host::new(), None, None, None, None, None);
         app.open_book_bytes("one.book", book_xml("").as_bytes(), None);
@@ -8205,5 +9032,55 @@ mod tests {
         });
         output.textures_delta.clear();
         assert!(app.active_unmatched_count() > 0);
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn a_lua_tool_callback_keeps_the_studio_snapshot() {
+        let root = aprint_repository::repository_data_dir();
+        let mut app = StudioApp::new(Host::new(), Some(root.clone()), None, None, None, None);
+        app.open_book_bytes(
+            "tune.book",
+            book_xml("52 Limonaire Fournier").as_bytes(),
+            None,
+        );
+        let source = std::fs::read_to_string(root.join("tools/Punch.lua")).expect("Punch.lua");
+        app.activate_lua_tool("Punch", &source);
+        assert!(app.lua_tool.is_some(), "{}", app.status);
+        let event = aprint_pipeline::ToolPointer {
+            x_mm: 10.0,
+            y_mm: 10.5,
+            track: Some(0),
+            start_us: Some(100_000),
+            button: None,
+            shift: false,
+            ctrl: false,
+            alt: false,
+        };
+        let started = std::time::Instant::now();
+        for _ in 0..12 {
+            app.lua_call(|tool, scale| tool.mouse_moved(&event, scale))
+                .expect("moved");
+            app.refresh_lua_paint();
+        }
+        let elapsed = started.elapsed();
+        assert!(
+            elapsed < std::time::Duration::from_millis(500),
+            "12 Lua callbacks took {elapsed:?}"
+        );
+        assert_eq!(app.lua_overlays.len(), 1);
+        let session = app.lua_session.as_ref().expect("session");
+        let binding = session.lock().unwrap_or_else(|err| err.into_inner());
+        assert_eq!(
+            aprint_pipeline::PipelineHost::repository(&*binding),
+            Some(root)
+        );
+        assert!(
+            aprint_pipeline::PipelineHost::instrument_names(&*binding)
+                .iter()
+                .any(|name| name == "52 Limonaire Fournier"),
+            "instrument names were {:?}",
+            aprint_pipeline::PipelineHost::instrument_names(&*binding)
+        );
     }
 }

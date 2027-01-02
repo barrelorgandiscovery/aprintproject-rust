@@ -2,7 +2,7 @@
 
 Un script ne voit pas la fenêtre. Il voit un état Lua neuf, les fonctions de la [référence](../reference/functions.md), et les valeurs que vous passez. `print` pendant `run` est la console d'exécution de l'éditeur de modèle : une ligne par appel, les arguments joints par une tabulation.
 
-Deux points d'entrée partagent cet état.
+Trois points d'entrée partagent cet état.
 
 ## Éditeur de modèle
 
@@ -22,7 +22,11 @@ Le moteur appelle trois fonctions, chacune dans un état neuf. Une globale posé
 
 La fenêtre du carton éditera des fichiers dans `scripts/`, à côté des paquets d'instruments. Le nom du fichier, sans `.lua`, est le nom dans la liste. Le moteur appelle `title()`, `parameters()` et `run(book, parameters)`.
 
-Le panneau n'est pas encore dans la fenêtre du studio. Le contrat est la [référence de la console du carton](../reference/book-console.md). Une boîte de script ne reçoit pas `book`, `parameters`, `selection` ni `instrument` comme globales.
+Le studio l'exécute depuis la fenêtre Scripts. Le contrat est la [référence de la console du carton](../reference/book-console.md). Une boîte de script ne reçoit pas `book`, `parameters`, `selection` ni `instrument` comme globales.
+
+## Outil de canevas
+
+Un fichier dans `tools/` reste chargé. Le canevas appelle `mouse_moved`, `mouse_released`, `key_typed` et `paint`. Le contrat est la [référence des outils du carton](../reference/book-tools.md). Le tutoriel [Un outil de canevas](lua-tool.md) écrit un poinçon.
 
 ## Ce que les deux peuvent appeler
 

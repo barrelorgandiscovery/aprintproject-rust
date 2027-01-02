@@ -272,6 +272,26 @@ catalog! {
     tools_model_editor: { en: "Model Editor", fr: "Éditeur de modèle", nl: "Modelbewerker", de: "Modelleditor" }
     tools_recognition: { en: "Recognition", fr: "Reconnaissance", nl: "Herkenning", de: "Erkennung" }
     tools_scripts: { en: "Script", fr: "Script", nl: "Script", de: "Skript" }
+    tools_lua_tools: { en: "Lua tools", fr: "Outils Lua", nl: "Lua-gereedschap", de: "Lua-Werkzeuge" }
+    tool_pick: { en: "Choose a tool, or press New.", fr: "Choisissez un outil, ou appuyez sur Nouveau.", nl: "Kies een gereedschap, of druk op Nieuw.", de: "Wählen Sie ein Werkzeug, oder drücken Sie Neu." }
+    tool_use_hint: { en: "Use loads this Lua onto the book. The canvas then calls the tool.", fr: "Utiliser charge ce Lua sur le carton d'orgue. Le canevas appelle ensuite l'outil.", nl: "Gebruiken laadt deze Lua op het boek. Het canvas roept daarna het gereedschap aan.", de: "Verwenden lädt dieses Lua auf das Buch. Die Fläche ruft danach das Werkzeug auf." }
+    tool_find: { en: "Find", fr: "Chercher", nl: "Zoeken", de: "Suchen" }
+    tool_find_none: { en: "No tool has this name.", fr: "Aucun outil n'a ce nom.", nl: "Geen gereedschap heeft deze naam.", de: "Kein Werkzeug hat diesen Namen." }
+    tool_none: { en: "No tools are stored yet.", fr: "Aucun outil n'est encore enregistré.", nl: "Er is nog geen gereedschap opgeslagen.", de: "Es ist noch kein Werkzeug gespeichert." }
+    tool_new_name: { en: "New tool", fr: "Nouvel outil", nl: "Nieuw gereedschap", de: "Neues Werkzeug" }
+    tool_use: { en: "Use", fr: "Utiliser", nl: "Gebruiken", de: "Verwenden" }
+    tool_delete_confirm: { en: "Delete this tool?", fr: "Supprimer cet outil ?", nl: "Dit gereedschap verwijderen?", de: "Dieses Werkzeug löschen?" }
+    tool_overwrite_ask: { en: "A tool named {name} is already saved. Save again to overwrite it.", fr: "Un outil nommé {name} est déjà enregistré. Enregistrez à nouveau pour l'écraser.", nl: "Een gereedschap met de naam {name} is al opgeslagen. Sla opnieuw op om het te overschrijven.", de: "Ein Werkzeug namens {name} ist bereits gespeichert. Speichern Sie erneut, um es zu überschreiben." }
+    tool_rename_overwrite: { en: "A tool named {name} is already saved. Rename again to overwrite it.", fr: "Un outil nommé {name} est déjà enregistré. Renommez à nouveau pour l'écraser.", nl: "Een gereedschap met de naam {name} is al opgeslagen. Hernoem opnieuw om het te overschrijven.", de: "Ein Werkzeug namens {name} ist bereits gespeichert. Benennen Sie erneut um, um es zu überschreiben." }
+    tool_saved_status: { en: "Saved {name}.", fr: "Enregistré : {name}.", nl: "Opgeslagen: {name}.", de: "Gespeichert: {name}." }
+    tool_deleted: { en: "Deleted {name}.", fr: "Supprimé : {name}.", nl: "Verwijderd: {name}.", de: "Gelöscht: {name}." }
+    tool_could_not: { en: "Could not save the tool: {err}", fr: "Impossible d'enregistrer l'outil : {err}", nl: "Het gereedschap opslaan is mislukt: {err}", de: "Das Werkzeug konnte nicht gespeichert werden: {err}" }
+    tool_could_not_rename: { en: "Could not rename the tool: {err}", fr: "Impossible de renommer l'outil : {err}", nl: "Het gereedschap hernoemen is mislukt: {err}", de: "Das Werkzeug konnte nicht umbenannt werden: {err}" }
+    tool_read_failed: { en: "Could not read the tool: {err}", fr: "Impossible de lire l'outil : {err}", nl: "Het gereedschap lezen is mislukt: {err}", de: "Das Werkzeug konnte nicht gelesen werden: {err}" }
+    tool_list_failed: { en: "Could not list tools: {err}", fr: "Impossible de lister les outils : {err}", nl: "Gereedschap tonen is mislukt: {err}", de: "Werkzeuge konnten nicht aufgelistet werden: {err}" }
+    tool_loaded: { en: "Using {name}.", fr: "Outil : {name}.", nl: "Gereedschap: {name}.", de: "Werkzeug: {name}." }
+    tool_failed: { en: "The tool failed: {err}", fr: "L'outil a échoué : {err}", nl: "Het gereedschap is mislukt: {err}", de: "Das Werkzeug ist fehlgeschlagen: {err}" }
+    tool_lua_hint: { en: "A Lua tool. The canvas calls its pointer and key functions.", fr: "Un outil Lua. Le canevas appelle ses fonctions de pointeur et de touches.", nl: "Een Lua-gereedschap. Het canvas roept de aanwijzer- en toetsfuncties aan.", de: "Ein Lua-Werkzeug. Die Fläche ruft seine Zeiger- und Tastenfunktionen auf." }
     tools_assistant: { en: "Assistant", fr: "Assistant", nl: "Assistent", de: "Assistent" }
     tools_assistant_hover: { en: "Shows or hides the assistant.", fr: "Affiche ou masque l'assistant.", nl: "Toont of verbergt de assistent.", de: "Zeigt oder verbirgt den Assistenten." }
     script_pick: { en: "Choose a script, or press New.", fr: "Choisissez un script, ou appuyez sur Nouveau.", nl: "Kies een script, of druk op Nieuw.", de: "Wählen Sie ein Skript, oder drücken Sie Neu." }

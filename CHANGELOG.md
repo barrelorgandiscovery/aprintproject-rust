@@ -89,7 +89,7 @@ The hearing toolbar is the filled **Play** button, then **Rewind** and **Stop**.
 
 ## 3. Scripts are Lua
 
-Book scripts and model-editor script boxes are Lua 5.4. The same engine runs both. The reference and the tutorial are the [scripting guide](https://barrelorgandiscovery.github.io/aprintproject-rust/en/). The site opens the [French book](https://barrelorgandiscovery.github.io/aprintproject-rust/) first.
+Book scripts, canvas tools, and model-editor script boxes are Lua 5.4. The same engine runs all three. The reference and the tutorial are the [scripting guide](https://barrelorgandiscovery.github.io/aprintproject-rust/en/). The site opens the [French book](https://barrelorgandiscovery.github.io/aprintproject-rust/) first.
 
 A Groovy quick script (`.aprintbookgroovyscript` in the Java studio’s `quickscripts` folder) stays where you left it. This studio reads `scripts/*.lua` in the instrument folder, beside the bundles.
 
@@ -140,3 +140,5 @@ end
 Two more examples sit beside that file: `Short holes.lua` lengthens holes under a minimum in millimetres, and `Merge overlaps.lua` is the same join as **Edit → Merge overlaps**.
 
 A script box in the model editor is the other entry point. It declares `ports()` and `run(inputs)`, and the source is stored in the `.model` file. A book script’s `run(book, parameters)` is the entry point of the dock. The [guide](https://barrelorgandiscovery.github.io/aprintproject-rust/en/) says which names each place can call.
+
+A canvas tool is a third entry point. **Tools → Lua tools** edits `tools/*.lua` in the instrument folder. **Use** loads that Lua onto the open book. The canvas then calls `mouse_moved`, `mouse_released`, `key_typed`, and `paint`. Each edit is one undo. The shipped `data/repository/tools/Punch.lua` punches on a left click, fills on a right click, and changes width with plus and minus. Saved tools also appear as modes on the editing toolbar. A callback copies the book and the scales already in memory. It does not reopen the instrument bundles. `paint` can draw a hole contour, a label, a line, a rectangle, or a circle on the book for that frame.

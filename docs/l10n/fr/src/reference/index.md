@@ -49,3 +49,15 @@ Ces noms sont le point d'entrée d'un script de carton. Ce ne sont pas des fonct
 | `replace_selection` | Clé de retour. Remplace la sélection. Un annuler. |
 | `selection` | Tableau des trous sélectionnés pour cet appel. |
 | `instrument` | Nom d'instrument de cette fenêtre, ou `nil`. |
+
+## Outils de canevas
+
+Ces noms sont le point d'entrée d'un outil de canevas. Ce ne sont pas des fonctions Lua dans `script.rs`. Une boîte de script et un script de carton ne reçoivent pas les rappels de pointeur. La fenêtre Outils Lua les charge.
+
+| Nom | Rôle |
+|---|---|
+| `title()` | Titre de l'outil ouvert. Facultatif. |
+| `mouse_released(event)` | Endroit habituel pour poinçonner ou reboucher. |
+| `paint()` | Formes de surimpression. |
+| `add_and_merge` | Clé de retour. Poinçonne ces trous. Un annuler. |
+| `cut` | Clé de retour. Remplit ces plages. Un annuler. |

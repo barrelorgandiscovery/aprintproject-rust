@@ -2,7 +2,7 @@
 
 A script does not see the window. It sees a fresh Lua state, the functions in the [reference](../reference/functions.md), and the values you pass in. `print` during `run` is the execution console of the model editor, one line per call, arguments joined by a tab.
 
-Two entry points share that state.
+Three entry points share that state.
 
 ## Model editor
 
@@ -22,7 +22,11 @@ The engine calls three functions, each in a new state. A global set in one call 
 
 The book window will edit files in `scripts/` next to the instrument bundles. The file name, without `.lua`, is the name in the list. The engine calls `title()`, `parameters()`, and `run(book, parameters)`.
 
-The dock is not in the studio window yet. The contract is the [book console reference](../reference/book-console.md). A script box does not receive `book`, `parameters`, `selection`, or `instrument` as globals.
+The studio runs it from the Scripts window. The contract is the [book console reference](../reference/book-console.md). A script box does not receive `book`, `parameters`, `selection`, or `instrument` as globals.
+
+## Canvas tool
+
+A file in `tools/` stays loaded. The canvas calls `mouse_moved`, `mouse_released`, `key_typed`, and `paint`. The contract is the [book tools reference](../reference/book-tools.md). The tutorial [A canvas tool](lua-tool.md) writes a punch die.
 
 ## What both can call
 

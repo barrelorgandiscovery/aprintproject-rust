@@ -38,6 +38,8 @@ mod script_desk;
 mod splash;
 mod studio;
 mod theme;
+#[cfg(not(target_arch = "wasm32"))]
+mod tool_desk;
 mod tool_window;
 mod view;
 #[cfg(not(target_arch = "wasm32"))]

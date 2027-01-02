@@ -11,6 +11,7 @@
 - [Lire un fichier MIDI ou KAR](tutorial/read-a-midi.md)
 - [Créer des trous](tutorial/create-holes.md)
 - [Transformer un carton](tutorial/transform.md)
+- [Un outil de canevas](tutorial/lua-tool.md)
 - [Erreurs](tutorial/errors.md)
 
 # Référence
@@ -23,3 +24,4 @@
 - [Ports et exécution](reference/ports.md)
 - [Bac à sable](reference/sandbox.md)
 - [Console du carton](reference/book-console.md)
+- [Outils du carton](reference/book-tools.md)
